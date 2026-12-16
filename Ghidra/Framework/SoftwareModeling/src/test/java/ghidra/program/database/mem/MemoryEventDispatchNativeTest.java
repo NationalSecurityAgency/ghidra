@@ -214,7 +214,9 @@ public class MemoryEventDispatchNativeTest extends AbstractGenericTest {
 			assertEquals(where + " size", a.getSize(), b.getSize());
 		}
 		else {
-			assertEquals(where, expected, actual);
+			assertEquals(where + " (" + (expected == null ? "null" : expected.getClass().getName())
+				+ " vs " + (actual == null ? "null" : actual.getClass().getName()) + ")", expected,
+				actual);
 		}
 	}
 
@@ -352,6 +354,128 @@ public class MemoryEventDispatchNativeTest extends AbstractGenericTest {
 		assertNotNull(oracleEnv.mem.join(oleft, oright));
 		assertEquals("join kernel event consumed by dispatch", 0, nativeEnv.visibleEventCount());
 		assertSameEvents("join", oracleEnv.events(), nativeEnv.events());
+	}
+
+	/**
+	 * D5 residual (object old/new restoration): the native convert commits queue kinds 13
+	 * and 17. The dispatcher must resolve the block id carried by kind 13 to the current
+	 * Java {@link MemoryBlock} object (the "old" value of MEMORY_BLOCK_CHANGED), not
+	 * fabricate a value or leave the event to a direct fire. The oracle fires the same two
+	 * events in the same order.
+	 */
+	@Test
+	public void testConvertEventsCarryBlockObject() throws Exception {
+		Env nativeEnv = open(true);
+		Env oracleEnv = open(false);
+		MemoryBlock nb = nativeEnv.mem.createInitializedBlock("blk", nativeEnv.addr(0x4000), 32,
+			(byte) 0x44, TaskMonitor.DUMMY, false);
+		MemoryBlock ob = oracleEnv.mem.createInitializedBlock("blk", oracleEnv.addr(0x4000), 32,
+			(byte) 0x44, TaskMonitor.DUMMY, false);
+
+		// initialized -> uninitialized: kind 13 then kind 17
+		nativeEnv.clearEvents();
+		oracleEnv.clearEvents();
+		nativeEnv.mem.convertToUninitialized(nb);
+		oracleEnv.mem.convertToUninitialized(ob);
+		assertEquals("convert kernel events consumed by dispatch", 0,
+			nativeEnv.visibleEventCount());
+		assertSameEvents("convertToUninitialized", oracleEnv.events(), nativeEnv.events());
+		List<DomainObjectChangeRecord> changed =
+			nativeEnv.events(ProgramEvent.MEMORY_BLOCK_CHANGED);
+		assertEquals("one block-changed event per convert", 1, changed.size());
+		ProgramChangeRecord rec = (ProgramChangeRecord) changed.get(0);
+		assertTrue("kind 13 old value is a MemoryBlock object",
+			rec.getOldValue() instanceof MemoryBlock);
+		assertSame("kind 13 old value is the current Java block object",
+			nativeEnv.mem.getBlock(nativeEnv.addr(0x4000)), rec.getOldValue());
+		assertNull("MEMORY_BLOCK_CHANGED carries no new value", rec.getNewValue());
+		assertEquals("convert follows block-changed with bytes-changed", 1,
+			nativeEnv.events(ProgramEvent.MEMORY_BYTES_CHANGED).size());
+
+		// uninitialized -> initialized: the same two kinds, the block object again
+		nativeEnv.clearEvents();
+		oracleEnv.clearEvents();
+		nativeEnv.mem.convertToInitialized(nativeEnv.mem.getBlock(nativeEnv.addr(0x4000)),
+			(byte) 0x66);
+		oracleEnv.mem.convertToInitialized(oracleEnv.mem.getBlock(oracleEnv.addr(0x4000)),
+			(byte) 0x66);
+		assertEquals("convert kernel events consumed by dispatch", 0,
+			nativeEnv.visibleEventCount());
+		assertSameEvents("convertToInitialized", oracleEnv.events(), nativeEnv.events());
+		changed = nativeEnv.events(ProgramEvent.MEMORY_BLOCK_CHANGED);
+		assertEquals(1, changed.size());
+		rec = (ProgramChangeRecord) changed.get(0);
+		assertTrue("kind 13 old value is a MemoryBlock object",
+			rec.getOldValue() instanceof MemoryBlock);
+		assertSame("kind 13 old value is the current Java block object",
+			nativeEnv.mem.getBlock(nativeEnv.addr(0x4000)), rec.getOldValue());
+	}
+
+	/**
+	 * D5 residual (object old/new restoration): the native remove commits kind 12 with the
+	 * removed block's start address; the dispatcher restores that Address as the "old"
+	 * value of MEMORY_BLOCK_REMOVED.
+	 */
+	@Test
+	public void testRemoveEventCarriesOldStartAddress() throws Exception {
+		Env nativeEnv = open(true);
+		Env oracleEnv = open(false);
+		MemoryBlock nb = nativeEnv.mem.createInitializedBlock("gone", nativeEnv.addr(0x5000), 32,
+			(byte) 0x11, TaskMonitor.DUMMY, false);
+		MemoryBlock ob = oracleEnv.mem.createInitializedBlock("gone", oracleEnv.addr(0x5000), 32,
+			(byte) 0x11, TaskMonitor.DUMMY, false);
+
+		nativeEnv.clearEvents();
+		oracleEnv.clearEvents();
+		nativeEnv.mem.removeBlock(nb, TaskMonitor.DUMMY);
+		oracleEnv.mem.removeBlock(ob, TaskMonitor.DUMMY);
+		assertEquals("remove kernel events consumed by dispatch", 0,
+			nativeEnv.visibleEventCount());
+		assertSameEvents("removeBlock", oracleEnv.events(ProgramEvent.MEMORY_BLOCK_REMOVED),
+			nativeEnv.events(ProgramEvent.MEMORY_BLOCK_REMOVED));
+		List<DomainObjectChangeRecord> removed =
+			nativeEnv.events(ProgramEvent.MEMORY_BLOCK_REMOVED);
+		assertEquals("one block-removed event per remove", 1, removed.size());
+		ProgramChangeRecord rec = (ProgramChangeRecord) removed.get(0);
+		assertTrue("kind 12 old value is an Address", rec.getOldValue() instanceof Address);
+		assertAddress(nativeEnv.addr(0x5000), 0x5000, (Address) rec.getOldValue());
+		assertNull("MEMORY_BLOCK_REMOVED carries no new value", rec.getNewValue());
+	}
+
+	/**
+	 * D5 residual (object old/new restoration): the split event carries the original
+	 * and the fresh block as its old/new values, and the joined event carries the
+	 * absorbed block's start Address as old and the merged block as new. The
+	 * dispatcher must resolve the kernel block ids to the current Java objects.
+	 */
+	@Test
+	public void testSplitAndJoinEventsCarryBlockObjects() throws Exception {
+		Env e = open(true);
+		MemoryBlock a = e.mem.createInitializedBlock("a", e.addr(0x1000), 64, (byte) 0x11,
+			TaskMonitor.DUMMY, false);
+		e.clearEvents();
+		e.mem.split(a, e.addr(0x1020));
+
+		List<DomainObjectChangeRecord> split = e.events(ProgramEvent.MEMORY_BLOCK_SPLIT);
+		assertEquals("one block-split event", 1, split.size());
+		ProgramChangeRecord rec = (ProgramChangeRecord) split.get(0);
+		assertSame("split old value is the original Java block object",
+			e.mem.getBlock(e.addr(0x1000)), rec.getOldValue());
+		assertSame("split new value is the fresh Java block object",
+			e.mem.getBlock(e.addr(0x1020)), rec.getNewValue());
+
+		MemoryBlock left = e.mem.getBlock(e.addr(0x1000));
+		MemoryBlock right = e.mem.getBlock(e.addr(0x1020));
+		e.clearEvents();
+		assertNotNull(e.mem.join(left, right));
+
+		List<DomainObjectChangeRecord> joined = e.events(ProgramEvent.MEMORY_BLOCKS_JOINED);
+		assertEquals("one blocks-joined event", 1, joined.size());
+		rec = (ProgramChangeRecord) joined.get(0);
+		assertTrue("joined old value is an Address", rec.getOldValue() instanceof Address);
+		assertAddress(e.addr(0x1020), 0x1020, (Address) rec.getOldValue());
+		assertSame("joined new value is the merged Java block object",
+			e.mem.getBlock(e.addr(0x1000)), rec.getNewValue());
 	}
 
 	/**

@@ -1,0 +1,59 @@
+﻿Diff in \\?\D:\prog\github\ghidra\native\ghidra-native\src\db\btree\tests.rs:2196:
+             i2_entries.push((records[index].0, leaves[index]));
+         }
+         let i2 = fixture.install(&interior_children(&i2_entries));
+[31m-        let root = fixture.install(&interior_children(&[(0, i1), (1000, i2), (2000, leaves[87])]));
+[0m[32m+        let root = fixture.install(&interior_children(&[
+[0m[32m+            (0, i1),
+[0m[32m+            (1000, i2),
+[0m[32m+            (2000, leaves[87]),
+[0m[32m+        ]));
+[0m         let mut tree = Tree::from_fixture(fixture, root);
+         let mut model: BTreeMap<i64, Vec<u8>> = records.iter().cloned().collect();
+         tree.check_model(&model);
+Diff in \\?\D:\prog\github\ghidra\native\ghidra-native\src\db\btree\tests.rs:2281:
+ 
+         let replacement = patterned(238, 8);
+         let result = engine::put_body(tree.table, 30, &replacement);
+[31m-        assert!(result.is_ok(), "put after variable leaf split failed: {result:?}");
+[0m[32m+        assert!(
+[0m[32m+            result.is_ok(),
+[0m[32m+            "put after variable leaf split failed: {result:?}"
+[0m[32m+        );
+[0m         let (root, inserted) = result.unwrap();
+         assert!(inserted);
+         tree.root = root;
+Diff in \\?\D:\prog\github\ghidra\native\ghidra-native\src\db\btree\tests.rs:2411:
+ 
+         let replacement = patterned(238, 11);
+         let result = engine::put_body(tree.table, 0, &replacement);
+[31m-        assert!(result.is_ok(), "oversized leftmost update failed: {result:?}");
+[0m[32m+        assert!(
+[0m[32m+            result.is_ok(),
+[0m[32m+            "oversized leftmost update failed: {result:?}"
+[0m[32m+        );
+[0m         let (new_root, inserted) = result.unwrap();
+         assert!(!inserted);
+         tree.root = new_root;
+Diff in \\?\D:\prog\github\ghidra\native\ghidra-native\src\db\btree\tests.rs:2429:
+         p_keys.extend(1000..=1041);
+         assert_eq!(child_keys(&tree, p_id), p_keys);
+         let children = tree.children_of(p_id);
+[31m-        assert_eq!(entry_keys(&tree, children[0].1), (0..=34).collect::<Vec<_>>());
+[0m         assert_eq!(
+[32m+            entry_keys(&tree, children[0].1),
+[0m[32m+            (0..=34).collect::<Vec<_>>()
+[0m[32m+        );
+[0m[32m+        assert_eq!(
+[0m             entry_keys(&tree, children[1].1),
+             (35..=70).collect::<Vec<_>>()
+         );
+Diff in \\?\D:\prog\github\ghidra\native\ghidra-native\src\db\btree\tests.rs:2437:
+[31m-        assert_eq!(
+[0m[31m-            engine::get_body(tree.table, 0),
+[0m[31m-            Ok(Some(replacement))
+[0m[31m-        );
+[0m[32m+        assert_eq!(engine::get_body(tree.table, 0), Ok(Some(replacement)));
+[0m     }
+ }
+ 

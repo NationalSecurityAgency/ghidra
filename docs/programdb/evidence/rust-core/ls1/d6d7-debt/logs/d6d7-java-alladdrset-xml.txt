@@ -1,0 +1,2 @@
+﻿<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ghidra.program.database.mem.MemoryMapAddressSetViewNativeTest" tests="1" skipped="0" failures="0" errors="0" timestamp="2026-12-16T13:05:49.226Z" hostname="WZQ" time="4.428">

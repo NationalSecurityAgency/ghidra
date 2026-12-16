@@ -2376,7 +2376,7 @@ fn put_variable_body(
             leaf.split(&mut right_leaf)?;
             right.write(cache, true)?;
             let right_key = right_leaf.key(0);
-            let root = if path.is_empty() {
+            root = if path.is_empty() {
                 new_root(cache, leaf.key(0), leaf_id, right_key, right.buffer_id())?
             } else {
                 append_child(cache, &mut path.clone(), root, right_key, right.buffer_id())?
@@ -2391,14 +2391,31 @@ fn put_variable_body(
             } else {
                 -(right_leaf.key_index(key) + 1) as usize
             };
-            let target = cache.get(target_id)?;
-            let mut target = target
-                .as_var_leaf(cache)
-                .ok_or_else(|| internal("invalid split variable leaf"))?;
-            if !target.insert(index, key, body)? {
-                return Err(internal("record does not fit after variable leaf split"));
+            let inserted_after_split = {
+                let target = cache.get(target_id)?;
+                let mut target = target
+                    .as_var_leaf(cache)
+                    .ok_or_else(|| internal("invalid split variable leaf"))?;
+                if target.insert(index, key, body)? {
+                    target.node.write(cache, true)?;
+                    true
+                } else {
+                    false
+                }
+            };
+            if !inserted_after_split {
+                // Java `LongKeyRecordNode.putRecord` (`db/LongKeyRecordNode.java:354`)
+                // recurses on the leaf `split().getLeafNode(key)` returns. A
+                // payload-midpoint split can leave the target leaf too full for
+                // the incoming record (many zero-length records can land on one
+                // side), so that leaf splits again. Re-descend from the root the
+                // split produced and let the append/split branches run on the
+                // new target leaf; the observer was already notified above.
+                notify_insert = false;
+                id = root;
+                path.clear();
+                continue;
             }
-            target.node.write(cache, true)?;
             if index == 0 {
                 if path.is_empty() {
                     let root_node = cache.get(root)?;

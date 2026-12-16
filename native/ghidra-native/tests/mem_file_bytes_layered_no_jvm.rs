@@ -45,6 +45,8 @@ const GN_MEM_BAD_HANDLE: i32 = -1;
 const GN_MEM_ILLEGAL_ARG: i32 = -2;
 const GN_MEM_NOT_IN_BLOCK: i32 = -12;
 const GN_MEM_UNAVAILABLE: i32 = -13;
+/// `GN_E_ILLEGAL_STATE` (`ffi_bmgr.rs:34`): a chained handle the manager no longer holds.
+const GN_CHAINED_ILLEGAL_STATE: i32 = -7;
 
 /// `GN_MEM_KIND_BUFFER` and `GN_MEM_KIND_FILE_BYTES` (`gn_mem_sub.kind`).
 const BUFFER: u32 = 2;
@@ -661,4 +663,137 @@ fn r4_a_closed_layered_chain_is_unavailable_not_a_silent_original_read() {
         "the refusal wrote nothing"
     );
     assert_eq!(read_chain(bm, original1_chain, 0, LAYER), original1);
+}
+
+// ---- D7: the two lifecycle residuals, pinned through the existing ABI ----
+
+/// A failed multi-span write is **not** atomic: the spans before the failing
+/// one are already stored, the failing span and everything after it are not,
+/// and the call returns the code (`-13`), not a short count. That is the
+/// documented contract (`ffi_mem.rs:1089-1093`): Java treats "some bytes
+/// changed" as a failed operation, so the partial effect must stay visible
+/// here rather than being silently rolled back.
+#[test]
+fn d7_failed_write_keeps_earlier_spans_and_reports_unavailable() {
+    let bm = fresh_handle();
+    let buffer = chain(bm, &pattern(16, 0x40));
+    let original = pattern(LAYER as usize, 3);
+    let original_chain = chain(bm, &original);
+    let layered = sparse(bm, LAYER);
+    // Drop the test's own handle: the record will hold the only reference, so
+    // closing it after `set` makes the layered chain unavailable.
+    assert_eq!(gn_chained_close(bm, layered), GN_OK);
+    attach(
+        bm,
+        1,
+        &[
+            sub_at(BUFFER, buffer, 16, 0, 0),
+            sub_at(FILE_BYTES, original_chain, 8, 16, 1100),
+        ],
+    );
+    let chains = [record(0, original_chain, layered, LAYER)];
+    assert_eq!(set(bm, 1, &chains), GN_OK, "{}", last_error());
+    assert_eq!(
+        gn_chained_close(bm, layered),
+        GN_OK,
+        "the record's reference is the only one left"
+    );
+
+    let written = pattern(24, 0x70);
+    assert_eq!(
+        gn_mem_put_into(bm, 1, 0, written.as_ptr(), 24),
+        GN_MEM_UNAVAILABLE as i64,
+        "the failing FileBytes span reports -13: {}",
+        last_error()
+    );
+
+    // The Buffer span came first in block order and is already written.
+    assert_eq!(
+        read_chain(bm, buffer, 0, 16),
+        written[0..16].to_vec(),
+        "the span before the failure stays written"
+    );
+    assert_eq!(
+        read_chain(bm, original_chain, 0, LAYER),
+        original,
+        "the failing layered span never touched the original"
+    );
+
+    // The read side reports the same unavailable layered chain instead of
+    // answering from the original alone.
+    let mut out = Dst([0xAAu8; 24]);
+    assert_eq!(
+        gn_mem_get_into(bm, 1, 0, out.0.as_mut_ptr(), 24),
+        GN_MEM_UNAVAILABLE as i64,
+        "a layered chain that cannot be read is not answered from the original"
+    );
+
+    // A retry reports the same failure: nothing was rolled back.
+    assert_eq!(
+        gn_mem_put_into(bm, 1, 0, written.as_ptr(), 24),
+        GN_MEM_UNAVAILABLE as i64
+    );
+    assert_eq!(read_chain(bm, buffer, 0, 16), written[0..16].to_vec());
+}
+
+/// Replacing or clearing a block's layer records does not give back the
+/// previous records' layered-chain references: they stay owned by the block
+/// until `detach` (or the next `attach`/`reload`) releases every reference the
+/// block took. The old layered chain therefore stays open (readable through
+/// `gn_chained_get`) after its record is gone, and closes at `detach`.
+#[test]
+fn d7_old_layer_record_refs_are_released_only_at_detach() {
+    let bm = fresh_handle();
+    let original = pattern(LAYER as usize, 1);
+    let original_chain = chain(bm, &original);
+    let layered0 = sparse(bm, LAYER);
+    let layered1 = sparse(bm, LAYER);
+    // The test's own handles are gone: only a record can keep a layered chain open.
+    assert_eq!(gn_chained_close(bm, layered0), GN_OK);
+    assert_eq!(gn_chained_close(bm, layered1), GN_OK);
+    attach(bm, 1, &[sub_at(FILE_BYTES, original_chain, 8, 0, 1100)]);
+
+    let first = [record(0, original_chain, layered0, LAYER)];
+    assert_eq!(set(bm, 1, &first), GN_OK, "{}", last_error());
+
+    // Replace the record with another layered chain.
+    let second = [record(0, original_chain, layered1, LAYER)];
+    assert_eq!(set(bm, 1, &second), GN_OK, "{}", last_error());
+    let mut out = [0u8; 8];
+    assert_eq!(
+        gn_chained_get(bm, layered0, 0, out.as_mut_ptr(), 8),
+        GN_OK,
+        "the replaced record's reference keeps the old layered chain open: {}",
+        last_error()
+    );
+
+    // Clearing the records does not release the reference either.
+    assert_eq!(
+        set_raw(bm, 1, std::ptr::null(), 0),
+        GN_OK,
+        "{}",
+        last_error()
+    );
+    assert_eq!(gn_mem_has_file_bytes_chains(bm, 1), 0);
+    assert_eq!(
+        gn_chained_get(bm, layered0, 0, out.as_mut_ptr(), 8),
+        GN_OK,
+        "clearing the record keeps the old reference until detach: {}",
+        last_error()
+    );
+
+    // detach releases every reference the block owned, the old record's included.
+    assert_eq!(gn_mem_detach(bm, 1), GN_OK, "{}", last_error());
+    assert_eq!(
+        gn_chained_get(bm, layered0, 0, out.as_mut_ptr(), 8),
+        GN_CHAINED_ILLEGAL_STATE,
+        "detach must give the old record's reference back"
+    );
+    assert_eq!(
+        gn_chained_get(bm, layered1, 0, out.as_mut_ptr(), 8),
+        GN_CHAINED_ILLEGAL_STATE,
+        "detach releases the current record's reference too"
+    );
+    // The original chain is still owned by the test, so it stays open.
+    assert_eq!(read_chain(bm, original_chain, 0, LAYER), original);
 }

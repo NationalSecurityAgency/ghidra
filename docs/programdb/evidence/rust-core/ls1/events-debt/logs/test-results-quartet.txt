@@ -1,0 +1,6 @@
+﻿command: .\gradlew.bat --offline --console=plain -I docs/programdb/tools/native-mem.init.gradle :SoftwareModeling:test --tests ghidra.program.database.mem.MemoryEventDispatchNativeTest
+gradle-exit: 0
+xml: Ghidra/Framework/SoftwareModeling/build/test-results/test/TEST-ghidra.program.database.mem.MemoryEventDispatchNativeTest.xml
+<testsuite name="ghidra.program.database.mem.MemoryEventDispatchNativeTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-16T13:19:11.720Z" hostname="WZQ" time="4.935">
+red (test-assumption) log: logs/event-dispatch-debug-remove.log (tests=1 failures=1 errors=0 skipped=0: removeBlock event[0] old ModuleDB vs ModuleDB)
+first-run log (concurrent compile failure, not counted): logs/event-dispatch-first.log

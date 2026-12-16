@@ -1,0 +1,2 @@
+command: cargo fmt --check (workdir native/ghidra-native)
+exit=0
