@@ -1439,6 +1439,13 @@ impl Plan {
                 "Only an Initialized Block may be converted to an Uninitialized Block",
             );
         }
+        // A mapped block is not initialized, so the oracle's first check
+        // (`!isInitialized()`) fails before the type check (RULINGS OQ-2).
+        if first.kind == KIND_BIT_MAPPED || first.kind == KIND_BYTE_MAPPED {
+            return mem_illegal(
+                "Only an Initialized Block may be converted to an Uninitialized Block",
+            );
+        }
         if first.kind != KIND_BUFFER {
             return mem_illegal("Block is of a type that cannot be uninitialized");
         }

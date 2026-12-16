@@ -2078,6 +2078,10 @@ GN_API int32_t gn_mem_encode_sub_row_v3(const gn_mem_sub_row_v3 *row,
                                          int32_t *out_len);
 GN_API int32_t gn_mem_decode_sub_row_v3(const uint8_t *body, int32_t body_len,
                                          gn_mem_sub_row_v3 *out);
+/* Legacy: every segment gets `data2 = data2_base` (0 for BUFFER) and no
+ * scheme is validated. That constant is the stored behaviour for existing
+ * callers, including FILE_BYTES (a known gap, OQ-13). Mapped callers that
+ * need per-segment `data2` advance use `gn_mem_sub_block_plan_mapped` (C5b). */
 GN_API int32_t gn_mem_sub_block_plan(int64_t total_len, int64_t max_sub_block_size,
                                      uint8_t kind, int32_t data1, int64_t data2_base,
                                      gn_mem_sub_block_spec *out_specs, int32_t out_cap,
@@ -2673,6 +2677,24 @@ GN_API int64_t gn_mem_mapped_get(gn_handle bm, int32_t block_id,
 GN_API int64_t gn_mem_mapped_put(gn_handle bm, int32_t block_id,
                                 int64_t offset, const uint8_t *src,
                                 int64_t len);
+
+/* ---------------- T1 LS-1 C5b: mapped sub-block plan -------------------- *
+ * Append-only export (RULINGS OQ-3; same inputs and split sizes as
+ * `gn_mem_sub_block_plan`, which keeps its exact signature and behaviour).
+ * Per segment at start offset `offset`:
+ *   BYTE_MAPPED (1): `data2` is the C4 overlay encoder's encoded address
+ *                    (1:1 scheme: `data2_base + offset`); a scheme that does
+ *                    not decode or is not 1:1 returns GN_MEM_MAPPED_BAD_SCHEME
+ *                    (-22) with `*out_count = 0` and writes no spec.
+ *   BIT_MAPPED  (0): `data2 = data2_base + offset / 8` (integer division).
+ *   BUFFER      (2): `data2 = 0`; UNINITIALIZED (3) and FILE_BYTES (4):
+ *                    `data2 = data2_base` (legacy constant, OQ-13).
+ * `data1` is passed through unchanged for every segment. All other failures
+ * keep the legacy codes (-2, -9, -14). No ABI version bump in C5b. */
+GN_API int32_t gn_mem_sub_block_plan_mapped(int64_t total_len, int64_t max_sub_block_size,
+                                            uint8_t kind, int32_t data1, int64_t data2_base,
+                                            gn_mem_sub_block_spec *out_specs, int32_t out_cap,
+                                            int32_t *out_count);
 #ifdef __cplusplus
 } /* extern "C" */
 #endif

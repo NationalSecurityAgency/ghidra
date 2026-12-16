@@ -29,13 +29,14 @@ use ghidra_native::db::ffi_table::{
     gn_table_iter_close, gn_table_iter_next_page, gn_table_iter_open, gn_table_open, gn_table_put,
 };
 use ghidra_native::db::mem_struct::{
-    gn_mem_rebuild_from_tables, gn_mem_struct_abort, gn_mem_struct_commit, gn_mem_struct_plan,
-    GnMemStructBlockReq, GnMemStructEvent, GnMemStructMutation, GnMemStructOp,
-    GnMemStructPlanRequest, GnMemStructResult,
+    encode_overlay_split_tail, gn_mem_rebuild_from_tables, gn_mem_struct_abort,
+    gn_mem_struct_commit, gn_mem_struct_plan, GnMemStructBlockReq, GnMemStructEvent,
+    GnMemStructMutation, GnMemStructOp, GnMemStructPlanRequest, GnMemStructResult,
 };
 use ghidra_native::db::row_codec_memory::{
     gn_mem_decode_block_row_v3, gn_mem_decode_sub_row_v3, gn_mem_encode_block_row_v3,
-    gn_mem_encode_sub_row_v3, GnMemBlockRowV3, GnMemSubRowV3,
+    gn_mem_encode_sub_row_v3, gn_mem_sub_block_plan, gn_mem_sub_block_plan_mapped, GnMemBlockRowV3,
+    GnMemSubBlockSpec, GnMemSubRowV3,
 };
 use std::ffi::CStr;
 
@@ -43,6 +44,9 @@ const GN_OK: i32 = 0;
 const GN_MEM_ILLEGAL_ARG: i32 = -2;
 const GN_E_BUFFER_TOO_SMALL: i32 = -9;
 const GN_MEM_BAD_ROW: i32 = -14;
+/// C5a mapped sub-code (RULINGS OQ-3): only `gn_mem_sub_block_plan_mapped`
+/// reports an invalid byte-mapping scheme with this code.
+const GN_MEM_MAPPED_BAD_SCHEME: i32 = -22;
 
 /// Table schemas (`MemoryMapDBAdapterV3.java:60-70`): the master table's
 /// `TableRecord` list, the block schema `{String,String,String,Byte,Long,Long,Int}`
@@ -1755,4 +1759,214 @@ fn c4_non_one_to_one_and_bit_mapped_splits_still_refuse() {
         "{}",
         last_error()
     );
+}
+
+// ---- C5b: mapped sub-block plan (`gn_mem_sub_block_plan_mapped`, OQ-3) ----
+
+const SENTINEL_SPEC: GnMemSubBlockSpec = GnMemSubBlockSpec {
+    parent_id: -99,
+    kind: 0xff,
+    length: -1,
+    start_offset: -1,
+    data1: -1,
+    data2: -1,
+};
+
+/// Drive the sub-block plan (legacy or mapped variant) over a 4-slot buffer.
+fn plan_specs(
+    mapped: bool,
+    total_len: i64,
+    max: i64,
+    kind: u8,
+    data1: i32,
+    data2_base: i64,
+) -> (i32, i32, Vec<GnMemSubBlockSpec>) {
+    let mut specs = [SENTINEL_SPEC; 4];
+    let mut count = -77i32;
+    let rc = unsafe {
+        if mapped {
+            gn_mem_sub_block_plan_mapped(
+                total_len,
+                max,
+                kind,
+                data1,
+                data2_base,
+                specs.as_mut_ptr(),
+                specs.len() as i32,
+                &mut count,
+            )
+        } else {
+            gn_mem_sub_block_plan(
+                total_len,
+                max,
+                kind,
+                data1,
+                data2_base,
+                specs.as_mut_ptr(),
+                specs.len() as i32,
+                &mut count,
+            )
+        }
+    };
+    let n = if rc == GN_OK { count as usize } else { 0 };
+    (rc, count, specs[..n].to_vec())
+}
+
+#[test]
+fn c5b_mapped_plan_byte_mapped_one_to_one_advances_data2_through_the_c4_encoder() {
+    // 14 bytes in 4-byte pieces: three full segments and a 2-byte tail.
+    let (rc, count, specs) = plan_specs(true, 14, 4, BYTE_MAPPED, 0, 0x9000);
+    assert_eq!(rc, GN_OK, "1:1 byte-mapped plan: {}", last_error());
+    assert_eq!(count, 4);
+    let lengths = [4i64, 4, 4, 2];
+    let mut offset = 0i64;
+    for (index, spec) in specs.iter().enumerate() {
+        // The advance must be exactly the C4 encoder's result, not a second
+        // copy of the arithmetic (M-DEC-6).
+        let tail = encode_overlay_split_tail(BYTE_MAPPED, 0, 0x9000, offset)
+            .expect("a 1:1 byte-mapped tail has an encoding");
+        assert_eq!(tail.scheme, 0);
+        assert_eq!(
+            spec.data2, tail.encoded_address,
+            "segment {index} must carry the C4 encoder's encoded address"
+        );
+        assert_eq!(spec.data2, 0x9000 + offset);
+        assert_eq!(
+            (
+                spec.parent_id,
+                spec.kind,
+                spec.length,
+                spec.start_offset,
+                spec.data1
+            ),
+            (0, BYTE_MAPPED, lengths[index], offset, 0)
+        );
+        offset += lengths[index];
+    }
+    assert_eq!(offset, 14, "all segments covered");
+}
+
+#[test]
+fn c5b_mapped_plan_passes_data1_through_unchanged() {
+    // 129 is the non-canonical but valid 1:1 scheme (m=1, s=1): the plan must
+    // advance data2 and leave every segment's data1 exactly as supplied.
+    let (rc, count, specs) = plan_specs(true, 8, 4, BYTE_MAPPED, 129, 0xA000);
+    assert_eq!(rc, GN_OK, "{}", last_error());
+    assert_eq!(count, 2);
+    for (index, spec) in specs.iter().enumerate() {
+        assert_eq!(spec.data1, 129, "data1 is passed through");
+        assert_eq!(spec.data2, 0xA000 + index as i64 * 4);
+    }
+}
+
+#[test]
+fn c5b_mapped_plan_bit_mapped_advances_data2_by_offset_over_8() {
+    let (rc, count, specs) = plan_specs(true, 24, 8, BIT_MAPPED, 0, 0x7100);
+    assert_eq!(rc, GN_OK, "bit-mapped plan: {}", last_error());
+    assert_eq!(count, 3);
+    for (index, spec) in specs.iter().enumerate() {
+        assert_eq!(spec.data1, 0, "the bit-mapped data1 (scheme) stays 0");
+        assert_eq!(
+            (spec.kind, spec.length, spec.start_offset),
+            (BIT_MAPPED, 8, index as i64 * 8)
+        );
+        assert_eq!(spec.data2, 0x7100 + index as i64, "offset/8 per segment");
+    }
+
+    // Boundaries that are not a multiple of 8: integer division, floor.
+    let (rc, count, specs) = plan_specs(true, 12, 4, BIT_MAPPED, 0, 0x7200);
+    assert_eq!(rc, GN_OK, "{}", last_error());
+    assert_eq!(count, 3);
+    assert_eq!(
+        specs.iter().map(|s| s.data2).collect::<Vec<_>>(),
+        vec![0x7200, 0x7200, 0x7201],
+        "4/8 and 8/8 floor to 0 and 1"
+    );
+}
+
+#[test]
+fn c5b_mapped_plan_byte_mapped_bad_scheme_is_minus_22_only_in_the_new_export() {
+    // 130 is the 1:2 scheme; 1 decodes to m=0 (invalid). Neither is 1:1.
+    for scheme in [130i32, 1] {
+        let (rc, count, specs) = plan_specs(true, 8, 4, BYTE_MAPPED, scheme, 0x9000);
+        assert_eq!(
+            rc, GN_MEM_MAPPED_BAD_SCHEME,
+            "scheme {scheme} in the mapped plan must be -22"
+        );
+        assert_eq!(count, 0, "no count is published on a bad scheme");
+        assert!(specs.is_empty());
+        assert!(
+            last_error().to_lowercase().contains("scheme"),
+            "the failure explains the scheme: {}",
+            last_error()
+        );
+
+        // The legacy plan is unchanged: -0 with the constant data2, no scheme
+        // validation (its -2 refusals live in Plan::split, not here).
+        let (rc, count, specs) = plan_specs(false, 8, 4, BYTE_MAPPED, scheme, 0x9000);
+        assert_eq!(rc, GN_OK, "legacy plan stays unchanged: {}", last_error());
+        assert_eq!(count, 2);
+        assert_eq!(
+            specs.iter().map(|s| (s.data1, s.data2)).collect::<Vec<_>>(),
+            vec![(scheme, 0x9000), (scheme, 0x9000)],
+            "legacy data2 stays constant at the base"
+        );
+    }
+}
+
+#[test]
+fn c5b_mapped_plan_file_bytes_and_buffer_keep_the_legacy_constant_data2() {
+    for (kind, base) in [(FILE_BYTES, 0x5000i64), (BUFFER, 0x6000i64)] {
+        let (rc, count, mapped) = plan_specs(true, 12, 4, kind, 0, base);
+        assert_eq!(rc, GN_OK, "kind {kind}: {}", last_error());
+        assert_eq!(count, 3);
+        let (rc, old_count, legacy) = plan_specs(false, 12, 4, kind, 0, base);
+        assert_eq!(rc, GN_OK, "legacy kind {kind}: {}", last_error());
+        assert_eq!(old_count, count);
+        assert_eq!(
+            mapped, legacy,
+            "kind {kind}: the mapped plan must keep the legacy constant data2"
+        );
+        let expected = if kind == BUFFER { 0 } else { base };
+        assert_eq!(
+            mapped.iter().map(|s| s.data2).collect::<Vec<_>>(),
+            vec![expected, expected, expected]
+        );
+    }
+}
+
+// ---- C5b: to_uninitialized mapped message (OQ-2) ----
+
+#[test]
+fn c5b_to_uninitialized_mapped_refuses_with_the_oracle_message() {
+    let fx = Fixture::new();
+    let bit_block =
+        Blk::new(150, "BM", 0x8000, 8).with_sub(550, sub_row(150, BIT_MAPPED, 8, 0, 0, 0x8000));
+    let byte_block =
+        Blk::new(151, "BY", 0x8100, 8).with_sub(551, sub_row(151, BYTE_MAPPED, 8, 0, 0, 0x8100));
+    fx.write_block(&bit_block);
+    fx.write_block(&byte_block);
+
+    for (block, id) in [(&bit_block, 150i32), (&byte_block, 151)] {
+        // convertToUninitialized on a mapped block: the oracle's first check
+        // fails because a mapped block is not initialized.
+        let (rc, result) = plan_op(&fx, op(OP_TO_UNINIT, id), block, None, &[], &[], 0);
+        assert_eq!(rc, GN_MEM_ILLEGAL_ARG, "mapped to-uninit stays refused");
+        assert_eq!(result.plan, u64::MAX, "no plan handle on failure");
+        assert_eq!(
+            last_error(),
+            "Only an Initialized Block may be converted to an Uninitialized Block",
+            "the mapped precheck message must match the oracle"
+        );
+
+        // convertToInitialized is unchanged (already the oracle's wording).
+        let (rc, result) = plan_op(&fx, op(OP_TO_INIT, id), block, None, &[], &[], 0);
+        assert_eq!(rc, GN_MEM_ILLEGAL_ARG, "mapped to-init stays refused");
+        assert_eq!(result.plan, u64::MAX, "no plan handle on failure");
+        assert_eq!(
+            last_error(),
+            "Block is of a type that cannot be initialized",
+            "the mapped to-init message is unchanged"
+        );
+    }
 }

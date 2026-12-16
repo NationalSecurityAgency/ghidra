@@ -16,6 +16,8 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::slice;
 
 use super::ffi_table::{gn_table_alloc_key, gn_table_get, gn_table_put};
+use super::mem_mapped::GN_MEM_MAPPED_BAD_SCHEME;
+use super::mem_struct::{encode_overlay_split_tail, is_one_to_one_byte_scheme};
 use crate::{set_err, GN_E_ILLEGAL_ARG, GN_E_INTERNAL, GN_OK};
 
 /// Body bytes are structurally invalid (bad length, bad field width, bad
@@ -370,6 +372,13 @@ pub extern "C" fn gn_mem_decode_sub_row_v3(
 }
 
 /// Compute the Java `maxSubBlockSize` split plan (pure: no IO, no buffers).
+///
+/// Legacy behaviour kept for existing callers: every segment carries the same
+/// `data2` (`data2_base`, or `0` for BUFFER), and no scheme is validated. That
+/// constant is known to differ from Java's `MemoryBlockDB` for mapped blocks,
+/// whose segments advance the encoded source address; callers that need the
+/// mapped advance use [`gn_mem_sub_block_plan_mapped`] (C5b, RULINGS OQ-3).
+/// FILE_BYTES stays constant here on purpose (OQ-13).
 #[no_mangle]
 pub extern "C" fn gn_mem_sub_block_plan(
     total_len: i64,
@@ -420,6 +429,93 @@ pub extern "C" fn gn_mem_sub_block_plan(
                 // BUFFER always uses 0; for the other kinds data2_base is the
                 // caller-supplied offset / encoded address (§2.4).
                 data2: if kind == 2 { 0 } else { data2_base },
+            };
+            offset += len;
+        }
+        GN_OK
+    })
+}
+
+/// C5b mapped variant of [`gn_mem_sub_block_plan`] (append-only export).
+///
+/// Same inputs and split sizes as the legacy plan, but a mapped segment's
+/// `data2` advances with its start offset instead of staying at `data2_base`
+/// (RULINGS OQ-3):
+///
+/// * BYTE_MAPPED: the C4 overlay encoder's encoded address for the segment
+///   start offset (1:1 scheme: `data2_base + offset`). A scheme that does not
+///   decode or is not 1:1 is `GN_MEM_MAPPED_BAD_SCHEME` (-22); the scheme was
+///   checked up front, so every segment shares that one verdict.
+/// * BIT_MAPPED: `data2_base + offset / 8` (integer division, RECON §1.3).
+/// * BUFFER stays `0`; UNINITIALIZED and FILE_BYTES stay `data2_base` (the
+///   FILE_BYTES constant is a known legacy gap, OQ-13).
+///
+/// `data1` is passed through unchanged for every segment.
+#[no_mangle]
+pub extern "C" fn gn_mem_sub_block_plan_mapped(
+    total_len: i64,
+    max_sub_block_size: i64,
+    kind: u8,
+    data1: i32,
+    data2_base: i64,
+    out_specs: *mut GnMemSubBlockSpec,
+    out_cap: i32,
+    out_count: *mut i32,
+) -> i32 {
+    ffi_body(|| {
+        if out_count.is_null() || out_cap < 0 {
+            return il("null out_count pointer or negative capacity");
+        }
+        unsafe { *out_count = 0 };
+        if max_sub_block_size <= 0 || total_len < 0 {
+            return mem_illegal("invalid total length or max size");
+        }
+        if kind > 4 {
+            return bad_row("persisted sub-block kind must be 0..=4");
+        }
+        if kind == 1 && !is_one_to_one_byte_scheme(data1) {
+            set_err(
+                "byte-mapped split plan requires a 1:1 mapping scheme",
+                GN_MEM_MAPPED_BAD_SCHEME,
+            );
+            return GN_MEM_MAPPED_BAD_SCHEME;
+        }
+        let num_full = total_len / max_sub_block_size;
+        let last = total_len % max_sub_block_size;
+        let count = num_full + if last > 0 { 1 } else { 0 };
+        if count > i32::MAX as i64 || count > MAX_SUBS as i64 {
+            return il("too many sub-blocks");
+        }
+        let count = count as i32;
+        unsafe { *out_count = count };
+        if out_cap < count || (count > 0 && out_specs.is_null()) {
+            return report_len(GN_E_BUFFER_TOO_SMALL, count as usize, out_count);
+        }
+        let specs = unsafe { slice::from_raw_parts_mut(out_specs, count as usize) };
+        let mut offset = 0i64;
+        for (index, spec) in specs.iter_mut().enumerate() {
+            let len = if (index as i64) < num_full {
+                max_sub_block_size
+            } else {
+                last
+            };
+            let data2 = match kind {
+                0 => data2_base.saturating_add(offset / 8), // BIT_MAPPED
+                1 => {
+                    encode_overlay_split_tail(kind, data1, data2_base, offset)
+                        .expect("1:1 scheme was checked above")
+                        .encoded_address
+                } // BYTE_MAPPED
+                2 => 0,                                     // BUFFER
+                _ => data2_base,                            // UNINITIALIZED, FILE_BYTES
+            };
+            *spec = GnMemSubBlockSpec {
+                parent_id: 0,
+                kind,
+                length: len,
+                start_offset: offset,
+                data1,
+                data2,
             };
             offset += len;
         }
