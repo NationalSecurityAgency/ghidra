@@ -534,9 +534,6 @@ deps.each {
  * Progress is shown on the command line in the form of the number of bytes downloaded and a 
  * percentage of the total. 
  *
- * Note: We do not validate that the number of bytes downloaded matches the expected total here; any
- * discrepencies will be caught when checking the SHA-256s later on.
- *
  * @param url the file to download
  * @param file the local file to create for the download
  */
@@ -547,13 +544,29 @@ def download(url, file) {
 	}
 
 	println "URL: " + url
-	def(InputStream istream, size) = establishConnection(url, NUM_RETRIES);
-	assert istream != null : "   ***CONNECTION FAILURE***\n   max attempts exceeded; exiting\n"
+	for (int attempt = 1; attempt <= NUM_RETRIES; attempt++) {
+		println "   Connecting (" + attempt + "/" + NUM_RETRIES + ")..."
+		try {
+			URLConnection conn = new URL(url).openConnection()
+			try (InputStream istream = new BufferedInputStream(conn.getInputStream());
+					OutputStream ostream = new FileOutputStream(file)) {
+				copyDownload(istream, ostream, conn.getContentLengthLong())
+			}
+			return
+		}
+		catch (IOException e) {
+			if (attempt == NUM_RETRIES) {
+				throw e
+			}
+			println "   Download failed, retrying: " + e
+		}
+	}
+}
 
-	FileOutputStream ostream = new FileOutputStream(file);
+def copyDownload(InputStream istream, OutputStream ostream, long size) {
 	def dataBuffer = new byte[1024];
 	int bytesRead;
-	int totalRead;
+	long totalRead = 0
 	if (HIDE_DOWNLOAD_PROGRESS) {
 		print "   Downloading..."
 	}
@@ -562,8 +575,8 @@ def download(url, file) {
 		totalRead += bytesRead
 		if (!HIDE_DOWNLOAD_PROGRESS) {
 			print "\r"
-			print "   Downloading: " + totalRead + " of " + size
-			if (!size.equals("???")) {
+			print "   Downloading: " + totalRead + " of " + (size < 0 ? "???" : size)
+			if (size > 0) {
 				int pctComplete = (totalRead / size) * 100
 				print " (" + pctComplete + "%)"
 			}
@@ -572,37 +585,8 @@ def download(url, file) {
 		}
 	}
 	println()
-	istream.close();
-	ostream.close();
-}
-
-/**
- * Attempts to establish a connection to the given URL 
- *
- * @param url the URL to connect to
- * @param retries the number of times to attempt to connect if there are failures
- * @return the InputStream for the URL, and the size of the download in bytes as a string
- */
-def establishConnection(url, retries) {
-	for (int i = 0; i < retries; i++) {
-		try {
-			if (i == 0) {
-				println "   Connecting..." 
-			}
-			else {
-				println "   Connecting (" + (i+1) + "/" + retries + ")..."
-			}
-			URLConnection conn = new URL(url).openConnection();
-			conn.setRequestMethod("HEAD");
-			def size = conn.getContentLengthLong();
-			if (size == -1) {
-				size = "???" 
-			}
-			return [new BufferedInputStream(new URL(url).openStream()), size]; 
-		}
-		catch (Exception e) {
-			println "   Connection error! " + e
-		}
+	if (size >= 0 && totalRead != size) {
+		throw new EOFException("Expected $size bytes but received $totalRead")
 	}
 }
 
