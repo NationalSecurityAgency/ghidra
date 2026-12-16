@@ -519,3 +519,22 @@ owner 对 C2 回退处置设计（`design/t1-ls1-c2-fallback-disposition-design.
 ### 四、不动的东西
 
 - 不改 `.gbf`/`.prp` 布局；不翻开关默认；不把 Java oracle 当开关开时的产品能力；不推翻 DA176/DA186/DA187/DA188/DA189。
+
+## DA191 LS-1 残余债务 owner 裁决：先做 C2h、D6-a 登记接口终态残余、D5 11/14/O7 维持归后续片（2026-12-16）
+
+### 一、裁决表
+
+| 项 | owner 裁决 | 在本轮的含义 |
+|---|---|---|
+| C2 604 未豁免 | **先做 C2h（镜像编组下沉内核）** | `MemoryBlockDB.pushNativeFileBytesChains`(16)+`pushNativeMappedSubs`(11)+`pushNativeProjectionKeys`(5) 下沉内核按已有 V3 行/chain_id 自解；预期 604→572；无新导出、不 bump ABI、仅 switch-on 镜像路径可达、开关关逐字节不变。C2 其余桶（NativeMemoryView 214 工具规则修订、壳内 B 85、C 25、AdapterV3 schema 常量 21+字段 7、查询新导出、stale 清理）本轮不动，留待后续评审。 |
+| D6-a `getKey` 调用顺序/缓存副作用 | **登记为接口终态残余（不改 ABI）** | 现有 ABI 无可观察量，不新增导出（`gn_addr_map_stats` 等不采用）；登记后本项关闭。 |
+| D5 事件 11/14/O7 | **确认按 DA186 Q3=b 归后续片** | 事件 11 归 addBlock 内核路径片、14 归事件模型片、O7 归分析调度/内置分析器片；本轮只留登记与方案，不开工。 |
+
+### 二、落字位置
+
+- `ls1/CONTRACT.md` §4.3「仍开」；本条。
+
+### 三、现状（落字时）
+
+- DA190 已提交 `7787414b2e`/`da543e1409`；C2h 待实施（默认模型子代理实施、lead 复核后提交）。
+- 不动的东西：不改豁免表/门禁规则；不 bump ABI；不翻开关默认；不推翻 DA176/DA186/DA187/DA188/DA189/DA190。
