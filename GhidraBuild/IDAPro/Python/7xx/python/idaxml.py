@@ -750,7 +750,7 @@ class XmlExporter(IdaXml):
             # TODO: How to handle print_type for data mangled names?
             #outbuf = idaapi.print_type(addr, False)
             if demangled == "'string'":
-                demangled == None
+                demangled = None
             has_typeinfo = ((demangled != None and len(demangled) > 0) or
                             (outbuf != None and len(outbuf) > 0))
             #TODO export_data: add DISPLAY_SETTINGS
