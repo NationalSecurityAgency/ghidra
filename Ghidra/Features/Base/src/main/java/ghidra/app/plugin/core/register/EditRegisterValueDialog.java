@@ -23,6 +23,7 @@ import javax.swing.*;
 import docking.DialogComponentProvider;
 import docking.widgets.label.GLabel;
 import docking.widgets.textfield.FixedSizeIntegerTextField;
+import docking.widgets.textfield.integer.IntegerFormat;
 import ghidra.app.util.AddressInput;
 import ghidra.program.model.address.Address;
 import ghidra.program.model.address.AddressSpace;
@@ -62,6 +63,7 @@ class EditRegisterValueDialog extends DialogComponentProvider {
 		endAddrField = new AddressInput(program, addressChangeListener);
 
 		registerValueField = new FixedSizeIntegerTextField(16, register.getBitLength());
+	    registerValueField.setFormat(IntegerFormat.U_HEX);
 		registerValueField.getComponent()
 				.getAccessibleContext()
 				.setAccessibleName("Register Value");

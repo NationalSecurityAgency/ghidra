@@ -31,6 +31,7 @@ import docking.widgets.combobox.GComboBox;
 import docking.widgets.label.GLabel;
 import docking.widgets.list.GListCellRenderer;
 import docking.widgets.textfield.FixedSizeIntegerTextField;
+import docking.widgets.textfield.integer.IntegerFormat;
 import generic.theme.GThemeDefaults.Ids.Fonts;
 import generic.theme.Gui;
 import ghidra.program.model.address.*;
@@ -101,6 +102,7 @@ public class SetRegisterValueDialog extends DialogComponentProvider {
 
 	private Component buildValueField(Register[] registers) {
 		registerValueField = new FixedSizeIntegerTextField(16, 16);
+		registerValueField.setFormat(IntegerFormat.U_HEX);
 		registerValueField.addChangeListener(new ChangeListener() {
 			@Override
 			public void stateChanged(ChangeEvent e) {
