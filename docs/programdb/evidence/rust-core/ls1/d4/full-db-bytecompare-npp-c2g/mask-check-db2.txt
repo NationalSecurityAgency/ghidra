@@ -1,0 +1,8 @@
+﻿TABLE Comment_History rows=4399 diffRows=4399 lenDiff=0 diffByteOffsets=[35,36,37] tail8Only=True maskedRows=4399 unmaskedRows=0 unmaskedByteOffsets=[-]
+TABLE Label_History rows=11495 diffRows=11495 lenDiff=0 diffByteOffsets=[32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67] tail8Only=True maskedRows=11495 unmaskedRows=0 unmaskedByteOffsets=[-]
+TABLE Composite_Data_Types rows=26 diffRows=26 lenDiff=0 diffByteOffsets=[43,44,45,46,47,48,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90,91,92,93,95,96,97,98,99,100,101,103,104,105,106] tail8Only=False maskedRows=26 unmaskedRows=0 unmaskedByteOffsets=[-]
+TABLE Enumeration_Data_Types rows=2 diffRows=2 lenDiff=0 diffByteOffsets=[40,41,42,43,44,45,46,47,48,49,50,51,52,55,56,57,58,59,60,63,64,65] tail8Only=False maskedRows=2 unmaskedRows=0 unmaskedByteOffsets=[-]
+TABLE Data_Type_Archive_IDs rows=1 diffRows=1 lenDiff=0 diffByteOffsets=[14,15,16] tail8Only=True maskedRows=1 unmaskedRows=0 unmaskedByteOffsets=[-]
+TABLE Property_Table rows=20 diffRows=1 lenDiff=0 diffByteOffsets=[12,13,14,15,16] tail8Only=True maskedRows=1 unmaskedRows=0 unmaskedByteOffsets=[-]
+TABLE Metadata rows=39 diffRows=1 lenDiff=0 diffByteOffsets=[35,37,38] tail8Only=False maskedRows=1 unmaskedRows=0 unmaskedByteOffsets=[-]
+RESULT: MASKED-IDENTICAL tables=7 unmaskedRows=0 lenDiff=0

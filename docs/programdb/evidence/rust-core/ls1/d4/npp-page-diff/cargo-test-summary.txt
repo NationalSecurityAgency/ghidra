@@ -1,0 +1,22 @@
+﻿
+    + FullyQualifiedErrorId : NativeCommandError
+test db::btree::tests::cursor::descent_beyond_the_fixed_stack_fails_with_a_depth_error ... ok
+test db::btree::tests::fixed_delete::error_after_staging_leaf_deletion_restores_root_links_and_counts ... ok
+test db::btree::tests::fixed_delete::error_during_sibling_repair_aborts_leaf_mutation_and_preserves_root ... ok
+test db::btree::tests::cursor::exhaustion_close_and_errors_clear_the_leaf_hint ... ok
+test db::btree::tests::statistics::invalid_and_closed_table_handles_keep_abi_errors ... ok
+test db::btree::tests::statistics::statistics_cycle_is_an_abi_error_and_releases_every_pin ... ok
+test db::btree::tests::variable_leaf::abort_cleanup_failure_does_not_replace_the_operation_error_or_leak_buffers ... ok
+test db::btree::tests::variable_leaf::oversized_update_redescends_into_the_previous_leaf ... ok
+test db::chained::failed_next_index_allocation_preserves_the_error_and_cleans_up_with_one_cache_slot ... ok
+test db::ffi_bfile::tests::set_path_error_codes_via_ffi ... ok
+test db::ffi_changemap::tests::ffi_constructor_errors_keep_java_codes_and_messages ... ok
+test db::ffi_recovery::tests::ffi_argument_table_checks_every_export_and_thread_local_error ... ok
+test db::ffi_recovery::tests::ffi_failed_close_sync_remains_retryable_and_handle_errors_precede_cancellation ... ok
+test db::recovery::tests::closed_and_read_only_errors_use_java_messages ... ok
+test db::row_codec_memory::tests::error_codes_are_append_only ... ok
+test db::version_file::tests::error_display_strings_are_verbatim ... ok
+test db::recovery::tests::every_required_parameter_is_checked_and_magic_has_java_error ... ok
+test result: ok. 636 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.21s
+
+

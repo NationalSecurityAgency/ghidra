@@ -1,0 +1,117 @@
+tables: Memory Blocks,Sub Memory Blocks,File Bytes (and all tables)
+java-leg digest lines: 103
+native-leg digest lines: 103
+SAME  DIGEST Memory Blocks count=15 keyfnv=78df3867b84513d8 bodyfnv=a935b0fa75262227
+SAME  DIGEST Sub Memory Blocks count=15 keyfnv=78df3867b84513d8 bodyfnv=0a8027ee99776b50
+SAME  DIGEST File Bytes count=1 keyfnv=a8c7f832281a39c5 bodyfnv=e0203eb8eeb655fd
+SAME  DIGEST Program count=7 keyfnv=dfd6f4364d2c9679 bodyfnv=ec2fb3c9ac3fa862
+SAME  DIGEST ADDRESS MAP count=3 keyfnv=ee67e8796ba1298c bodyfnv=0901aa04e9ed22ad
+SAME  DIGEST Memory Blocks count=15 keyfnv=78df3867b84513d8 bodyfnv=a935b0fa75262227
+SAME  DIGEST Sub Memory Blocks count=15 keyfnv=78df3867b84513d8 bodyfnv=0a8027ee99776b50
+SAME  DIGEST File Bytes count=1 keyfnv=a8c7f832281a39c5 bodyfnv=e0203eb8eeb655fd
+SAME  DIGEST Instructions count=0 keyfnv=cbf29ce484222325 bodyfnv=cbf29ce484222325
+SAME  DIGEST Data count=45905 keyfnv=b64a3231dabeb250 bodyfnv=db99417e7c317db9
+SAME  DIGEST Comments count=4399 keyfnv=da3a37d2fce5b2c6 bodyfnv=d31179490a326e61
+DIFF  java=DIGEST Comment History count=4399 keyfnv=1209b1b146c303e1 bodyfnv=a9aa827562fef1d9
+      native=DIGEST Comment History count=4399 keyfnv=1209b1b146c303e1 bodyfnv=86cd08de95d353be
+SAME  DIGEST Comment History#0 count=4399 keyfnv=fef9306c3bc31886 bodyfnv=cbf29ce484222325
+SAME  DIGEST Prototypes count=0 keyfnv=cbf29ce484222325 bodyfnv=cbf29ce484222325
+SAME  DIGEST ContextTable count=0 keyfnv=cbf29ce484222325 bodyfnv=cbf29ce484222325
+SAME  DIGEST Function Data count=8351 keyfnv=34bf8c80711cc210 bodyfnv=c4853941df22c443
+SAME  DIGEST Thunk Functions count=0 keyfnv=cbf29ce484222325 bodyfnv=cbf29ce484222325
+SAME  DIGEST Thunk Functions#0 count=0 keyfnv=cbf29ce484222325 bodyfnv=cbf29ce484222325
+SAME  DIGEST Symbols count=11484 keyfnv=cf857e6e0f3ff0ed bodyfnv=ad6b9c7ab1379089
+SAME  DIGEST Symbols#1 count=11484 keyfnv=be5e3d9ba4d74612 bodyfnv=cbf29ce484222325
+SAME  DIGEST Symbols#0 count=11484 keyfnv=ffa00b96a5f78420 bodyfnv=cbf29ce484222325
+SAME  DIGEST Symbols#2 count=11484 keyfnv=f39bea15ac90a30d bodyfnv=cbf29ce484222325
+SAME  DIGEST Symbols#5 count=3136 keyfnv=5e2c3efeae034419 bodyfnv=cbf29ce484222325
+SAME  DIGEST Symbols#6 count=11463 keyfnv=29e2abb421e1898b bodyfnv=cbf29ce484222325
+SAME  DIGEST Symbols#9 count=7 keyfnv=ef89f068dc46ca6d bodyfnv=cbf29ce484222325
+SAME  DIGEST Symbols#10 count=624 keyfnv=3e07c042bc572aca bodyfnv=cbf29ce484222325
+SAME  DIGEST Symbols#14 count=624 keyfnv=695b62b170c7a668 bodyfnv=cbf29ce484222325
+DIFF  java=DIGEST Label History count=11495 keyfnv=5843cedd7d26f69c bodyfnv=323c2f85864ec83f
+      native=DIGEST Label History count=11495 keyfnv=5843cedd7d26f69c bodyfnv=74caa1c51689366c
+SAME  DIGEST Label History#0 count=11495 keyfnv=9d8fb6bd98ce46a9 bodyfnv=cbf29ce484222325
+SAME  DIGEST Variable Storage count=0 keyfnv=cbf29ce484222325 bodyfnv=cbf29ce484222325
+SAME  DIGEST Variable Storage#0 count=0 keyfnv=cbf29ce484222325 bodyfnv=cbf29ce484222325
+SAME  DIGEST FROM REFS count=32870 keyfnv=2cd1456fed1c7446 bodyfnv=0f82629b345735a2
+SAME  DIGEST TO REFS count=18111 keyfnv=3f1970d58e41b7d1 bodyfnv=9f08e5fb32f269a5
+SAME  DIGEST Equates count=0 keyfnv=cbf29ce484222325 bodyfnv=cbf29ce484222325
+SAME  DIGEST Equates#0 count=0 keyfnv=cbf29ce484222325 bodyfnv=cbf29ce484222325
+SAME  DIGEST Equate References count=0 keyfnv=cbf29ce484222325 bodyfnv=cbf29ce484222325
+SAME  DIGEST Equate References#0 count=0 keyfnv=cbf29ce484222325 bodyfnv=cbf29ce484222325
+SAME  DIGEST Equate References#1 count=0 keyfnv=cbf29ce484222325 bodyfnv=cbf29ce484222325
+SAME  DIGEST Calling Conventions count=0 keyfnv=cbf29ce484222325 bodyfnv=cbf29ce484222325
+SAME  DIGEST Built-in datatypes count=17 keyfnv=6550f5e0f9ec9789 bodyfnv=e23f1419375b20f3
+SAME  DIGEST Built-in datatypes#2 count=17 keyfnv=5d8e71ff15cf2de9 bodyfnv=cbf29ce484222325
+SAME  DIGEST Categories count=2 keyfnv=f4b5c85bcc646aec bodyfnv=d89a213e12f8b763
+SAME  DIGEST Categories#1 count=2 keyfnv=bdaaca7fe0b2bbcc bodyfnv=cbf29ce484222325
+SAME  DIGEST Arrays count=13 keyfnv=6d2e02dd0658730e bodyfnv=61c16e4149440ab2
+SAME  DIGEST Arrays#3 count=13 keyfnv=ef9149f909d9fd24 bodyfnv=cbf29ce484222325
+SAME  DIGEST Typedefs count=0 keyfnv=cbf29ce484222325 bodyfnv=cbf29ce484222325
+SAME  DIGEST Typedefs#3 count=0 keyfnv=cbf29ce484222325 bodyfnv=cbf29ce484222325
+SAME  DIGEST Typedefs#5 count=0 keyfnv=cbf29ce484222325 bodyfnv=cbf29ce484222325
+DIFF  java=DIGEST Composite Data Types count=26 keyfnv=6abeefae8a31aa8a bodyfnv=d64bfafda688a723
+      native=DIGEST Composite Data Types count=26 keyfnv=6abeefae8a31aa8a bodyfnv=934774fb721b4825
+SAME  DIGEST Composite Data Types#3 count=26 keyfnv=3a4d4b25507b0acf bodyfnv=cbf29ce484222325
+DIFF  java=DIGEST Composite Data Types#8 count=26 keyfnv=c6f50cf739bf7dd1 bodyfnv=cbf29ce484222325
+      native=DIGEST Composite Data Types#8 count=26 keyfnv=76a98ab382265475 bodyfnv=cbf29ce484222325
+SAME  DIGEST Component Data Types count=197 keyfnv=bf8db837b2c59743 bodyfnv=3dc72d3820fd6143
+SAME  DIGEST Component Data Types#0 count=197 keyfnv=7365164963aea50b bodyfnv=cbf29ce484222325
+SAME  DIGEST Function Definitions count=0 keyfnv=cbf29ce484222325 bodyfnv=cbf29ce484222325
+SAME  DIGEST Function Definitions#2 count=0 keyfnv=cbf29ce484222325 bodyfnv=cbf29ce484222325
+SAME  DIGEST Function Definitions#7 count=0 keyfnv=cbf29ce484222325 bodyfnv=cbf29ce484222325
+SAME  DIGEST Function Parameters count=0 keyfnv=cbf29ce484222325 bodyfnv=cbf29ce484222325
+SAME  DIGEST Function Parameters#0 count=0 keyfnv=cbf29ce484222325 bodyfnv=cbf29ce484222325
+SAME  DIGEST Default Settings count=0 keyfnv=cbf29ce484222325 bodyfnv=cbf29ce484222325
+SAME  DIGEST Default Settings#0 count=0 keyfnv=cbf29ce484222325 bodyfnv=cbf29ce484222325
+SAME  DIGEST Default Settings Names count=0 keyfnv=cbf29ce484222325 bodyfnv=cbf29ce484222325
+SAME  DIGEST Pointers count=3 keyfnv=0bacb6ceee0b0990 bodyfnv=6de6b42ef8538af5
+SAME  DIGEST Pointers#1 count=3 keyfnv=eddfec4b061b0490 bodyfnv=cbf29ce484222325
+DIFF  java=DIGEST Enumeration Data Types count=2 keyfnv=083a94b1a22dd3b2 bodyfnv=4220d4833e6adac0
+      native=DIGEST Enumeration Data Types count=2 keyfnv=083a94b1a22dd3b2 bodyfnv=6abdd677cc2e9fa0
+SAME  DIGEST Enumeration Data Types#2 count=2 keyfnv=d4a555077e04b662 bodyfnv=cbf29ce484222325
+DIFF  java=DIGEST Enumeration Data Types#5 count=2 keyfnv=55eb1bb747e869d9 bodyfnv=cbf29ce484222325
+      native=DIGEST Enumeration Data Types#5 count=2 keyfnv=b6b00aa72d15b58d bodyfnv=cbf29ce484222325
+SAME  DIGEST Enumeration Values count=53 keyfnv=39fc808d5acd2f09 bodyfnv=2f6364f44fce73be
+SAME  DIGEST Enumeration Values#2 count=53 keyfnv=50251314a7448921 bodyfnv=cbf29ce484222325
+SAME  DIGEST DT_PARENT_CHILD count=59 keyfnv=aef883c66bafc05e bodyfnv=576f278b3ffe252c
+SAME  DIGEST DT_PARENT_CHILD#0 count=59 keyfnv=09159c858dc2fee7 bodyfnv=cbf29ce484222325
+SAME  DIGEST DT_PARENT_CHILD#1 count=59 keyfnv=84bfd58de6dc241e bodyfnv=cbf29ce484222325
+DIFF  java=DIGEST Data Type Archive IDs count=1 keyfnv=a8c7f832281a39c5 bodyfnv=1ef19737e1486bbb
+      native=DIGEST Data Type Archive IDs count=1 keyfnv=a8c7f832281a39c5 bodyfnv=22d4737085ec912e
+SAME  DIGEST Instance Settings count=0 keyfnv=cbf29ce484222325 bodyfnv=cbf29ce484222325
+SAME  DIGEST Instance Settings#0 count=0 keyfnv=cbf29ce484222325 bodyfnv=cbf29ce484222325
+SAME  DIGEST Instance Settings Names count=0 keyfnv=cbf29ce484222325 bodyfnv=cbf29ce484222325
+SAME  DIGEST DataTypeManager count=10 keyfnv=98a4204ebd0746b7 bodyfnv=d9713395c212fdcb
+SAME  DIGEST Properties count=0 keyfnv=cbf29ce484222325 bodyfnv=cbf29ce484222325
+SAME  DIGEST Bookmark Types count=1 keyfnv=a8c7f832281a39c5 bodyfnv=64a8ee539b337ad1
+SAME  DIGEST Trees count=1 keyfnv=a8c7f832281a39c5 bodyfnv=328378deca9febaf
+SAME  DIGEST Trees#0 count=1 keyfnv=79a85a3a7da4a915 bodyfnv=cbf29ce484222325
+SAME  DIGEST Relocations count=13234 keyfnv=d4a33e7b33752052 bodyfnv=88430f44443028d6
+SAME  DIGEST Relocations#0 count=13234 keyfnv=28b61b734d36fe2d bodyfnv=cbf29ce484222325
+SAME  DIGEST Parent/Child Relationships0 count=9 keyfnv=f716e69dba3d0e5d bodyfnv=467f9e64b13e7851
+SAME  DIGEST Parent/Child Relationships0#0 count=9 keyfnv=dc73158030e38ffd bodyfnv=cbf29ce484222325
+SAME  DIGEST Parent/Child Relationships0#1 count=9 keyfnv=f93696209416d61d bodyfnv=cbf29ce484222325
+SAME  DIGEST Module Table0 count=1 keyfnv=a8c7f832281a39c5 bodyfnv=d1bbad0a01524ffc
+SAME  DIGEST Module Table0#0 count=1 keyfnv=e46b91d8f86f266f bodyfnv=cbf29ce484222325
+SAME  DIGEST Fragment Table0 count=9 keyfnv=2bc60628e150e212 bodyfnv=41baeefdd6a13124
+SAME  DIGEST Fragment Table0#0 count=9 keyfnv=b6bbc07fe20adaaf bodyfnv=cbf29ce484222325
+DIFF  java=DIGEST Property Table count=20 keyfnv=a5b7489faf2ebb64 bodyfnv=bbf0785e8dce7bf0
+      native=DIGEST Property Table count=20 keyfnv=a5b7489faf2ebb64 bodyfnv=456654a54c565011
+SAME  DIGEST Range Map - Fragment Addresses0 count=10 keyfnv=f3cd4ca6a67a146a bodyfnv=01d7d4bf4427cf93
+SAME  DIGEST Range Map - Fragment Addresses0#1 count=10 keyfnv=ad183db823075620 bodyfnv=cbf29ce484222325
+SAME  DIGEST Property Map - Lengths count=9771 keyfnv=e167e6c084e2ef6a bodyfnv=5f8352f6ab360e08
+SAME  DIGEST Bookmarks0 count=8 keyfnv=98812075999eb6a5 bodyfnv=630a65d19d7ee434
+SAME  DIGEST Bookmarks0#0 count=8 keyfnv=0c788b1236380f1f bodyfnv=cbf29ce484222325
+SAME  DIGEST Bookmarks0#1 count=8 keyfnv=ab94695d0620f275 bodyfnv=cbf29ce484222325
+SAME  DIGEST Range Map - SCOPE ADDRESSES count=8351 keyfnv=2b81e749e72b5c6a bodyfnv=5278ab9016656157
+SAME  DIGEST Range Map - SCOPE ADDRESSES#1 count=8351 keyfnv=02c4e8af40f441ab bodyfnv=cbf29ce484222325
+SAME  DIGEST BigRefList_20000000003fcfa0 count=1707 keyfnv=5cd27938b9abf84a bodyfnv=536171264f5c3a7c
+SAME  DIGEST BigRefList_20000000003fcfa0#0 count=1707 keyfnv=6476220ee579ac80 bodyfnv=cbf29ce484222325
+SAME  DIGEST Range Map - AddressSet - CodeMap count=1 keyfnv=be1778103319c6a1 bodyfnv=230b3f8cef481cc5
+SAME  DIGEST Range Map - AddressSet - CodeMap#1 count=1 keyfnv=26e132bb073cf508 bodyfnv=cbf29ce484222325
+DIFF  java=DIGEST Metadata count=39 keyfnv=5c0fcffeefe6e505 bodyfnv=801d697edc962581
+      native=DIGEST Metadata count=39 keyfnv=5c0fcffeefe6e505 bodyfnv=2906946b0c00c5f8
+
+RESULT: DIFF differingDigestLines=9

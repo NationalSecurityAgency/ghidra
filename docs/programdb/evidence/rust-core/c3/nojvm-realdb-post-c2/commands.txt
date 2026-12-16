@@ -1,0 +1,32 @@
+date: 2026-12-16 (Asia/Tokyo); run 20:04 local (first, default dbdump) and rerun 20:27 local (C2 build dbdump)
+database: D:\prog\github\ghidra\build\l2-baseline\run-20261214-124540-3408\baseline-java\project\p.rep\idata\00\~00000000.db\db.1.gbf
+sha256: 81028946CE57C0C298E2660162A85E7714B3DE764881E95D24B328A17E64559C (before = after; unchanged by -ReadOnly runs; same as pre-C2 run)
+bytes: 35028992; fnv: 6f9cf916bf24c0e2
+dbdump used for final evidence: native\ghidra-native\build\rust-target\release\dbdump.exe (559104 B, sha256 136E0D56B1813BCE…, 17:17) — same binary as U5 R8 and mask-check this round.
+also ran: native\ghidra-native\target\release\dbdump.exe (559104 B, sha256 A3B5B788115EDC4F…, 17:15) — same PASS readings.
+why rerun: C2a-C2e 与 C5d 落地（跨块读写、结构操作、FileBytes-live、mapped 走内核，ABI 0x0001_0006）后按收口单 §3 C3 依赖复核；旧证据保留在 docs/programdb/evidence/rust-core/c3/nojvm-realdb/（未覆盖）。
+
+-- formal verify (verify-nojvm-read.ps1, exit 0) --
+powershell -NoProfile -ExecutionPolicy Bypass -File docs/programdb/tools/verify-nojvm-read.ps1 -Database build/l2-baseline/run-20261214-124540-3408/baseline-java/project/p.rep/idata/00/~00000000.db/db.1.gbf -Tables "Memory Blocks,Sub Memory Blocks,File Bytes" -Project build/l2-baseline/run-20261214-124540-3408/baseline-java/project -ProjectName p -Program shell32.dll -ReadOnly -Evidence docs/programdb/evidence/rust-core/c3/nojvm-realdb-post-c2 -Dbdump native/ghidra-native/build/rust-target/release/dbdump.exe
+ORACLE db=db.1.gbf bytes=35028992 fnv=6f9cf916bf24c0e2 sha256=81028946CE57C0C298E2660162A85E7714B3DE764881E95D24B328A17E64559C
+DIGEST Memory Blocks count=10 keyfnv=c856ff1e1318becb bodyfnv=7312b1e4a5ffd0ee
+DIGEST Sub Memory Blocks count=11 keyfnv=6b9c05f2de07c124 bodyfnv=3ec05c67dd41d67b
+DIGEST File Bytes count=1 keyfnv=a8c7f832281a39c5 bodyfnv=90ed54bf0b4dd588
+VERIFY Memory Blocks PASS count=10
+VERIFY Sub Memory Blocks PASS count=11
+VERIFY File Bytes PASS count=1
+RESULT: PASS
+exit: 0
+
+-- independent rerun (dbdump --verify <evidence oracle>, exit 0) --
+native/ghidra-native/build/rust-target/release/dbdump.exe build/l2-baseline/run-20261214-124540-3408/baseline-java/project/p.rep/idata/00/~00000000.db/db.1.gbf --verify docs/programdb/evidence/rust-core/c3/nojvm-realdb-post-c2/oracle.txt
+VERIFY Memory Blocks PASS count=10
+VERIFY Sub Memory Blocks PASS count=11
+VERIFY File Bytes PASS count=1
+RESULT: PASS
+DBDUMP_EXIT=0
+sha256 after: 81028946CE57C0C298E2660162A85E7714B3DE764881E95D24B328A17E64559C (unchanged)
+
+-- note --
+DIGEST counts/keyfnv/bodyfnv 与 pre-C2 旧证据 docs/programdb/evidence/rust-core/c3/nojvm-realdb/oracle.txt 逐项相同；108 表、U7 事件表缺席（同前）。
+U5 R8（写后样本库无 JVM 读回）见 docs/programdb/evidence/rust-core/c3/nojvm-postwrite-npp/README.md。

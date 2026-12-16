@@ -1,0 +1,53 @@
+LS-1 D4 notepad++.exe page-diff: commands executed (2026-12-16, Asia/Tokyo)
+
+Worktree: HEAD 533b9ff22f + C2g changes + kernel fix
+  native/ghidra-native/src/db/btree/engine.rs   (+116/-67, fix)
+  native/ghidra-native/src/db/btree/tests.rs    (+69, regression test)
+
+# Build (fixed kernel + refresh DB.jar resource with new DLL sha256)
+$env:CARGO_TARGET_DIR='D:\prog\github\ghidra\build\rust-target'
+cd native\ghidra-native; cargo build --release          > logs\c3-build.log
+cd D:\prog\github\ghidra; .\gradlew.bat :DB:jar          > logs\c3-gradle-db.log
+# rust-target\release\ghidra_native.dll = Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll
+#   sha256 A5A2587C19E027225B737719D74B527FA5233728FBCC48ED010264F8820D6A90 (1932288 B, 21:12:03/21:12:04)
+# DB.jar 653395 B 21:12:04; SoftwareModeling.jar 20:22:57 unchanged
+
+# RED->GREEN
+git show HEAD:native/ghidra-native/src/db/btree/engine.rs > (temporary engine.rs), touch
+cargo test --lib oversized_update_redescends_into_the_previous_leaf   # RED (logs\c3-npp-page-diff-red.log)
+restore fixed engine.rs, touch
+cargo test --lib oversized_update_redescends_into_the_previous_leaf   # GREEN 1 passed (logs\c3-npp-page-diff-green.log)
+cargo test --lib                                                      # 636 passed; 0 failed (logs\c3-npp-page-diff-cargo-test.log)
+
+# Two-leg bytecompare after fix (notepad++.exe)
+powershell -NoProfile -ExecutionPolicy Bypass -File docs\programdb\tools\run-ls1-d4-bytecompare.ps1 `
+  -Corpus 'C:\Program Files\Notepad++\notepad++.exe' `
+  -EvidenceDir docs\programdb\evidence\rust-core\ls1\d4\npp-page-diff `
+  -WorkDir build\ls1-d4-bytecompare-npp-page-diff `
+  -Workload MemD4Workload.java `
+  -Dbdump native\ghidra-native\build\rust-target\release\dbdump.exe    # exit 1 expected (content DIFF)
+
+powershell -NoProfile -ExecutionPolicy Bypass -File docs\programdb\tools\ls1-d4-mask-check.ps1 `
+  -WorkDir build\ls1-d4-bytecompare-npp-page-diff `
+  -EvidenceDir docs\programdb\evidence\rust-core\ls1\d4\npp-page-diff -Limit 20000
+powershell -NoProfile -ExecutionPolicy Bypass -File docs\programdb\tools\ls1-d4-mask-check.ps1 `
+  -WorkDir build\ls1-d4-bytecompare-npp-page-diff `
+  -EvidenceDir docs\programdb\evidence\rust-core\ls1\d4\npp-page-diff `
+  -Limit 20000 -DbRel 'project/d4proj.rep/idata/00/~00000000.db/db.2.gbf' -Tag db2
+powershell -NoProfile -ExecutionPolicy Bypass -File logs\c3-impl-digestcompare-db2.ps1 `
+  -WorkDir build\ls1-d4-bytecompare-npp-page-diff `
+  -EvidenceDir docs\programdb\evidence\rust-core\ls1\d4\npp-page-diff
+
+# Determinism repeat (same command; WorkDir/EvidenceDir -> ...-repeat)
+# Result: db.1 20267008 = 20267008, db.2 20283392 = 20283392, identical=5 differing=5, digest 9 DIFF
+
+# cmd.exe regression after fix
+powershell -NoProfile -ExecutionPolicy Bypass -File docs\programdb\tools\run-ls1-d4-bytecompare.ps1 `
+  -Corpus 'C:\Windows\System32\cmd.exe' `
+  -EvidenceDir docs\programdb\evidence\rust-core\ls1\d4\full-db-bytecompare-cmd-pagefix `
+  -WorkDir build\ls1-d4-bytecompare-cmd-pagefix `
+  -Workload MemD4Workload.java `
+  -Dbdump native\ghidra-native\build\rust-target\release\dbdump.exe
+logs\c3-impl-digestcompare-db2.ps1 -WorkDir build\ls1-d4-bytecompare-cmd-pagefix `
+  -EvidenceDir docs\programdb\evidence\rust-core\ls1\d4\full-db-bytecompare-cmd-pagefix
+ls1-d4-mask-check.ps1 (db.1) / with -DbRel .../db.2.gbf -Tag db2 (db.2), -Limit 20000

@@ -1,0 +1,4 @@
+# db basename=db.2.gbf bytes=20283392 fnv=1cdf12fbb86625e6 sha256=DBC26DA869A7FA9FDC453F77BE22AADF5AA572E763AE3F088209EBE0CC490032 produced=2026-12-16T12:29:23Z by=verify-nojvm-read.ps1
+DIGEST Memory Blocks count=9 keyfnv=1d9a261caa258a28 bodyfnv=974cda41c694a912
+DIGEST Sub Memory Blocks count=16 keyfnv=aee6a67eaf4c1a08 bodyfnv=a3f8287821f21824
+DIGEST File Bytes count=1 keyfnv=a8c7f832281a39c5 bodyfnv=e0203eb8eeb655fd

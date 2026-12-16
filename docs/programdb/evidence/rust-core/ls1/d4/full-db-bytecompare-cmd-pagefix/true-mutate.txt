@@ -1,0 +1,81 @@
+INFO  Using log config file: jar:file:/D:/prog/github/ghidra/Ghidra/Framework/Generic/build/libs/Generic.jar!/generic.log4jdev.xml   (LoggingInitialization.java:55) 
+INFO  Using log file: C:\Users\qiang\AppData\Roaming\ghidra\ghidra_12.3_DEV_location_ghidra\application.log   (LoggingInitialization.java:56) 
+DEBUG Including serial input filter: FileSystem/data/client.rmi.serial.filter   (GhidraObjectInputFilter.java:391) 
+INFO  Loading user preferences: C:\Users\qiang\AppData\Roaming\ghidra\ghidra_12.3_DEV_location_ghidra\preferences   (Preferences.java:122) 
+INFO  Loading previous preferences: C:\Users\qiang\AppData\Roaming\ghidra\ghidra_12.3_DEV_location_ls3-t2-native-index\preferences   (Preferences.java:175) 
+INFO  Searching for classes...   (ClassSearcher.java:447) 
+INFO  Class search complete (1415 ms)   (ClassSearcher.java:135) 
+INFO  L0 native buffer manager ACTIVE dll=D:\prog\github\ghidra\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10006   (NativeBufferMgrBackend.java:389) 
+INFO  Headless startup complete (3785 ms)   (AnalyzeHeadless.java:202) 
+INFO  Class searcher loaded 10 extension points (14 false positives)   (ClassSearcher.java:432) 
+INFO  HEADLESS Script Paths:
+    D:\prog\github\ghidra\Ghidra\Features\SystemEmulation\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\FileFormats\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\VersionTracking\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Extensions\MachineLearning\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Debug\Debugger-rmi-trace\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Extensions\Lisa\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\Base\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Extensions\SleighDevTools\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Framework\DB\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\Base\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\MicrosoftDemangler\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\PDB\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\PIC\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Debug\Debugger\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\WildcardAssembler\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\DATA\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\Decompiler\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\VersionTracking\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\Hexagon\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\FunctionID\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Debug\Debugger\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\Atmel\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\8051\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\MicrosoftDmang\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\GnuDemangler\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\PyGhidra\ghidra_scripts
+    D:\prog\github\ghidra\docs\programdb\tools
+    D:\prog\github\ghidra\Ghidra\Features\BytePatterns\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Processors\JVM\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\FileFormats\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\Swift\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Extensions\Jython\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\BSim\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\MicrosoftCodeAnalyzer\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\DecompilerDependent\ghidra_scripts
+    D:\prog\github\ghidra\Ghidra\Features\PDB\developer_scripts
+    D:\prog\github\ghidra\Ghidra\Features\SystemEmulation\ghidra_scripts   (HeadlessAnalyzer.java:722) 
+INFO  HEADLESS: execution starts   (HeadlessAnalyzer.java:429) 
+INFO  Opening existing project: D:\prog\github\ghidra\build\ls1-d4-bytecompare-cmd-pagefix\true\project\d4proj   (HeadlessAnalyzer.java:1825) 
+INFO  Opening project: D:\prog\github\ghidra\build\ls1-d4-bytecompare-cmd-pagefix\true\project\d4proj   (DefaultProject.java:118) 
+INFO  L0 native BufferMgr ACTIVE (Java-side planes: parameters, pre-cache and recovery; B1 managed change-maps use the native backend)   (BufferMgr.java:347) 
+INFO  L1 native table ACTIVE dll=D:\prog\github\ghidra\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10006   (NativeTableStorage.java:739) 
+DEBUG code-M3 native row codec ACTIVE table=Instructions kind=INSTRUCTION   (NativeTableStorage.java:453) 
+DEBUG code-M3 native row codec ACTIVE table=Data kind=DATA   (NativeTableStorage.java:453) 
+DEBUG code-M3 native row codec ACTIVE table=Comments kind=COMMENT   (NativeTableStorage.java:453) 
+DEBUG code-M3 native row codec ACTIVE table=Comment History kind=HISTORY   (NativeTableStorage.java:453) 
+DEBUG code-M3 native row codec ACTIVE table=Prototypes kind=PROTOTYPE   (NativeTableStorage.java:453) 
+DEBUG code-M3 native row codec ACTIVE table=ContextTable kind=CONTEXT   (NativeTableStorage.java:453) 
+DEBUG Initialize Language 866ms (303ms in lock): D:\prog\github\ghidra\Ghidra\Processors\x86\data\languages\x86-64.slaspec -> D:\prog\github\ghidra\Ghidra\Processors\x86\data\languages\x86-64.sla   (SleighLanguage.java:239) 
+INFO  L1 native chained buffer ACTIVE dll=D:\prog\github\ghidra\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10006   (NativeChainedBackend.java:194) 
+INFO  L1 native memory view ACTIVE dll=D:\prog\github\ghidra\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll abi=0x10006   (NativeMemoryView.java:806) 
+DEBUG LS-4 raw-key cursor ACTIVE dll=D:\prog\github\ghidra\Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll   (NativeRawKeyCursor.java:510) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=11 viewReleases=5 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=306 bufferWrappers=306 nodeObjects=143 fileBytesCreate=0 fileBytesBytes=0 fileBytesBuffers=0 fileBytesLayered=0 fileBytesRefresh=1 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+INFO  REPORT: Processing project file: /cmd.exe   (HeadlessAnalyzer.java:1202) 
+INFO  REPORT: Execute script: MemD4Workload.java    (HeadlessAnalyzer.java:895) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=0 viewReleases=5 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=431 bufferWrappers=431 nodeObjects=143 fileBytesCreate=0 fileBytesBytes=0 fileBytesBuffers=0 fileBytesLayered=0 fileBytesRefresh=1 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+INFO  SCRIPT: D:\prog\github\ghidra\docs\programdb\tools\MemD4Workload.java   (HeadlessAnalyzer.java:594) 
+INFO  MemD4Workload.java> MEMD4_SWITCH nativeMem=true onMap=true   (MemD4Workload.java:55) 
+INFO  MemD4Workload.java> MEMD4_OP target name=.data start=140044000 size=0x1d000 fileBytes=true   (MemD4Workload.java:69) 
+INFO  MemD4Workload.java> MEMD4_OP split at=+1000 second=.data.split size=0x1c000 fileBytes=false   (MemD4Workload.java:83) 
+INFO  MemD4Workload.java> MEMD4_OP join name=.data size=0x1d000   (MemD4Workload.java:88) 
+INFO  MemD4Workload.java> MEMD4_OP putBytes bytes=64 at=+20 readback=ok   (MemD4Workload.java:104) 
+INFO  MemD4Workload.java> MEMD4_OP createUninitializedBlock name=d4_gap start=14006f000 size=0x800 init=false   (MemD4Workload.java:121) 
+INFO  MemD4Workload.java> MEMD4_DONE blocks=10 bytesChanged=64   (MemD4Workload.java:136) 
+INFO  MemD4Workload.java> MEMD4_FILEBYTES true   (MemD4Workload.java:137) 
+INFO  REPORT: Save succeeded for processed file: /cmd.exe   (HeadlessAnalyzer.java:1238) 
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=db.buffers.LocalManagedBufferFile handleCalls=785 viewReleases=390 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=504 bufferWrappers=504 nodeObjects=149 fileBytesCreate=0 fileBytesBytes=0 fileBytesBuffers=0 fileBytesLayered=0 fileBytesRefresh=1 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+[L0] nativeBufferMgr downcalls=1062
+DEBUG L1-B1 BufferMgr dispose impl=NATIVE sourceClass=null handleCalls=222 viewReleases=109 materialisedReleases=0 viewToArrayBytes=0 arrayToViewBytes=0 viewScalarReads=0 segmentViews=504 bufferWrappers=504 nodeObjects=149 fileBytesCreate=0 fileBytesBytes=0 fileBytesBuffers=0 fileBytesLayered=0 fileBytesRefresh=1 fileBytesInvalidated=0 fileBytesDelete=0   (BufferMgr.java:744) 
+[L0] nativeBufferMgr downcalls=1062
