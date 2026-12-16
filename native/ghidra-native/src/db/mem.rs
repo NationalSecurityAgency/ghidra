@@ -129,6 +129,8 @@ pub struct Span {
     pub kind: SubKind,
     pub chain_id: i32,
     pub chain_offset: i64,
+    /// Block-relative start of this span (`entry.block_offset + local`).
+    pub block_offset: i64,
     pub len: i64,
 }
 
@@ -285,6 +287,7 @@ impl BlockImage {
                 kind: entry.kind,
                 chain_id: entry.chain_id,
                 chain_offset,
+                block_offset: offset + consumed,
                 len: take,
             });
             consumed += take;

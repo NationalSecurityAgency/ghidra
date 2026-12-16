@@ -1,0 +1,192 @@
+﻿cargo.exe :    Compiling ghidra_native v0.1.0 (D:\prog\github\ghidra\native\ghidra-native)
+At line:14 char:8
++ $out = & cargo test --offline --test mem_mapped_read_write_no_jvm 2>& ...
++        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (   Compiling gh...\ghidra-native):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+warning: unused variable: `pk_len`
+   --> src\db\btree\fieldnode.rs:954:5
+    |
+954 |     pk_len: usize,
+    |     ^^^^^^ help: if this is intentional, prefix it with an underscore: `_pk_len`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: value assigned to `at` is never read
+   --> src\db\code.rs:240:18
+    |
+240 |     let mut at = 0usize;
+    |                  ^^^^^^ this value is reassigned later and never used
+...
+244 |             at = 4;
+    |             ------ `at` is overwritten here before the previous value is read
+    |
+    = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+warning: constant `GN_E_SCHEMA_VERSION` is never used
+  --> src\lib.rs:72:18
+   |
+72 | pub(crate) const GN_E_SCHEMA_VERSION: i32 = -11;
+   |                  ^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `open_table` is never used
+   --> src\db\btree\engine.rs:632:15
+    |
+632 | pub(crate) fn open_table(
+    |               ^^^^^^^^^^
+
+warning: method `image` is never used
+    --> src\db\btree\engine.rs:1123:8
+     |
+1101 | impl FieldkeyTxn {
+     | ---------------- method in this implementation
+...
+1123 |     fn image(&mut self, id: i32) -> Result<Vec<u8>, i32> {
+     |        ^^^^^
+
+warning: function `is_consistent` is never used
+    --> src\db\btree\engine.rs:2925:15
+     |
+2925 | pub(crate) fn is_consistent(table: u64) -> Result<bool, i32> {
+     |               ^^^^^^^^^^^^^
+
+warning: method `find_child` is never used
+    --> src\db\btree\fieldnode.rs:1555:19
+     |
+1434 | impl<'a> FieldInterior<'a> {
+     | -------------------------- method in this implementation
+...
+1555 |     pub(crate) fn find_child(&self, key: &[u8]) -> Result<usize, i32> {
+     |                   ^^^^^^^^^^
+
+warning: method `mark_dirty` is never used
+   --> src\db\btree\node.rs:254:8
+    |
+210 | impl Node {
+    | --------- method in this implementation
+...
+254 |     fn mark_dirty(&self) {
+    |        ^^^^^^^^^^
+
+warning: associated items `new`, `len`, `generation`, and `used_bytes` are never used
+   --> src\db\btree\node.rs:579:19
+    |
+578 | impl NodeImageStore {
+    | ------------------- associated items in this implementation
+579 |     pub(crate) fn new() -> Self {
+    |                   ^^^
+...
+608 |     pub(crate) fn len(&self) -> usize {
+    |                   ^^^
+...
+613 |     pub(crate) fn generation(&self) -> u64 {
+    |                   ^^^^^^^^^^
+...
+617 |     pub(crate) fn used_bytes(&self) -> usize {
+    |                   ^^^^^^^^^^
+
+warning: associated function `with_store` is never used
+   --> src\db\btree\node.rs:835:19
+    |
+830 | impl OpJournal {
+    | -------------- associated function in this implementation
+...
+835 |     pub(super) fn with_store(
+    |                   ^^^^^^^^^^
+
+warning: function `is_consistent` is never used
+   --> src\db\btree\stats.rs:433:15
+    |
+433 | pub(super) fn is_consistent(engine: &mut Engine) -> Result<bool, i32> {
+    |               ^^^^^^^^^^^^^
+
+warning: function `open` is never used
+    --> src\db\chained.rs:1289:4
+     |
+1289 | fn open() -> Bm {
+     |    ^^^^
+
+warning: function `create_raw` is never used
+    --> src\db\chained.rs:1293:4
+     |
+1293 | fn create_raw(bm: &mut Bm, bytes: &[u8]) -> i32 {
+     |    ^^^^^^^^^^
+
+warning: function `data_node` is never used
+    --> src\db\chained.rs:1301:4
+     |
+1301 | fn data_node(size: i32, xor: bool, payload: &[u8]) -> Vec<u8> {
+     |    ^^^^^^^^^
+
+warning: function `index_node` is never used
+    --> src\db\chained.rs:1314:4
+     |
+1314 | fn index_node(buffer_size: usize, size: i32, xor: bool, next_id: i32, data_ids: &[i32]) -> Vec<u8> {
+     |    ^^^^^^^^^^
+
+warning: function `pattern_bytes` is never used
+    --> src\db\chained.rs:2105:4
+     |
+2105 | fn pattern_bytes(len: usize, modulo: u32) -> Vec<u8> {
+     |    ^^^^^^^^^^^^^
+
+warning: function `mapped_span_covered` is never used
+   --> src\db\mem_mapped.rs:870:15
+    |
+870 | pub(crate) fn mapped_span_covered(bm: u64, block_id: i32, span_offset: i64, len: i64) -> bool {
+    |               ^^^^^^^^^^^^^^^^^^^
+
+warning: calls to `std::mem::drop` with a reference instead of an owned value does nothing
+    --> src\db\ffi_code.rs:1055:21
+     |
+1055 |                     drop(c);
+     |                     ^^^^^-^
+     |                          |
+     |                          argument has type `&mut ProjCursor`
+     |
+     = note: `#[warn(dropping_references)]` on by default
+help: use `let _ = ...` to ignore the expression or result
+     |
+1055 -                     drop(c);
+1055 +                     let _ = c;
+     |
+
+warning: `ghidra_native` (lib) generated 18 warnings (run `cargo fix --lib -p ghidra_native` to apply 1 suggestion)
+warning: constant `ST_NOT_SERVED` is never used
+  --> tests\mem_mapped_read_write_no_jvm.rs:58:7
+   |
+58 | const ST_NOT_SERVED: i32 = 2;
+   |       ^^^^^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `ghidra_native` (test "mem_mapped_read_write_no_jvm") generated 1 warning
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 5.36s
+     Running tests\mem_mapped_read_write_no_jvm.rs 
+(target\debug\build\ghidra_native/5d0c9d7fdc0f0657\out\mem_mapped_read_write_no_jvm-5d0c9d7fdc0f0657.exe)
+
+running 17 tests
+test c5c_cross_result_wire_format_and_statuses_align ... ok
+test c5c_ratio_127_to_127_is_readable ... ok
+test c5c_source_overflow_is_minus_23 ... ok
+test c5c_cross_read_mixed_window_buffer_then_mapped ... ok
+test c5c_bad_ratio_at_registration_is_minus_22 ... ok
+test c5c_cross_read_cycle_is_no_bytes_not_internal ... ok
+test c5c_single_block_byte_mapped_read_1to1_serves_source_bytes ... ok
+test c5c_scheme_129_behaves_as_one_to_one_end_to_end ... ok
+test c5c_bit_mapped_segment_write_sets_bits_in_source ... ok
+test c5c_cross_read_registered_mapped_is_served ... ok
+test c5c_bit_mapped_segment_reads_source_bits_lsb_first ... ok
+test c5c_unregistered_mapped_single_block_stays_minus_12 ... ok
+test c5c_registered_source_missing_single_block_is_minus_13 ... ok
+test c5c_cross_read_registered_source_missing_is_no_bytes_with_prefix ... ok
+test c5c_cross_write_registered_mapped_is_served_and_fires_target_event ... ok
+test c5c_single_block_byte_mapped_write_1to1_lands_on_source ... ok
+test c5c_self_mapping_cycle_is_minus_21 ... ok
+
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+

@@ -1,0 +1,263 @@
+﻿Diff in \\?\D:\prog\github\ghidra\native\ghidra-native\src\db\ffi_mem.rs:2168:
+                             status = READ_NO_BYTES;
+                             count += prefix;
+                             if prefix > 0 {
+[31m-                                if let Some(next) =
+[0m[31m-                                    advance_addr(addr, prefix, hit.signed_space)
+[0m[31m-                                {
+[0m[32m+                                if let Some(next) = advance_addr(addr, prefix, hit.signed_space) {
+[0m                                     addr = next;
+                                 }
+                             }
+Diff in \\?\D:\prog\github\ghidra\native\ghidra-native\src\db\mem_mapped.rs:876:
+             record.sub_length
+         };
+         span_offset >= record.sub_offset
+[31m-            && span_offset.checked_add(len).is_some_and(|end| end <= record.sub_offset + width)
+[0m[32m+            && span_offset
+[0m[32m+                .checked_add(len)
+[0m[32m+                .is_some_and(|end| end <= record.sub_offset + width)
+[0m     })
+ }
+ 
+Diff in \\?\D:\prog\github\ghidra\native\ghidra-native\src\db\mem_mapped.rs:898:
+ /// (bit-aware) width rather than the standalone entries' `sub_length` rule
+ /// in [`covering_record`]: a bit-mapped record whose `sub_length` counts
+ /// bytes covers `bit_length` offsets, not `sub_length`.
+[31m-fn covering_span_record(
+[0m[31m-    records: &[GnMemMappedSub],
+[0m[31m-    offset: i64,
+[0m[31m-) -> Option<GnMemMappedSub> {
+[0m[32m+fn covering_span_record(records: &[GnMemMappedSub], offset: i64) -> Option<GnMemMappedSub> {
+[0m     records.iter().copied().find(|record| {
+         offset >= record.sub_offset
+[31m-            && offset < record.sub_offset.saturating_add(mapped_record_width(record))
+[0m[32m+            && offset
+[0m[32m+                < record
+[0m[32m+                    .sub_offset
+[0m[32m+                    .saturating_add(mapped_record_width(record))
+[0m     })
+ }
+ 
+Diff in \\?\D:\prog\github\ghidra\native\ghidra-native\src\db\mem_mapped.rs:1020:
+ /// out — `n` view units are servable before the first failing mapped
+ /// address. `None` when the window is not such a mapped window (the caller
+ /// keeps its existing status dispatch).
+[31m-pub(crate) fn mapped_missing_prefix(
+[0m[31m-    bm: u64,
+[0m[31m-    block_id: i32,
+[0m[31m-    offset: i64,
+[0m[31m-    len: i64,
+[0m[31m-) -> Option<i64> {
+[0m[32m+pub(crate) fn mapped_missing_prefix(bm: u64, block_id: i32, offset: i64, len: i64) -> Option<i64> {
+[0m     let records = mapped_records(bm, block_id);
+     let record = covering_span_record(&records, offset)?;
+     let (src_block, src_base_off) = match source_hit(bm, &record) {
+Diff in \\?\D:\prog\github\ghidra\native\ghidra-native\tests\mem_mapped_read_write_no_jvm.rs:222:
+     }
+ }
+ 
+[31m-fn read_at(
+[0m[32m+fn read_at(bm: u64, space_id: u32, start: i64, out: *mut u8, len: u32) -> (i32, GnCrossReadResult) {
+[0m[32m+    let mut result = sentinel();
+[0m[32m+    let rc = unsafe { gn_mem_get_bytes_at(bm, space_id, start, out, len, &mut result) };
+[0m[32m+    (rc, result)
+[0m[32m+}
+[0m[32m+
+[0m[32m+fn write_at(
+[0m     bm: u64,
+     space_id: u32,
+     start: i64,
+Diff in \\?\D:\prog\github\ghidra\native\ghidra-native\tests\mem_mapped_read_write_no_jvm.rs:229:
+[31m-    out: *mut u8,
+[0m[32m+    src: *const u8,
+[0m     len: u32,
+ ) -> (i32, GnCrossReadResult) {
+     let mut result = sentinel();
+Diff in \\?\D:\prog\github\ghidra\native\ghidra-native\tests\mem_mapped_read_write_no_jvm.rs:233:
+[31m-    let rc = unsafe { gn_mem_get_bytes_at(bm, space_id, start, out, len, &mut result) };
+[0m[31m-    (rc, result)
+[0m[31m-}
+[0m[31m-
+[0m[31m-fn write_at(bm: u64, space_id: u32, start: i64, src: *const u8, len: u32) -> (i32, GnCrossReadResult) {
+[0m[31m-    let mut result = sentinel();
+[0m     let rc = unsafe { gn_mem_put_bytes_at(bm, space_id, start, src, len, &mut result) };
+     (rc, result)
+ }
+Diff in \\?\D:\prog\github\ghidra\native\ghidra-native\tests\mem_mapped_read_write_no_jvm.rs:281:
+     attach(bm, 2, &[sub(KIND_BUFFER, c2, source_bytes.len() as i64, 0)]);
+     attach(bm, 1, &[sub(KIND_BYTE_MAPPED, -1, view_len, 0)]);
+     let mut blocks = [
+[31m-        desc(1, 1, 0x1000, view_len as u64, FLAG_MAPPED | FLAG_INITIALIZED),
+[0m[32m+        desc(
+[0m[32m+            1,
+[0m[32m+            1,
+[0m[32m+            0x1000,
+[0m[32m+            view_len as u64,
+[0m[32m+            FLAG_MAPPED | FLAG_INITIALIZED,
+[0m[32m+        ),
+[0m         desc(2, 1, 0x2000, source_bytes.len() as u64, FLAG_INITIALIZED),
+     ];
+     push_index(bm, &mut blocks);
+Diff in \\?\D:\prog\github\ghidra\native\ghidra-native\tests\mem_mapped_read_write_no_jvm.rs:288:
+[31m-    register_mapped(
+[0m[31m-        bm,
+[0m[31m-        &byte_rec(1, 0, 0, view_len, 0x2000, 1, 0),
+[0m[31m-    );
+[0m[32m+    register_mapped(bm, &byte_rec(1, 0, 0, view_len, 0x2000, 1, 0));
+[0m     (bm, c2)
+ }
+ 
+Diff in \\?\D:\prog\github\ghidra\native\ghidra-native\tests\mem_mapped_read_write_no_jvm.rs:311:
+     let n = unsafe { gn_mem_put_into(bm, 1, 3, data.as_ptr(), 4) };
+     assert_eq!(n, 4, "block 1 write must land: {}", last_error());
+     let back = chain_bytes(bm, c2, 0x10);
+[31m-    assert_eq!(back[3..7], [0x11, 0x22, 0x33, 0x44], "source bytes changed in place");
+[0m[32m+    assert_eq!(
+[0m[32m+        back[3..7],
+[0m[32m+        [0x11, 0x22, 0x33, 0x44],
+[0m[32m+        "source bytes changed in place"
+[0m[32m+    );
+[0m     assert_eq!(back[..3], [0, 0, 0]);
+     assert_eq!(back[7..], [0u8; 9]);
+     // OQ-7: exactly one bytes-changed event, in the target block's view
+Diff in \\?\D:\prog\github\ghidra\native\ghidra-native\tests\mem_mapped_read_write_no_jvm.rs:381:
+     // the registration ABI, before any read/write is attempted.
+     let rec = byte_rec(1, 0, 0, 16, 0x2000, 1, (3 << 7) | 2);
+     let rc = unsafe { gn_mem_mapped_register(bm, std::ptr::addr_of!(rec), 1) };
+[31m-    assert_eq!(rc, MAPPED_BAD_SCHEME, "3:2 must be refused: {}", last_error());
+[0m[32m+    assert_eq!(
+[0m[32m+        rc,
+[0m[32m+        MAPPED_BAD_SCHEME,
+[0m[32m+        "3:2 must be refused: {}",
+[0m[32m+        last_error()
+[0m[32m+    );
+[0m     assert!(last_error().contains("ratio"));
+ }
+ 
+Diff in \\?\D:\prog\github\ghidra\native\ghidra-native\tests\mem_mapped_read_write_no_jvm.rs:408:
+     let mut out = Dst([0u8; 8]);
+     let n = unsafe { gn_mem_get_into(bm, 1, 0, out.0.as_mut_ptr(), 8) };
+     assert_eq!(n, 8, "bit-mapped read must serve: {}", last_error());
+[31m-    assert_eq!(out.0[0], 0xAA, "LSB-first: bits 0..7 re-pack to the source byte");
+[0m[32m+    assert_eq!(
+[0m[32m+        out.0[0], 0xAA,
+[0m[32m+        "LSB-first: bits 0..7 re-pack to the source byte"
+[0m[32m+    );
+[0m     assert_eq!(out.0[1], 0x00);
+     assert_eq!(out.0[2], 0xFF);
+ }
+Diff in \\?\D:\prog\github\ghidra\native\ghidra-native\tests\mem_mapped_read_write_no_jvm.rs:471:
+ 
+     let mut out = Dst([0u8; 8]);
+     let n = unsafe { gn_mem_get_into(bm, 1, 8, out.0.as_mut_ptr(), 8) };
+[31m-    assert_eq!(n, MAPPED_OVERFLOW, "source overflow must be -23: {}", last_error());
+[0m[32m+    assert_eq!(
+[0m[32m+        n,
+[0m[32m+        MAPPED_OVERFLOW,
+[0m[32m+        "source overflow must be -23: {}",
+[0m[32m+        last_error()
+[0m[32m+    );
+[0m }
+ 
+ // ---- source-missing codes: -13 single-block, NO_BYTES cross-block ----
+Diff in \\?\D:\prog\github\ghidra\native\ghidra-native\tests\mem_mapped_read_write_no_jvm.rs:485:
+     register_mapped(bm, &byte_rec(1, 0, 0, 0x10, 0x9000, 1, 0));
+     let mut out = Dst([0xEEu8; 8]);
+     let n = unsafe { gn_mem_get_into(bm, 1, 0, out.0.as_mut_ptr(), 8) };
+[31m-    assert_eq!(n, MAPPED_MISSING_SOURCE, "missing source must be -13: {}", last_error());
+[0m[32m+    assert_eq!(
+[0m[32m+        n,
+[0m[32m+        MAPPED_MISSING_SOURCE,
+[0m[32m+        "missing source must be -13: {}",
+[0m[32m+        last_error()
+[0m[32m+    );
+[0m     assert_eq!(out.0, [0xEEu8; 8], "no partial bytes may escape");
+ }
+ 
+Diff in \\?\D:\prog\github\ghidra\native\ghidra-native\tests\mem_mapped_read_write_no_jvm.rs:499:
+     push_index(bm, &mut blocks);
+     let mut out = Dst([0u8; 8]);
+     let n = unsafe { gn_mem_get_into(bm, 1, 0, out.0.as_mut_ptr(), 8) };
+[31m-    assert_eq!(n, NOT_IN_BLOCK, "unregistered mapped must stay -12: {}", last_error());
+[0m[32m+    assert_eq!(
+[0m[32m+        n,
+[0m[32m+        NOT_IN_BLOCK,
+[0m[32m+        "unregistered mapped must stay -12: {}",
+[0m[32m+        last_error()
+[0m[32m+    );
+[0m }
+ 
+ // ---- cross-block: registered mapped is served by the kernel ----
+Diff in \\?\D:\prog\github\ghidra\native\ghidra-native\tests\mem_mapped_read_write_no_jvm.rs:510:
+     let mut out = Dst([0u8; 8]);
+     let (rc, result) = read_at(bm, 1, 0x1000, out.0.as_mut_ptr(), 8);
+     assert_eq!(rc, GN_OK);
+[31m-    assert_eq!(result.status, ST_OK, "registered mapped cross read must serve");
+[0m[32m+    assert_eq!(
+[0m[32m+        result.status, ST_OK,
+[0m[32m+        "registered mapped cross read must serve"
+[0m[32m+    );
+[0m     assert_eq!(result.count, 8);
+     assert_eq!(result.end_addr, 0x1008);
+     assert_eq!(out.0[..8], [0x40, 0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47]);
+Diff in \\?\D:\prog\github\ghidra\native\ghidra-native\tests\mem_mapped_read_write_no_jvm.rs:522:
+     let src = [0x99u8; 8];
+     let (rc, result) = write_at(bm, 1, 0x1000, src.as_ptr(), 8);
+     assert_eq!(rc, GN_OK);
+[31m-    assert_eq!(result.status, ST_OK, "registered mapped cross write must serve");
+[0m[32m+    assert_eq!(
+[0m[32m+        result.status, ST_OK,
+[0m[32m+        "registered mapped cross write must serve"
+[0m[32m+    );
+[0m     assert_eq!(result.count, 8);
+     assert_eq!(result.end_addr, 0x1008);
+     assert_eq!(chain_bytes(bm, c2, 8), src);
+Diff in \\?\D:\prog\github\ghidra\native\ghidra-native\tests\mem_mapped_read_write_no_jvm.rs:560:
+     assert_eq!(result.count, 16);
+     assert_eq!(result.end_addr, 0x1010);
+     assert_eq!(out.0[..8], [1, 2, 3, 4, 5, 6, 7, 8]);
+[31m-    assert_eq!(out.0[8..16], [0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5, 0xA6, 0xA7]);
+[0m[32m+    assert_eq!(
+[0m[32m+        out.0[8..16],
+[0m[32m+        [0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5, 0xA6, 0xA7]
+[0m[32m+    );
+[0m }
+ 
+ #[test]
+Diff in \\?\D:\prog\github\ghidra\native\ghidra-native\tests\mem_mapped_read_write_no_jvm.rs:586:
+     assert_eq!(rc, GN_OK);
+     assert_eq!(result.status, ST_NO_BYTES);
+     assert_eq!(result.count, 4, "served prefix is reported");
+[31m-    assert_eq!(result.end_addr, 0x1004, "stops at the first failing mapped address");
+[0m[31m-    assert_eq!(out.0[..4], [9, 8, 7, 6], "prefix bytes must be in the buffer");
+[0m[31m-    assert_eq!(out.0[4..], [0xEEu8; 8], "bytes past the prefix stay untouched");
+[0m[32m+    assert_eq!(
+[0m[32m+        result.end_addr, 0x1004,
+[0m[32m+        "stops at the first failing mapped address"
+[0m[32m+    );
+[0m[32m+    assert_eq!(
+[0m[32m+        out.0[..4],
+[0m[32m+        [9, 8, 7, 6],
+[0m[32m+        "prefix bytes must be in the buffer"
+[0m[32m+    );
+[0m[32m+    assert_eq!(
+[0m[32m+        out.0[4..],
+[0m[32m+        [0xEEu8; 8],
+[0m[32m+        "bytes past the prefix stay untouched"
+[0m[32m+    );
+[0m }
+ 
+ #[test]
+Diff in \\?\D:\prog\github\ghidra\native\ghidra-native\tests\mem_mapped_read_write_no_jvm.rs:603:
+     let mut out = Dst([0u8; 8]);
+     let (rc, result) = read_at(bm, 1, 0x1000, out.0.as_mut_ptr(), 8);
+     assert_eq!(rc, GN_OK);
+[31m-    assert_eq!(result.status, ST_NO_BYTES, "-21 must map to NO_BYTES, never INTERNAL");
+[0m[32m+    assert_eq!(
+[0m[32m+        result.status, ST_NO_BYTES,
+[0m[32m+        "-21 must map to NO_BYTES, never INTERNAL"
+[0m[32m+    );
+[0m     assert_eq!(result.count, 0);
+     assert_eq!(result.end_addr, 0x1000);
+ }

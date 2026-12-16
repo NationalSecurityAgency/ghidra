@@ -86,12 +86,13 @@
 //!   think we covered it" stops being an assumption). A range that runs over two
 //!   layers arrives as two segments with their own `chain_base`, so the read
 //!   crosses them without knowing that layers exist.
-//! * A read whose span set touches a mapped sub-block writes **nothing** and
-//!   returns `-12` (R9), without being counted, since mapped spans are not
-//!   `FileBytes` and the mapped path stays in Java (design D5). The mapped
-//!   refusal is decided after the `FileBytes` accounting, so a request that
-//!   touches both is counted for what it would have served and then refused
-//!   whole.
+//! * A read whose span set touches a mapped sub-block with **no
+//!   registration** writes **nothing** and returns `-12` (R9, OQ-9①), without
+//!   being counted, since mapped spans are not `FileBytes`. Since C5c a
+//!   *registered* mapped span is served through its record (source read
+//!   recurses into the source block's own plan); the `-12` gate is decided
+//!   after the `FileBytes` accounting, so a request that touches both is
+//!   counted for what it would have served and then refused whole.
 //! * A read that needs a chain this store could not open when the image
 //!   arrived ([`MemStore::unavailable`], R15) is `-13` and writes nothing: the
 //!   bytes are this block's, native just cannot reach them right now, and a
@@ -804,14 +805,47 @@ fn plan_spans(
         // long-lived program would be the one way it could lie.
         store.file_bytes_hits = store.file_bytes_hits.saturating_add(file_bytes as u64);
     }
-    if let Some(span) = spans
+    // T1 LS-1 C5c: a mapped span is served when its block carries a registered
+    // mapped record covering the span (the registration was pushed after the
+    // image arrived, same generation). Without that registration the old
+    // single-block answer stays `-12` (OQ-9): the shell's existing fail-closed
+    // path still hands these bytes back to Java. Checked after the FileBytes
+    // accounting so a window touching both still counts its FileBytes part.
+    for span in spans
         .iter()
-        .find(|span| matches!(span.kind, SubKind::BitMapped | SubKind::ByteMapped))
+        .filter(|span| matches!(span.kind, SubKind::BitMapped | SubKind::ByteMapped))
     {
-        return Err(not_in_block(&format!(
-            "block {} offset {} is a {:?} sub-block; its mapped bytes are not this block's bytes",
-            block_id, offset, span.kind
-        )));
+        // Same-lock coverage check (T1 LS-1 C5c): the registry lock is
+        // already held, so this must NOT go through
+        // `mapped_span_covered`, which would re-lock and deadlock. The
+        // predicate is the same one: a byte-mapped record covers
+        // `sub_length` view bytes, a bit-mapped record covers
+        // `bit_length` view bits, and the span must lie inside one record.
+        let covered = store
+            .mapped
+            .get(&block_id)
+            .map(|records| {
+                records.iter().any(|record| {
+                    let width = if record.kind == 0 {
+                        crate::db::mem_mapped::mapped_record_width(record)
+                    } else {
+                        record.sub_length
+                    };
+                    span.block_offset >= record.sub_offset
+                        && span
+                            .block_offset
+                            .checked_add(span.len)
+                            .is_some_and(|end| end <= record.sub_offset + width)
+                })
+            })
+            .unwrap_or(false);
+        if !covered {
+            return Err(not_in_block(&format!(
+                "block {} offset {} is a {:?} sub-block with no mapped registration; \
+                 its mapped bytes are not this block's bytes on this path",
+                block_id, offset, span.kind
+            )));
+        }
     }
     if spans.iter().any(|span| span.kind == SubKind::Unrouted) {
         return Err(not_in_block(&format!(
@@ -860,7 +894,13 @@ fn plan_spans(
             block_id, offset, closed.chain_id
         )));
     }
-    for span in &spans {
+    // Mapped spans carry no chain offset of their own (the source block's
+    // plan resolves it); C5c serves them through the registration, so the
+    // 32-bit chain-offset gate below applies to chain spans only.
+    for span in spans
+        .iter()
+        .filter(|span| !matches!(span.kind, SubKind::BitMapped | SubKind::ByteMapped))
+    {
         if i32::try_from(span.chain_offset).is_err() {
             return Err(not_in_block(&format!(
                 "block {} offset {} needs chain {} at offset {}, which does not fit the \
@@ -975,7 +1015,8 @@ pub(crate) fn plan_write(
 /// marks the stop. A window with no `Uninitialized` span returns the same
 /// targets [`plan_write`] would, with `None`.
 ///
-/// Everything else refuses exactly as [`plan_write`] does — mapped/`Unrouted`
+/// Everything else refuses exactly as [`plan_write`] does — `Unrouted` spans (or
+/// unregistered mapped spans, since C5c)
 /// spans, a `FileBytes` span without a chain record, an unavailable chain
 /// (`-13`), a chain offset past `i32` — including when the refusal sits
 /// *after* the `Uninitialized` span: spans are resolved over the whole
@@ -1050,12 +1091,51 @@ fn plan_write_prefix(
 /// failing one are already written, and the caller is told the count it stored
 /// only on full success — a partial write returns the code, not a short count,
 /// so the Java side can treat "some bytes changed" as a failed operation.
-pub(crate) fn put_spans(bm: u64, targets: &[WriteTarget], src: &[u8]) -> Result<(), i32> {
+pub(crate) fn put_spans(
+    bm: u64,
+    block_id: i32,
+    targets: &[WriteTarget],
+    src: &[u8],
+) -> Result<(), i32> {
+    let mut stack: Vec<(i32, i64)> = Vec::new();
+    put_spans_stack(bm, block_id, targets, src, &mut stack)
+}
+
+/// [`put_spans`] with the caller-held mapped cycle stack (T1 LS-1 C5c).
+///
+/// A mapped target copies through the registered record (`mem_mapped`); the
+/// source write recurses into the source block's own write path with the same
+/// stack, so a cycle through mapped blocks is detected at `(block_id,
+/// sub_offset)` granularity and refused `-21`.
+pub(crate) fn put_spans_stack(
+    bm: u64,
+    block_id: i32,
+    targets: &[WriteTarget],
+    src: &[u8],
+    stack: &mut Vec<(i32, i64)>,
+) -> Result<(), i32> {
     let mut position = 0usize;
     for target in targets {
         let span = &target.span;
         let end = position + span.len as usize;
         let piece = &src[position..end];
+        if matches!(span.kind, SubKind::BitMapped | SubKind::ByteMapped) {
+            let served = crate::db::mem_mapped::mapped_write_from(
+                bm,
+                block_id,
+                span.block_offset,
+                piece,
+                stack,
+            )?;
+            if served != span.len {
+                return Err(unavailable(&format!(
+                    "block {} mapped span at offset {} stored {} of {} byte(s)",
+                    block_id, span.block_offset, served, span.len
+                )));
+            }
+            position = end;
+            continue;
+        }
         match target.shadow {
             Some(shadow) => put_layered(bm, span, shadow, piece)?,
             None => {
@@ -1167,7 +1247,7 @@ fn put_into_checked(bm: u64, block_id: i32, offset: i64, src: *const u8, len: i6
     // checked non-NULL above and the caller promised `len >= total` readable
     // bytes; the span offsets cannot run past the slice's end.
     let source = unsafe { slice::from_raw_parts(src, total as usize) };
-    match put_spans(bm, &targets, source) {
+    match put_spans(bm, block_id, &targets, source) {
         Ok(()) => {
             // U7 (A14/A15) design §4.4: `fireBytesChanged` after the bytes are
             // actually stored and before the count is returned; the addresses
@@ -1232,7 +1312,9 @@ fn emit_bytes_changed(bm: u64, block_id: i32, offset: i64, n: i64) {
 /// a placeholder for something missing — at the kernel storage layer. The Java
 /// shell never routes such a span here (`canRouteToNative`) and throws
 /// `MemoryAccessException` instead; that policy stays in the shell (DA74).
-/// The mapped kinds never reach here: [`plan_read`] refuses them.
+/// The mapped kinds are served through their registration since C5c
+/// ([`write_spans_stack`]); `Unrouted` never reaches here because
+/// [`plan_read`] refuses it.
 ///
 /// A chain that cannot be read — gone, expired, or the manager itself refused the
 /// call — is `-13`, never `-12`: the bytes belong to this block, native just
@@ -1247,10 +1329,44 @@ pub(crate) fn write_spans(
     spans: &[Span],
     dst: &mut [u8],
 ) -> Result<(), i32> {
+    let mut stack: Vec<(i32, i64)> = Vec::new();
+    write_spans_stack(bm, block_id, spans, dst, &mut stack)
+}
+
+/// [`write_spans`] with the caller-held mapped cycle stack (T1 LS-1 C5c).
+///
+/// A mapped span is produced through the registered record
+/// (`mem_mapped::mapped_read_into`); the source read recurses into the source
+/// block's own `plan_read`/`write_spans_stack` with the same stack, so a cycle
+/// through mapped blocks is refused `-21` and the destination keeps whatever
+/// the earlier spans already produced.
+pub(crate) fn write_spans_stack(
+    bm: u64,
+    block_id: i32,
+    spans: &[Span],
+    dst: &mut [u8],
+    stack: &mut Vec<(i32, i64)>,
+) -> Result<(), i32> {
     let mut position = 0usize;
     for span in spans {
         let end = position + span.len as usize;
         match span.kind {
+            SubKind::BitMapped | SubKind::ByteMapped => {
+                let piece = &mut dst[position..end];
+                let served = crate::db::mem_mapped::mapped_read_into(
+                    bm,
+                    block_id,
+                    span.block_offset,
+                    piece,
+                    stack,
+                )?;
+                if served != span.len {
+                    return Err(unavailable(&format!(
+                        "block {} mapped span at offset {} served {} of {} byte(s)",
+                        block_id, span.block_offset, served, span.len
+                    )));
+                }
+            }
             SubKind::Buffer | SubKind::FileBytes | SubKind::FileBytesLive => {
                 let offset = span.chain_offset as i32;
                 let piece = &mut dst[position..end];
@@ -1311,8 +1427,11 @@ pub(crate) fn write_spans(
                 }
             }
             SubKind::Uninitialized => dst[position..end].fill(0),
-            SubKind::BitMapped | SubKind::ByteMapped | SubKind::Unrouted => {
-                unreachable!("plan_read refuses mapped and unrouted spans")
+            // OQ-6: only Unrouted keeps the unreachable arm — `plan_read`
+            // refuses it, so the kernel must never answer its bytes. (The
+            // mapped kinds are served by the arm above since C5c.)
+            SubKind::Unrouted => {
+                unreachable!("plan_read produces no Unrouted spans")
             }
         }
         position = end;
@@ -1775,10 +1894,15 @@ pub struct GnCrossReadResult {
 /// oracle's silent short read).
 const READ_OK: i32 = 0;
 /// `numRead == 0 && size > 0`: the oracle throws `MemoryAccessException`
-/// ("Unable to read bytes at " + `end_addr`).
+/// ("Unable to read bytes at " + `end_addr`). Since C5c (OQ-9④) this also
+/// reports a registered mapped window whose source runs out, with `count`
+/// carrying the servable prefix before the first failing mapped address
+/// (count>0 is therefore possible with status 1).
 const READ_NO_BYTES: i32 = 1;
-/// The next byte run lives in a mapped block: Java re-runs the remainder on its
-/// mapped path. `count` may be non-zero (the bytes served before the mapped run).
+/// The next byte run lives in a mapped block **with no registration**: Java
+/// re-runs the remainder on its mapped path. `count` may be non-zero (the
+/// bytes served before the mapped run). Registered mapped runs are served
+/// by the kernel since C5c.
 const READ_NOT_SERVED: i32 = 2;
 /// A mirror/ABI failure (`-2` block read, `-13` chain, impossible zero progress).
 /// Never reported as a short read: see [`gn_mem_get_bytes_at`].
@@ -1802,11 +1926,12 @@ pub const GN_CROSS_WRITE_OK: i32 = 0;
 /// address: the oracle throws `MemoryAccessException` with
 /// `"Address " + end_addr + " does not exist in memory"`.
 pub const GN_CROSS_WRITE_NO_BYTES: i32 = 1;
-/// The next run is not served by this path (a mapped block or span, an
-/// `Unrouted` span, a kind 4/6 span with no valid layered-chain record, or
-/// the plan's `-12` refusals): an explicit failure until the later units own
-/// those spans. `count` is the bytes already written before the run — they
-/// are on disk and must never be re-written by the shell.
+/// The next run is not served by this path (an **unregistered** mapped
+/// block or span, an `Unrouted` span, a kind 4/6 span with no valid
+/// layered-chain record, or the plan's other `-12` refusals): an explicit
+/// failure. `count` is the bytes already written before the run — they
+/// are on disk and must never be re-written by the shell. Registered
+/// mapped runs are written by the kernel since C5c.
 pub const GN_CROSS_WRITE_NOT_SERVED: i32 = 2;
 /// A mirror/chain failure (`-13`, or the loop's zero-progress guard). Never a
 /// short write: the shell latches and reports an internal failure; the
@@ -1827,7 +1952,7 @@ const WRITE_UNINITIALIZED: i32 = GN_CROSS_WRITE_UNINITIALIZED;
 
 /// Why one block's write stopped before its window was exhausted. The
 /// cross-block loop maps this onto `WRITE_UNINITIALIZED`; the plan's `-12`
-/// refusals for the other non-writable spans (mapped / `Unrouted` / no chain
+/// refusals for the other non-writable spans (unregistered mapped / `Unrouted` / no chain
 /// record / past a 2 GiB chain offset) ride the error channel instead, and
 /// `put_spans` failures and the plan's `-13` never become a `WriteStop` —
 /// they are internal failures, not loop outcomes.
@@ -2009,11 +2134,11 @@ fn cross_read_checked(
         match first_kind {
             // Neither initialized nor mapped: the oracle breaks without reading.
             SubKind::Uninitialized => break,
-            // Mapped blocks are Java's path; report where they start.
-            SubKind::BitMapped | SubKind::ByteMapped => {
-                status = READ_NOT_SERVED;
-                break;
-            }
+            // T1 LS-1 C5c: a mapped head is served by the kernel when its
+            // block carries a registration; unregistered keeps NOT_SERVED
+            // through the -12 arm below (OQ-9③), and a registered window
+            // whose source runs out becomes NO_BYTES below (OQ-9④).
+            SubKind::BitMapped | SubKind::ByteMapped => {}
             SubKind::Buffer | SubKind::FileBytes | SubKind::FileBytesLive | SubKind::Unrouted => {}
         }
         let remaining = total - count;
@@ -2023,10 +2148,58 @@ fn cross_read_checked(
         let (read, hit_uninitialized) =
             match read_block_into(bm, hit.block_id, hit.block_offset, dst, remaining) {
                 Ok(pair) => pair,
-                // A mapped or unrouted span inside an otherwise initialized block:
-                // the same "this path does not serve those bytes" fact.
+                // Unregistered mapped / unrouted span: the same "this path
+                // does not serve those bytes" fact (OQ-9③, status 2).
                 Err(code) if code == GN_MEM_NOT_IN_BLOCK => {
                     status = READ_NOT_SERVED;
+                    break;
+                }
+                // T1 LS-1 C5c (OQ-9④): a registered mapped window whose
+                // source runs out answers -13 here; the cross-read surface
+                // reports NO_BYTES(1) at the first failing mapped address,
+                // with the servable prefix counted before it.
+                Err(code) if code == GN_MEM_UNAVAILABLE => {
+                    match crate::db::mem_mapped::mapped_missing_prefix(
+                        bm,
+                        hit.block_id,
+                        hit.block_offset,
+                        remaining,
+                    ) {
+                        Some(prefix) => {
+                            status = READ_NO_BYTES;
+                            count += prefix;
+                            if prefix > 0 {
+                                if let Some(next) = advance_addr(addr, prefix, hit.signed_space) {
+                                    addr = next;
+                                }
+                            }
+                            break;
+                        }
+                        None => {
+                            return cross_read_internal(
+                                result,
+                                count,
+                                addr,
+                                format!(
+                                    "cross-block read of block {} at offset {} failed with {}",
+                                    hit.block_id, hit.block_offset, code
+                                ),
+                            )
+                        }
+                    }
+                }
+                // A mapped cycle (`-21`) or a mapping overflow (`-23`): read
+                // from the registered source cannot even start or runs past
+                // the source block end, so — like the registered source-
+                // missing case above (OQ-9④) — the surface is NO_BYTES at
+                // the failing address with the servable prefix counted. It
+                // must never ride the INTERNAL arm below: `-21`/`-23` are
+                // kernel-domain codes, not OS/JNA failures.
+                Err(code)
+                    if code == crate::db::mem_mapped::GN_MEM_MAPPED_CYCLE
+                        || code == crate::db::mem_mapped::GN_MEM_MAPPED_OVERFLOW =>
+                {
+                    status = READ_NO_BYTES;
                     break;
                 }
                 Err(code) => {
@@ -2197,7 +2370,7 @@ fn write_block_into(
     // non-NULL and promised `count + len <= the request` readable bytes; the
     // slice is exactly the resolved length.
     let source = unsafe { slice::from_raw_parts(src, total as usize) };
-    put_spans(bm, &targets, source)?;
+    put_spans(bm, block_id, &targets, source)?;
     emit_bytes_changed(bm, block_id, offset, total);
     Ok((total, stop))
 }
@@ -2270,12 +2443,10 @@ fn cross_write_checked(
             // would have caught the hole before writing anything — the
             // deviation the section header above registers).
             SubKind::Uninitialized => break,
-            // Mapped blocks are not this path's to write (C5 owns their
-            // sinking); report where they start as an explicit failure.
-            SubKind::BitMapped | SubKind::ByteMapped => {
-                status = WRITE_NOT_SERVED;
-                break;
-            }
+            // T1 LS-1 C5c: a mapped head is written through the kernel when
+            // its block carries a registration (`plan_write` refuses `-12`
+            // otherwise, mapped to NOT_SERVED below — OQ-9③).
+            SubKind::BitMapped | SubKind::ByteMapped => {}
             SubKind::Buffer | SubKind::FileBytes | SubKind::FileBytesLive | SubKind::Unrouted => {}
         }
         let remaining = total - count;
@@ -2293,9 +2464,38 @@ fn cross_write_checked(
                     status = WRITE_NOT_SERVED;
                     break;
                 }
-                // A chain the manager cannot reach right now (`-13`): the
-                // prefix before it is really written, so report it in
-                // `count` instead of flattening the failure into a no-write.
+                // A mapped cycle (`-21`), mapping overflow (`-23`) or
+                // registered source missing (`-13`): the bytes through the
+                // mapped run are not this path's to write (OQ-9③/④: the
+                // earlier blocks' prefix stays on disk, the run itself is
+                // handed back to the shell's mapped path), so report
+                // NOT_SERVED with the written prefix kept. `-23` cannot ride
+                // the INTERNAL arm: that rc exists for OS/JNA failures, and
+                // a pure kernel-domain refusal is exactly NOT_SERVED. The
+                // mapped-source `-13` is told apart from a plain chain `-13`
+                // by asking whether the failing window is covered by a
+                // registration (only mapped spans have one): a plain
+                // unavailable chain keeps the INTERNAL arm below (w9).
+                Err(code)
+                    if code == crate::db::mem_mapped::GN_MEM_MAPPED_CYCLE
+                        || code == crate::db::mem_mapped::GN_MEM_MAPPED_OVERFLOW
+                        || (code == GN_MEM_UNAVAILABLE
+                            && crate::db::mem_mapped::mapped_span_covered(
+                                bm,
+                                hit.block_id,
+                                hit.block_offset,
+                                remaining,
+                            )) =>
+                {
+                    status = WRITE_NOT_SERVED;
+                    break;
+                }
+                // A chain the manager cannot reach right now (any other
+                // `-13`): the prefix before it is really written, so report
+                // it in `count` instead of flattening the failure into a
+                // no-write. (The mapped-source `-13` above breaks as
+                // NOT_SERVED instead; the earlier blocks' prefix is kept in
+                // `count` either way.)
                 Err(code) => {
                     return cross_write_internal(
                         result,
@@ -2369,7 +2569,7 @@ fn cross_write_checked(
 /// Returns `GN_OK` for every **loop outcome**, and the loop outcome carries
 /// the truth about the bytes: the write is **not atomic**. Blocks are written
 /// in address order and a stop — missing block after a written prefix,
-/// mapped/`Unrouted` run, block-interior `Uninitialized` span, unreachable
+/// unregistered mapped/`Unrouted` run, block-interior `Uninitialized` span, unreachable
 /// chain — leaves the earlier bytes on disk; `result.count` is exactly the
 /// written prefix and the shell must never re-run the remainder.
 /// `result.status == WRITE_NO_BYTES` is
