@@ -480,7 +480,7 @@ fn resolve_inner(
 
 /// Validate one record before it is stored. Shape faults are `-2`; scheme
 /// and kind faults are `-22` (design §3.2).
-fn validate_record(record: &GnMemMappedSub) -> Result<(), i32> {
+pub(crate) fn validate_record(record: &GnMemMappedSub) -> Result<(), i32> {
     if record.kind != 0 && record.kind != 1 {
         return Err(bad_scheme(&format!(
             "unknown mapped kind {} (0=BitMapped, 1=ByteMapped)",

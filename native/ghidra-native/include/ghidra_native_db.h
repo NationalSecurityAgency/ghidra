@@ -2482,6 +2482,23 @@ GN_API int32_t gn_mem_set_file_bytes_chains(
     gn_handle bm, int32_t block_id, const gn_mem_file_bytes_chain *chains,
     int32_t count);
 
+/* C2h (LS-1): kernel-derived mirror sources.  Binds, for one manager, the
+ * memory-block sub-block V3 table root, the FileBytes v0 table root, an
+ * optional AddressMapDB snapshot (little-endian AMAP v1 blob; NULL/0 leaves
+ * the address map unbound) and the Java rank-to-space-id pairing.  After a
+ * successful bind the kernel derives the FileBytes layer records and the
+ * mapped sub-block records itself when an image is committed (attach/reload),
+ * replacing the shell's two pushes.  The special id array has exactly seven
+ * entries in the order VARIABLE, REGISTER, STACK, EXTERNAL, HASH, NO_ADDRESS,
+ * EXT_FROM (-1 for an absent space).  Returns GN_OK, -1 for a bad handle and
+ * -2 for a malformed argument or snapshot; a refused bind leaves the previous
+ * binding in place. */
+GN_API int32_t gn_mem_bind_sources(
+    gn_handle bm, int32_t subs_root, int32_t file_bytes_root,
+    const uint8_t *addr_blob, int32_t addr_blob_len,
+    const int32_t *space_ids, int32_t space_ids_len,
+    const int32_t *special_ids, int32_t special_ids_len);
+
 /* 1 when the attached block carries layered chain records, 0 when it carries
  * none (including an unattached block), -1 for a bad handle.  Probing never
  * changes the record. */

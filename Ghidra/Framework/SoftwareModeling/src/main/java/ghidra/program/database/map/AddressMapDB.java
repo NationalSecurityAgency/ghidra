@@ -299,6 +299,52 @@ public class AddressMapDB implements AddressMap {
 		return buffer.array();
 	}
 
+	/**
+	 * C2h: address-map snapshot for the kernel's own mirror derivation. Building
+	 * it also refreshes the rank map and default rank used by the id arrays below.
+	 * @return little-endian snapshot bytes
+	 */
+	public byte[] nativeSnapshotForMem() {
+		return buildNativeSnapshot();
+	}
+
+	/**
+	 * C2h: Java address-space id for each rank in the snapshot, so the kernel can
+	 * translate a decoded mapped source back to the Java space id.
+	 * @return rank-indexed space ids
+	 */
+	public int[] nativeSpaceIdsForMem() {
+		Map<AddressSpace, Integer> ranks = nativeRanks;
+		if (ranks == null) {
+			buildNativeSnapshot();
+			ranks = nativeRanks;
+		}
+		int[] ids = new int[ranks.size()];
+		Arrays.fill(ids, -1);
+		for (Map.Entry<AddressSpace, Integer> entry : ranks.entrySet()) {
+			ids[entry.getValue()] = entry.getKey().getSpaceID();
+		}
+		return ids;
+	}
+
+	/**
+	 * C2h: the seven special-space ids the kernel decode uses: variable,
+	 * register, stack, external, hash, no-address, and ext-from.
+	 * @return special space ids
+	 */
+	public int[] nativeSpecialIdsForMem() {
+		AddressSpace stack = addrFactory.getStackSpace();
+		return new int[] {
+			AddressSpace.VARIABLE_SPACE.getSpaceID(),
+			addrFactory.getRegisterSpace().getSpaceID(),
+			stack == null ? -1 : stack.getSpaceID(),
+			AddressSpace.EXTERNAL_SPACE.getSpaceID(),
+			AddressSpace.HASH_SPACE.getSpaceID(),
+			Address.NO_ADDRESS.getAddressSpace().getSpaceID(),
+			Address.EXT_FROM_ADDRESS.getAddressSpace().getSpaceID()
+		};
+	}
+
 	private static int rankOrFail(Map<AddressSpace, Integer> ranks, AddressSpace space) {
 		Integer rank = ranks.get(space);
 		if (rank == null) {

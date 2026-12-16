@@ -1,11 +1,145 @@
-# T1 LS-1 C2h：镜像编组下沉内核 —— 调查结论（不实施，退回设计评审）
+# T1 LS-1 C2h：镜像编组下沉内核 —— 实施记录（DA192）
+
+日期：2026-12-17
+仓库：`D:\prog\github\ghidra`，基线 commit `7463f95442`（工作树含其它子代理未提交改动）
+范围：DA191 先判「无数据通道、不实施」；owner 随后给出 DA192，允许**追加式新导出**（不改既有导出/结构体、
+不 bump ABI），并把投影键 5 处留在 Java 壳。本轮按 DA192 实施：内核在镜像提交时从 V3 行、FileBytes 行和
+地址图快照自行派生 FileBytes 层链与 mapped 子块记录，Java 壳不再 push 这两组镜像数据。
+
+## 1. 结果摘要
+
+| 项 | 结果 |
+| --- | --- |
+| 裁决 | DA192：允许追加新导出；`pushNativeProjectionKeys`（5 处）留在壳，登记为后续 A3 |
+| 新导出 | `gn_mem_bind_sources`，仅在头文件追加声明；既有导出签名与结构体零改动，无 ABI bump |
+| 内核 | `put_image` 提交镜像时按已绑定源自行派生两类镜像；unbound 时全部旧行为（含 `-12`/`-20`）不变 |
+| Java | 删除 `pushNativeFileBytesChains`、`pushNativeMappedSubs` 及两处调用；保留投影与 attach/reload 外壳 |
+| 门禁 | unexempted `604 → 577`（-27：FileBytes 16 + mapped 11）；total `824 → 797`；投影 5 按 DA192 保留 |
+| Java 测试 | 7 个类共 90 个测试，全部 `0 failures / 0 errors / 0 skipped` |
+| Cargo | `--lib` 641 passed；7 个相关集成二进制共 69 passed；`fmt --check` 与头文件/导出对账均通过 |
+| 日志 | `logs/thin-shell-baseline.log`、`thin-shell-after-c2h.log`、`header-exports-c2h.log`、`cargo-c2h-final.log`、`cargo-integration-c2h.log`、`gradle-softwaremodeling-c2h.log`、`gradle-db-c2h.log` |
+
+## 2. 目的与实现形态
+
+DA191 的原调查见附录 A（当时证明 Java 侧 FileBytes 层链、mapped source/scheme 无法经既有 ABI 进入内核）。
+DA192 允许的新导出解决该缺口，但实现形态有一个需要 owner 知晓的选择：
+
+- **不绑 Java 表句柄，而是绑表根 buffer id 与地址图快照字节。** 原因是 native-mem 初始化脚本默认关闭
+  Java table engine（`NativeTableStorage.tryOpen` 需要 `ghidra.db.nativeTable.enabled` 等三个开关），
+  而 `FileBytesWritePathTest` 等测试仍在 Java table 后端下运行；绑根 id 后，内核用自己已有的表引擎打开
+  同一根 buffer，Java 表后端与原生表后端两条路径都能读到行。地址图同理：测试默认不启用
+  `NativeAddressMap`（`nativeHandle` 为 null），因此 Java 侧提供一份 AMAP v1 快照字节，内核解析成自己的
+  `address_map::Store`，不依赖 Java 的地址图句柄生命周期。
+- 该形态仍是**纯追加 ABI**：没有改任何既有导出/结构体，也没有新增 Java `NativeMemoryView` 既有签名；
+  仅新增一个导出和若干未扫描 Java 访问器。
+
+## 3. 改点
+
+### 3.1 内核（`native/ghidra-native/src/db/ffi_mem.rs`）
+
+- 新增 `MemSources { subs_root, file_bytes_root, address_map: Option<Store>, space_ids, special_ids }`
+  与 `MemStore.sources`；新增 `image_epoch`/`next_image_epoch` 供提交后派生回填时校验镜像未被替换。
+- 新增导出 `gn_mem_bind_sources(bm, subs_root, file_bytes_root, addr_blob, addr_blob_len, space_ids,
+  space_ids_len, special_ids, special_ids_len)`（L1059）。根允许 -1；地址快照长度 0 表示不绑定地址图；
+  7 个 special id 顺序为 VARIABLE/REGISTER/STACK/EXTERNAL/HASH/NO_ADDRESS/EXT_FROM（-1 表示无此空间）。
+- `put_image`（L1126）在镜像提交后，若该镜像含 FileBytes 或 mapped 子块且已绑定源，则：
+  - 读取 V3 子表，按 `parent_id` 过滤并保持 Java 行顺序；FileBytes 子块 kind=4 的 `data1` 是 FileBytes id；
+  - 读 FileBytes v0 表，解码三字符串/两 long/两个 `BinaryCodedField(int[])`，按「子块首次出现顺序 ×
+    命中 original 的层号升序」生成 `GnMemFileBytesChain`（`layer` 为记录序号，`layer_size` 取链长）；
+  - mapped 子块 kind=0/1：`data1` 为 byte scheme（bit 固定 0），`data2` 经 AMAP 快照解码并结合
+    rank→space id 映射出 `source_base/source_space_id`；`sub_index` 取行序号，bit 的 `length_bits` 取子块长度；
+  - 派生结果按镜像 epoch 校验后写入 `file_bytes_chains`/`mapped`；若源未绑定/表读取失败/行不可解，
+    不使 attach 失败（与旧 Java push 的尽力语义一致），旧拒绝语义不变。
+- `gn_mem_set_file_bytes_chains` 复用内核校验逻辑（内部 `set_file_bytes_chains_at` + epoch 参数，
+  L4927），既有导出行为保持；`mem_mapped::validate_record` 改为 `pub(crate)` 供派生复用。
+- `ffi_table::parse_schema` 改为 `pub(crate)`：内核按 Java 字段 schema 推断变长/定长行布局，打开 V3 子表
+  （key=long，schema `[3,0,3,3,2,3]`，version 3）与 FileBytes 表（`[4,3,3,5,5]`，version 0）。
+
+### 3.2 Java 壳
+
+- `MemoryBlockDB.java`：删除 `pushNativeFileBytesChains`、`pushNativeMappedSubs` 两个方法及 `pushNativeImage`
+  中的两处调用；保留 `pushNativeProjectionKeys` 与 attach/reload 外壳。在 attach/reload 之前调用
+  `NativeImageSources.bind(this, mgr)`，把表根与地址图快照绑定到该 manager（仅在 switch-on 且 manager 有效时）。
+- 新增未扫描助手 `ghidra.program.database.mem.NativeImageSources`（mem 包）与
+  `db.NativeMemBindings`（db 包）：前者收集包内表根/地址图快照，后者通过既有 `NativeDll` 动态绑定新导出；
+  DLL/符号缺失时返回 false，不抛异常。
+- 未扫描访问器：`Table.getRootBufferIdForNative()`、`AddressMapDB.nativeSnapshotForMem()/
+  nativeSpaceIdsForMem()/nativeSpecialIdsForMem()`、`MemoryMapDB.getAdapterForNative()/
+  getFileBytesAdapterForNative()`、`MemoryMapDBAdapter.nativeSubBlockTableRoot()`、
+  `FileBytesAdapter.getNativeTableRoot()/FileBytesAdapterV0.getNativeTableRoot()`。
+- `NativeMemoryView.java` 本身未改，既有导出签名/结构体未改。
+
+## 4. 红 → 绿
+
+- 改造前用 DA191 调查确认缺口：内核拿不到 FileBytes 层链与 mapped 源；本轮新增集成测试
+  `native/ghidra-native/tests/mem_c2h_derived_no_jvm.rs`（2 个）以新导出为入口，改前该导出不存在，若运行
+  会因符号缺失而编译/链接失败（结构性红灯；本轮未单独留存改前运行日志）。实现后两测试通过，且先断言未绑定时
+  FileBytes 写仍 `-12`、mapped resolve 仍 `-20`，再断言绑定后内核自行派生（写落 layered 链、mapped 地址
+  解析正确）。
+- 联调期实际红灯：首次 Java 联调 `MemoryMapStructureNativeTest` 有 5 个失败，内核按定长打开可变长表导致
+  读取 V3 行报 `-101 invalid leaf root or record length`；改为按字段 schema 推断 `fixed_length` 后同批转绿
+  （最终 6/0/0/0）。临时调试日志已清理，最终日志见 `logs/gradle-softwaremodeling-c2h.log`。
+- 新增测试的结构性红证据还由未绑定断言固定：内核绑定入口一旦失效，两测试分别在 `has_file_bytes_chains`
+  与 `gn_mem_mapped_resolve` 处失败。
+
+## 5. 验证读数
+
+- 门禁（脚本未改、豁免表未改）：`total=797 exempted=220 unexempted=577 files=5 registerEntries=10
+  staleEntries=0`；BY_RULE `R1=286 R2=87 R3=104 R4=44 R5=48 R7=228`；BY_FILE `Oracle=33
+  MemoryBlockDB=193 MemoryMapDB=311 AdapterV3=46 NativeMemoryView=214`；RESULT FAIL（预期：豁免表尚未由
+  lead 更新，基线也为 FAIL）。相对基线 604 减少 27。
+- Java XML 四元组（tests/failures/errors/skipped）：
+  - `FileBytesWritePathTest` 7/0/0/0
+  - `MemoryBlockNativeReadTest` 14/0/0/0
+  - `MemoryMapStructureNativeTest` 6/0/0/0
+  - `db.NativeMemoryViewTest` 14/0/0/0（DB 模块）
+  - `MemoryEventDispatchNativeTest` 7/0/0/0
+  - `MappedBlockExplicitFailureTest` 5/0/0/0
+  - `MemBlockDBTest` 37/0/0/0
+- Cargo：`test --offline --lib` 641 passed/0 failed/0 ignored；集成
+  `mem_c2h_derived_no_jvm` 2、`mem_file_bytes_layered_no_jvm` 11、`mem_file_bytes_live_no_jvm` 9、
+  `mem_mapped_no_jvm` 24、`mem_mapped_read_write_no_jvm` 17、`mem_row_codec_no_jvm` 5、
+  `mem_rows_no_jvm` 1（合计 69，全部 0 failed）；`cargo fmt --check` 退出 0；头文件/导出对账
+  `declarations=307 exports=307 RESULT PASS`。
+
+## 6. 剩余风险
+
+1. **绑定时机**：`NativeImageSources.bind` 在每次 `pushNativeImage` 的 attach/reload 前调用；若管理器或
+   表根在 Java 侧被替换（结构变更后），需要下一次 pushNativeImage 才会刷新内核绑定。现有行更新都伴随
+   block push，未发现只换根不 push 的路径。
+2. **尽力派生失败**：表根失效、行损坏或 AMAP 快照不可解时，内核不写镜像记录，attach 仍成功；行为回退到
+   旧「无记录」语义（读原始链、写 `-12`、mapped 显式失败），不会伪造数据。该路径没有新增失败码。
+3. **地址图快照成本**：每次 bind 重新生成 AMAP 快照并复制到内核；仅 switch-on 的镜像 push 路径可达，
+   规模为地址空间/基址数量，不是逐块成本。
+4. **投影键 5 处**按 DA192 保留在 Java 壳，未豁免读数中仍占 5；登记为后续 A3。
+5. **未在真实产品 DB 上做持久化兼容回归**：本轮以仓库单测/集成测试与门禁扫描为准；旧导出
+   `gn_mem_set_file_bytes_chains`/`gn_mem_mapped_register` 保留，外部调用兼容。
+
+## 7. 不变的东西
+
+- 既有导出签名/结构体、`GN_ABI_VERSION`、`NativeMemoryView` 既有导出声明均未改；只追加
+  `gn_mem_bind_sources`。
+- switch 关路径逐字节不变；`buildNativeImage`/`canRouteToNative`/`isNativeReadAvailable`/`readNative`
+  未动；Java 回退/显式失败语义不变。
+- 未改薄壳检查工具、豁免表、decision log、STAGE-INDEX、ls1 CONTRACT；未 git commit。
+- 既有旧导出仍工作；`gn_mem_has_file_bytes_chains`、FileBytes 写 `-12`、mapped 显式失败语义保持。
+
+## 8. 需要 owner 关注的偏差
+
+- DA192 的表述是内核从「表句柄/地址图」取源；实际实现改为**表根 buffer id + AMAP 快照字节**，这是为了让
+  Java table 后端和未启用 NativeAddressMap 的测试路径也能工作（见 §2）。仍是纯追加 ABI，无既有接口变化；
+  若 owner 要求严格表句柄绑定，需要在 Java 侧强制开启原生表/地址图或接受在关闭时失去派生。
+
+---
+
+# 附录 A：DA191 阶段调查原文（未实施；保留作为设计来源）
 
 日期：2026-12-16
 仓库：`D:\prog\github\ghidra`，HEAD `a696d880f7`（工作树含其它子代理未提交改动）
 范围：owner 裁决 DA191 的 C2h「镜像编组下沉内核」：把 `MemoryBlockDB.java` 的三个镜像编组方法
 `pushNativeFileBytesChains`（L1115-1157，16 处命中）、`pushNativeMappedSubs`（L1168-1195，11 处）、
 `pushNativeProjectionKeys`（L1036-1058，5 处）下沉内核，前提是**不新增导出、不 bump ABI、不改开关关路径**。
-本轮在动代码前先做可行性调查，结论为：**当前数据通道下内核无法自解这三组数据，按任务硬约束第 3 条停在
+该轮在动代码前先做可行性调查，结论为：**当前数据通道下内核无法自解这三组数据，按任务硬约束第 3 条停在
 可行性闸门，不实施、不改任何 Java/Rust/ABI/豁免表，退回设计评审。**
 
 ## 0. 结果摘要

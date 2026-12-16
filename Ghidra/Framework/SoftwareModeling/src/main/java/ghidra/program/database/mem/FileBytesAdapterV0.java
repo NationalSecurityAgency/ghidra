@@ -45,6 +45,11 @@ class FileBytesAdapterV0 extends FileBytesAdapter {
 			"Layered Chain Buffer IDs" });
 
 	private Table table;
+
+	@Override
+	int getNativeTableRoot() {
+		return table == null ? -1 : table.getRootBufferIdForNative();
+	}
 	private List<FileBytes> fileBytesList = new ArrayList<>();
 
 	FileBytesAdapterV0(DBHandle handle, boolean create) throws VersionException, IOException {

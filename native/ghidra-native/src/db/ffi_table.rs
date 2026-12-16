@@ -103,7 +103,7 @@ fn field_length(field_type: u8) -> Option<i32> {
 /// then at most one `-1` extension group holding the sparse column list.
 /// `Ok(None)` means the schema is variable length (a string/binary field or a
 /// non-empty sparse list), so no body length can be checked up front.
-fn parse_schema(key_type: u8, field_types: &[u8]) -> Result<Option<i32>, i32> {
+pub(crate) fn parse_schema(key_type: u8, field_types: &[u8]) -> Result<Option<i32>, i32> {
     const EXTENSION_INDICATOR: u8 = 0xff;
     const SPARSE_FIELD_LIST_EXTENSION: u8 = 1;
 

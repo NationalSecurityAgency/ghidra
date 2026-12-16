@@ -561,3 +561,23 @@ owner 对 C2 回退处置设计（`design/t1-ls1-c2-fallback-disposition-design.
 ### 四、不动的东西
 
 - 不改豁免表/门禁规则；不改既有结构/导出签名；不 bump ABI 版本（仅 additive 追加导出并更新头文件声明）；不翻开关默认；不推翻 DA176/DA186/DA187/DA188/DA189/DA190/DA191；投影 5 条本轮不消减。
+
+## DA193 LS-1 C2h 实施验收：additive `gn_mem_bind_sources` 落地，604→577，投影 5 条留 A3（2026-12-17）
+
+### 一、实施结果（lead 复核，证据 `docs/programdb/evidence/rust-core/c2/C2h/CONTRACT.md`）
+
+- 新导出 `gn_mem_bind_sources(bm, subs_root, file_bytes_root, addr_blob, addr_blob_len, space_ids, space_ids_len, special_ids, special_ids_len)`；头文件仅追加声明，既有导出/结构体零改动，`GN_ABI_VERSION` 未 bump（`check-header-exports.ps1`：`declarations=307 exports=307 RESULT PASS`）；`NativeMemoryView.java` 未改。
+- 绑定形态偏差（相对 DA192 文字）：不绑 Java 表句柄/地址图句柄，改为**表根 buffer id + AMAP v1 快照字节 + rank→spaceId 数组 + 7 个 specialId**。原因：native-mem 初始化默认不开 Java 表引擎（`NativeTableStorage.tryOpen` 需 `ghidra.db.nativeTable.enabled` 等），测试默认不启用 `NativeAddressMap`；根 id + 快照在 Java 表后端与原生表后端都可用。lead 复核接受，仍为纯追加 ABI。
+- 内核（`native/ghidra-native/src/db/ffi_mem.rs`）：`MemStore.sources: Option<MemSources>`、`image_epoch`/`next_image_epoch`；`put_image` 提交镜像后若含 FileBytes 或 mapped 子块且已绑定源，自行派生 `file_bytes_chains`/`mapped`（读 V3 子表 schema `[3,0,3,3,2,3]` v3、File Bytes 表 `[4,3,3,5,5]` v0；按 `parent_id` 过滤；BinaryCodedField int[] 解码；AMAP decode；epoch 校验防回填已替换镜像）。unbound/表失效/行不可解时退回旧「无记录」语义（读原始链、FileBytes 写 -12、mapped resolve -20），不伪造。
+- Java：`MemoryBlockDB.java` 删除 `pushNativeFileBytesChains`/`pushNativeMappedSubs` 两方法及两处调用；`pushNativeImage` 在 attach/reload 前调用 `NativeImageSources.bind(this, mgr)`；保留 `pushNativeProjectionKeys` 与 attach/reload 外壳。新增 `Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/NativeImageSources.java`、`Ghidra/Framework/DB/src/main/java/db/NativeMemBindings.java`（FFM 绑定，DLL/符号缺失返回 false）；访问器：`Table.getRootBufferIdForNative()`、`AddressMapDB.nativeSnapshotForMem()/nativeSpaceIdsForMem()/nativeSpecialIdsForMem()`、`MemoryMapDB.getMemoryMapAdapterForNativeSources()/getFileBytesAdapterForNativeSources()`、`MemoryMapDBAdapter.nativeSubBlockTableRoot()`、`FileBytesAdapter.getNativeTableRoot()`。
+- 新增测试：`native/ghidra-native/tests/mem_c2h_derived_no_jvm.rs`（2 测：FileBytes 层链派生、mapped 记录派生；先钉 unbound 写 -12/解析 -20 再断言绑定后生效）。
+
+### 二、lead 复核读数
+
+- 门禁（脚本/豁免表未改）：`SUMMARY total=797 exempted=220 unexempted=577 files=5 registerEntries=10 staleEntries=0`；BY_RULE `R1=286 R2=87 R3=104 R4=44 R5=48 R7=228`；BY_FILE Oracle 33 / MemoryBlockDB 193 / MemoryMapDB 311 / AdapterV3 46 / NativeMemoryView 214；`RESULT FAIL`（C2 基线本为 FAIL；604→577，-27 = FileBytes 16 + mapped 11）。投影 5 条保留。
+- Java XML 四元组（tests/failures/errors/skipped）：FileBytesWritePathTest 7/0/0/0、MemoryBlockNativeReadTest 14/0/0/0、MemoryMapStructureNativeTest 6/0/0/0、db.NativeMemoryViewTest 14/0/0/0、MemoryEventDispatchNativeTest 7/0/0/0、MappedBlockExplicitFailureTest 5/0/0/0、MemBlockDBTest 37/0/0/0（合计 90）。
+- Cargo：`--lib` 641 passed/0 failed；`mem_c2h_derived_no_jvm` 2 passed；`cargo fmt --check` exit 0；header check PASS。
+
+### 三、遗留 / 不动
+
+- 投影 5 条留壳（A3 后续单独立项）；C2 未豁免余 577（其余桶待后续评审）；D6-a 登记终态；D5 事件归后续片。不改豁免表/门禁规则/开关默认；不推翻 DA176–DA192。风险：绑定仅在 `pushNativeImage` 刷新，表根变化而未 push 镜像时可能滞后（C2h CONTRACT §6）。

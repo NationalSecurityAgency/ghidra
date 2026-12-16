@@ -335,6 +335,15 @@ abstract class MemoryMapDBAdapter {
 	}
 
 	/**
+	 * Root buffer id of the V3 sub-block table, or -1 when unavailable. The
+	 * kernel reads this table itself when deriving mirror records (C2h).
+	 * @return root buffer id or -1
+	 */
+	int nativeSubBlockTableRoot() {
+		return -1;
+	}
+
+	/**
 	 * The next fresh key of the memory-block table. Reading it does not consume
 	 * the key; the kernel's row writes raise the table's high-water mark.
 	 * @return next block key

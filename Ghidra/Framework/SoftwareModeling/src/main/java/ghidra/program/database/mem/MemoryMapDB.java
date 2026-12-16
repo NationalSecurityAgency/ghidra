@@ -836,6 +836,14 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 		return addrMap;
 	}
 
+	MemoryMapDBAdapter getMemoryMapAdapterForNativeSources() {
+		return adapter;
+	}
+
+	FileBytesAdapter getFileBytesAdapterForNativeSources() {
+		return fileBytesAdapter;
+	}
+
 	@Override
 	public AddressSetView getAllInitializedAddressSet() {
 		MemoryAddressSetViews localAddrSetViews = getMemoryAddressSetViews();

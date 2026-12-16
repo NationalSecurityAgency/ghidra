@@ -649,8 +649,8 @@ public class MemoryBlockDB implements MemoryBlock {
 	 * kernel is loaded, a native buffer manager exists, the block is initialized or mapped, and
 	 * this block has not already been given up on.  A block whose first sub-block is
 	 * uninitialized never qualifies, because the Java path owns that semantic.  A mapped block
-	 * qualifies since C5d: the kernel serves its mapped spans through the registered mapped
-	 * records (see {@link #pushNativeMappedSubs}).
+	 * qualifies since C5d: the kernel serves its mapped spans through the mapped records it
+	 * derives from the persisted rows.
 	 * 
 	 * @return true if reads of this block may be attempted through the native resolver
 	 */
@@ -995,6 +995,7 @@ public class MemoryBlockDB implements MemoryBlock {
 			// A C2d layered write is a byte change, not a shape change: reload mutates the
 			// already attached image in place, so the manager's stale cross-read image is
 			// refreshed without changing the block id the address index already carries.
+			NativeImageSources.bind(this, mgr);
 			boolean pushed = sameManager ? view.reload(mgr, blockId, subs)
 					: view.attach(mgr, blockId, subs);
 			if (pushed) {
@@ -1002,8 +1003,6 @@ public class MemoryBlockDB implements MemoryBlock {
 				nativeImageHandle = mgr;
 				nativeImageStale = false;
 				pushNativeProjectionKeys(view, mgr, blockId, subs);
-				pushNativeFileBytesChains(view, mgr, blockId, subs);
-				pushNativeMappedSubs(view, mgr, blockId, subs);
 			}
 			else {
 				nativeImageAttached = false;
@@ -1090,108 +1089,6 @@ public class MemoryBlockDB implements MemoryBlock {
 			}
 		}
 		return subs.toArray(new NativeMemoryView.SubSpec[0]);
-	}
-
-	/**
-	 * Re-pushes this block's FileBytes layer records after an image attach or reload (U5/D7).
-	 * The kernel drops the records with the image, so they must follow every successful push.
-	 * The shell only names the existing original and layered chains of each storage layer of
-	 * every FileBytes the block is cut from; it never computes the kernel's per-node prefill.
-	 * <p>
-	 * A layer is described only when the image actually names one of its spans: the kernel
-	 * opens the chains the image names, and a record naming a layer the block never reaches
-	 * (an untouched memory image of a file larger than the block) would name a chain this
-	 * manager has not opened. A written layer is named by a FileBytes-live segment (kind 6),
-	 * so it gets a record too and the kernel can follow its layered chain. A FileBytes block with several files gets one record per used layer of each,
-	 * numbered in the array's strictly ascending order.
-	 * <p>
-	 * Best-effort like {@link #pushNativeProjectionKeys}: a refused record push leaves the
-	 * image in place and the Java read path still answers every byte, so it must not fail the
-	 * read that pushed the image.
-	 * <p>
-	 * Must be called while holding the lock of this block, immediately after a successful image
-	 * push.
-	 */
-	private void pushNativeFileBytesChains(NativeMemoryView view, long mgr, int blockId,
-			NativeMemoryView.SubSpec[] subs) {
-		Set<Integer> usedOriginals = new HashSet<>();
-		for (NativeMemoryView.SubSpec sub : subs) {
-			if ((sub.kind() == MemoryMapDBAdapter.SUB_TYPE_FILE_BYTES
-					|| sub.kind() == NativeMemoryView.SUB_KIND_FILE_BYTES_LIVE) && sub.chainId() >= 0) {
-				usedOriginals.add(sub.chainId());
-			}
-		}
-		if (usedOriginals.isEmpty()) {
-			return; // no FileBytes span: nothing this image could carry a record for
-		}
-		List<NativeMemoryView.FileBytesChain> chains = new ArrayList<>();
-		Set<FileBytes> files = Collections.newSetFromMap(new IdentityHashMap<>());
-		for (SubMemoryBlock subBlock : subBlocks) {
-			if (!(subBlock instanceof FileBytesSubMemoryBlock fileBytesSubBlock)) {
-				continue;
-			}
-			FileBytes fileBytes = fileBytesSubBlock.getFileBytes();
-			if (!files.add(fileBytes)) {
-				continue;
-			}
-			int layerCount = fileBytes.getLayerCount();
-			for (int layer = 0; layer < layerCount; layer++) {
-				int originalChainId = fileBytes.getOriginalChainId(layer);
-				if (!usedOriginals.contains(originalChainId)) {
-					continue;
-				}
-				chains.add(new NativeMemoryView.FileBytesChain(chains.size(), originalChainId,
-					fileBytes.getLayeredChainId(layer), fileBytes.getLayerLength(layer)));
-			}
-		}
-		if (chains.isEmpty()) {
-			return;
-		}
-		try {
-			view.setFileBytesChains(mgr, blockId,
-				chains.toArray(new NativeMemoryView.FileBytesChain[0]));
-		}
-		catch (RuntimeException e) {
-			// best-effort (see above): the Java path still answers for this block
-		}
-	}
-
-	/**
-	 * Re-pushes this block's mapped sub-block records after an image attach or reload (C5d).
-	 * The kernel drops the records with the image, so they must follow every successful push.
-	 * Only a mapped block has records: the kernel's empty array clears the records of the
-	 * whole handle, so a non-mapped block must not call it.
-	 * <p>
-	 * Must be called while holding the lock of this block, immediately after a successful image
-	 * push.
-	 */
-	private void pushNativeMappedSubs(NativeMemoryView view, long mgr, int blockId,
-			NativeMemoryView.SubSpec[] subs) {
-		if (!isMapped()) {
-			return;
-		}
-		List<NativeMemoryView.MappedSub> mapped = new ArrayList<>();
-		for (int index = 0; index < subBlocks.size(); index++) {
-			SubMemoryBlock subBlock = subBlocks.get(index);
-			if (subBlock instanceof ByteMappedSubMemoryBlock byteMapped) {
-				Address source = byteMapped.getMappedAddress();
-				mapped.add(new NativeMemoryView.MappedSub(NativeMemoryView.MAPPED_KIND_BYTE_MAPPED,
-					0, blockId, index, subBlock.getStartingOffset(), subBlock.getLength(),
-					source.getOffset(), source.getAddressSpace().getSpaceID(),
-					byteMapped.getEncodedMappingScheme(), 0L));
-			}
-			else if (subBlock instanceof BitMappedSubMemoryBlock bitMapped) {
-				Address source = bitMapped.getMappedAddress();
-				mapped.add(new NativeMemoryView.MappedSub(NativeMemoryView.MAPPED_KIND_BIT_MAPPED,
-					0, blockId, index, subBlock.getStartingOffset(), subBlock.getLength(),
-					source.getOffset(), source.getAddressSpace().getSpaceID(), 0,
-					subBlock.getLength()));
-			}
-		}
-		if (mapped.isEmpty()) {
-			return;
-		}
-		view.setMappedSubs(mgr, mapped.toArray(new NativeMemoryView.MappedSub[0]));
 	}
 
 	/**

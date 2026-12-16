@@ -579,6 +579,11 @@ public class MemoryMapDBAdapterV3 extends MemoryMapDBAdapter {
 	}
 
 	@Override
+	int nativeSubBlockTableRoot() {
+		return subBlockTable.getRootBufferIdForNative();
+	}
+
+	@Override
 	long nextNativeBlockKey() {
 		return memBlockTable.getKey();
 	}

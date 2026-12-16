@@ -134,6 +134,15 @@ abstract class FileBytesAdapter {
 
 	abstract List<FileBytes> getAllFileBytes();
 
+	/**
+	 * Root buffer id of the File Bytes table, or -1 when this adapter keeps no
+	 * table. The kernel reads the File Bytes rows itself (C2h).
+	 * @return root buffer id or -1
+	 */
+	int getNativeTableRoot() {
+		return -1;
+	}
+
 	abstract void refresh() throws IOException;
 
 	abstract boolean deleteFileBytes(FileBytes fileBytes) throws IOException;

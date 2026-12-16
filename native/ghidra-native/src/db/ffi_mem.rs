@@ -173,12 +173,15 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::slice;
 use std::sync::{LazyLock, Mutex, MutexGuard};
 
+use super::address_map;
 use super::chained::ChainedBuffer;
 use super::events::{
     encode_mem_address, GnMemEventDetail, GN_EVENT_NO_KEY, GN_EV_MEM_BYTES_CHANGED,
 };
 use super::ffi_bmgr::{ffi_body, with_bm};
 use super::mem::{BlockImage, Span, SubBlock, SubKind};
+use super::mem_mapped::{validate_record, GnMemMappedSub};
+use super::table::{self, Bounds, Direction};
 // `ffi_body!` expands to `catch_unwind` / `AssertUnwindSafe` / `set_err` /
 // `GN_E_INTERNAL` at the *call* site, so this module names them itself.
 use crate::{set_err, GN_E_INTERNAL, GN_OK};
@@ -305,6 +308,24 @@ const MAX_FILE_BYTES_LAYERS: usize = 1 << 16;
 /// open. Both are empty for most blocks — only images that name a chain acquire
 /// anything, and a store whose chains are all openable carries no `unavailable`
 /// entry at all.
+/// Kernel-side sources for the mirror metadata the Java shell no longer
+/// pushes (C2h): the sub-block V3 table root, the `FileBytes` table root, an
+/// address-map snapshot and the rank/space-id pairing that turns decoded
+/// addresses into Java space ids.
+///
+/// The roots are read through the kernel's own table engine on the same
+/// buffer manager. They are roots (not handles) so the read also works when
+/// the Java shell is on its Java table backend; only the buffer manager has to
+/// be the native one for the rows to be visible here.
+#[derive(Debug, Clone)]
+pub struct MemSources {
+    pub subs_root: i32,
+    pub file_bytes_root: i32,
+    pub address_map: Option<super::address_map::Store>,
+    pub space_ids: Vec<i32>,
+    pub special_ids: [i32; 7],
+}
+
 #[derive(Debug, Default)]
 pub struct MemStore {
     pub images: HashMap<i32, BlockImage>,
@@ -348,6 +369,17 @@ pub struct MemStore {
     /// registration that described the old layout. This module only stores
     /// the records; `db::mem_mapped` owns the mapping arithmetic.
     pub mapped: HashMap<i32, Vec<crate::db::mem_mapped::GnMemMappedSub>>,
+    /// Sources used to derive the mirror records at image commit time.
+    /// `None` until the shell binds them; an unbound store keeps every
+    /// pre-C2h refusal and never invents metadata.
+    pub sources: Option<MemSources>,
+    /// Per-block stamp of the current image, plus the counter that hands one
+    /// out. A derivation runs outside the registry lock (it reads tables and
+    /// opens chains), so it carries the stamp of the image it read and the
+    /// apply step refuses to write records for an image that was replaced in
+    /// the meantime.
+    pub image_epoch: HashMap<i32, u64>,
+    pub next_image_epoch: u64,
 }
 
 /// Address facts of one block for [`gn_mem_initialized_iter`]: which space
@@ -616,6 +648,472 @@ fn release_chains(bm: u64, ids: &BTreeSet<i32>) {
     });
 }
 
+/* ------------------------------------------------------------------ *
+ * C2h: kernel-derived mirror metadata (FileBytes layers + mapped subs)
+ * ------------------------------------------------------------------ */
+
+const NATIVE_KEY_LONG: u8 = 3;
+const V3_SUB_SCHEMA: [u8; 6] = [3, 0, 3, 3, 2, 3];
+const FILE_BYTES_SCHEMA: [u8; 5] = [4, 3, 3, 5, 5];
+
+/// One V3 sub-block row, decoded from its 37-byte body.
+#[derive(Clone, Copy, Debug)]
+struct SubRowV3 {
+    parent_id: i64,
+    kind: u8,
+    length: i64,
+    start_offset: i64,
+    data1: i32,
+    data2: i64,
+}
+
+/// The `FileBytes` layer arrays of one FileBytes row.
+#[derive(Clone, Debug, Default)]
+struct FileBytesLayers {
+    original: Vec<i32>,
+    layered: Vec<i32>,
+}
+
+fn be_i32_at(bytes: &[u8], at: usize) -> Option<i32> {
+    Some(i32::from_be_bytes(
+        bytes.get(at..at.checked_add(4)?)?.try_into().ok()?,
+    ))
+}
+
+fn be_i64_at(bytes: &[u8], at: usize) -> Option<i64> {
+    Some(i64::from_be_bytes(
+        bytes.get(at..at.checked_add(8)?)?.try_into().ok()?,
+    ))
+}
+
+fn parse_sub_row_v3(body: &[u8]) -> Option<SubRowV3> {
+    if body.len() != 37 {
+        return None;
+    }
+    let kind = *body.get(8)?;
+    Some(SubRowV3 {
+        parent_id: be_i64_at(body, 0)?,
+        kind,
+        length: be_i64_at(body, 9)?,
+        start_offset: be_i64_at(body, 17)?,
+        data1: be_i32_at(body, 25)?,
+        data2: be_i64_at(body, 29)?,
+    })
+}
+
+fn skip_be_string(body: &[u8], at: usize) -> Option<usize> {
+    let len = be_i32_at(body, at)?;
+    if len < 0 {
+        return Some(at + 4);
+    }
+    (at + 4)
+        .checked_add(len as usize)
+        .filter(|end| *end <= body.len())
+}
+
+/// Read a binary field: BE4 length (`-1` = NULL) followed by the bytes.
+fn read_binary_field(body: &[u8], at: usize) -> Option<(&[u8], usize)> {
+    let len = be_i32_at(body, at)?;
+    if len < 0 {
+        return Some((&[], at + 4));
+    }
+    let start = at + 4;
+    let end = start.checked_add(len as usize)?;
+    Some((body.get(start..end)?, end))
+}
+
+/// Java `BinaryCodedField` holding an `int[]`: type byte 4, null flag byte
+/// (`-1` when null), then BIG-ENDIAN ints. An empty or absent field is an
+/// empty array; any other type/shape is not decodable here.
+fn parse_binary_int_array(bytes: &[u8]) -> Option<Vec<i32>> {
+    if bytes.is_empty() {
+        return Some(Vec::new());
+    }
+    if bytes.len() < 2 || bytes[0] != 4 {
+        return None;
+    }
+    if (bytes[1] as i8) < 0 {
+        return Some(Vec::new());
+    }
+    let payload = &bytes[2..];
+    if payload.len() % 4 != 0 {
+        return None;
+    }
+    let mut out = Vec::with_capacity(payload.len() / 4);
+    for chunk in payload.chunks_exact(4) {
+        out.push(i32::from_be_bytes(chunk.try_into().ok()?));
+    }
+    Some(out)
+}
+
+fn parse_file_bytes_row(body: &[u8]) -> Option<FileBytesLayers> {
+    // String name, Long file offset, Long length, Binary original ids,
+    // Binary layered ids.
+    let after_name = skip_be_string(body, 0)?;
+    let after_longs = after_name.checked_add(16)?;
+    if after_longs > body.len() {
+        return None;
+    }
+    let (original, next) = read_binary_field(body, after_longs)?;
+    let (layered, _) = read_binary_field(body, next)?;
+    Some(FileBytesLayers {
+        original: parse_binary_int_array(original)?,
+        layered: parse_binary_int_array(layered)?,
+    })
+}
+
+fn read_i32_args(ptr: *const i32, len: i32, what: &str) -> Result<Vec<i32>, i32> {
+    if len < 0 {
+        return Err(illegal_arg(&format!("negative {what} length {len}")));
+    }
+    if len == 0 {
+        return Ok(Vec::new());
+    }
+    if ptr.is_null() {
+        return Err(illegal_arg(&format!("null {what} pointer")));
+    }
+    if ptr as usize % std::mem::align_of::<i32>() != 0 {
+        return Err(illegal_arg(&format!("misaligned {what} pointer")));
+    }
+    // Safety: non-null, aligned, and the caller passes `len` readable ints.
+    Ok(unsafe { slice::from_raw_parts(ptr, len as usize) }.to_vec())
+}
+
+fn read_table_rows(
+    bm: u64,
+    root: i32,
+    schema_version: u8,
+    field_types: &[u8],
+) -> Result<Vec<(i64, Vec<u8>)>, i32> {
+    if root < 0 {
+        return Ok(Vec::new());
+    }
+    let fixed_length = crate::db::ffi_table::parse_schema(NATIVE_KEY_LONG, field_types)?;
+    let table = table::open_table_typed(
+        bm,
+        root,
+        schema_version,
+        field_types,
+        fixed_length,
+        NATIVE_KEY_LONG,
+    )?;
+    let rows = scan_table_rows(table);
+    let _ = table::dispose_table(table);
+    rows
+}
+
+fn scan_table_rows(table: u64) -> Result<Vec<(i64, Vec<u8>)>, i32> {
+    let cursor = table::open_cursor(
+        table,
+        Bounds {
+            min_key: i64::MIN,
+            max_key: i64::MAX,
+            start_key: i64::MIN,
+            start_inclusive: true,
+        },
+    )?;
+    let mut rows = Vec::new();
+    loop {
+        let page = table::next_page(cursor, Direction::Forward, 4096)?;
+        let mut at = 0usize;
+        for _ in 0..page.count {
+            let key = be_i64_at(&page.bytes, at).ok_or(GN_MEM_ILLEGAL_ARG)?;
+            let len = be_i32_at(&page.bytes, at + 8).ok_or(GN_MEM_ILLEGAL_ARG)?;
+            if len < 0 {
+                return Err(GN_MEM_ILLEGAL_ARG);
+            }
+            let body_start = at + 12;
+            let body_end = body_start
+                .checked_add(len as usize)
+                .filter(|end| *end <= page.bytes.len())
+                .ok_or(GN_MEM_ILLEGAL_ARG)?;
+            rows.push((key, page.bytes[body_start..body_end].to_vec()));
+            at = body_end;
+        }
+        if !page.has_more {
+            break;
+        }
+    }
+    let _ = table::close_cursor(cursor);
+    Ok(rows)
+}
+
+fn block_sub_rows(bm: u64, sources: &MemSources, block_id: i32) -> Result<Vec<SubRowV3>, i32> {
+    let rows = read_table_rows(bm, sources.subs_root, 3, &V3_SUB_SCHEMA)?;
+    let mut out = Vec::new();
+    for (_, body) in rows {
+        let row = parse_sub_row_v3(&body).ok_or(GN_MEM_ILLEGAL_ARG)?;
+        if row.parent_id == i64::from(block_id) {
+            out.push(row);
+        }
+    }
+    Ok(out)
+}
+
+fn read_file_bytes_table(
+    bm: u64,
+    sources: &MemSources,
+) -> Result<HashMap<i32, FileBytesLayers>, i32> {
+    let rows = read_table_rows(bm, sources.file_bytes_root, 0, &FILE_BYTES_SCHEMA)?;
+    let mut out = HashMap::new();
+    for (key, body) in rows {
+        let layers = parse_file_bytes_row(&body).ok_or(GN_MEM_ILLEGAL_ARG)?;
+        let id = i32::try_from(key).map_err(|_| GN_MEM_ILLEGAL_ARG)?;
+        out.insert(id, layers);
+    }
+    Ok(out)
+}
+
+/// Turn an encoded source address from a mapped sub-block row into the Java
+/// space offset + space id pair `GnMemMappedSub` carries.
+fn mapped_source(sources: &MemSources, encoded: i64) -> Option<(i64, u32)> {
+    let store = sources.address_map.as_ref()?;
+    let decoded = store.decode(encoded).ok()?;
+    let rank_space = |rank: i32| -> Option<u32> {
+        let index = usize::try_from(rank).ok()?;
+        u32::try_from(*sources.space_ids.get(index)?).ok()
+    };
+    let special =
+        |index: usize| -> Option<u32> { u32::try_from(*sources.special_ids.get(index)?).ok() };
+    match decoded.kind {
+        address_map::KIND_OLD => {
+            // AddressFactory.oldGetAddressFromLong: space id in the top 16
+            // bits, offset in the low 32.
+            let space = ((encoded >> 48) as i32) as u32;
+            let offset = encoded & 0xffff_ffff;
+            Some((offset, space))
+        }
+        address_map::KIND_ABSOLUTE => {
+            let base = store.bases.get(usize::try_from(decoded.base_index).ok()?)?;
+            Some((
+                base.offset.wrapping_add(decoded.offset),
+                rank_space(base.rank)?,
+            ))
+        }
+        address_map::KIND_RELOCATABLE => {
+            let base = store.bases.get(usize::try_from(decoded.base_index).ok()?)?;
+            Some((
+                base.offset.wrapping_add(decoded.offset),
+                rank_space(base.rank)?,
+            ))
+        }
+        address_map::KIND_VARIABLE => Some((decoded.offset, special(0)?)),
+        address_map::KIND_REGISTER => Some((decoded.offset, special(1)?)),
+        address_map::KIND_STACK => Some((decoded.offset, special(2)?)),
+        address_map::KIND_EXTERNAL => Some((decoded.offset, special(3)?)),
+        address_map::KIND_HASH => Some((decoded.offset, special(4)?)),
+        address_map::KIND_NO_ADDRESS => {
+            if decoded.flags & address_map::DECODE_FLAG_EXT_FROM != 0 {
+                Some((0, special(6)?))
+            } else {
+                Some((0, special(5)?))
+            }
+        }
+        _ => None,
+    }
+}
+
+fn derive_mapped_records(
+    rows: &[SubRowV3],
+    sources: &MemSources,
+    block_id: i32,
+) -> Vec<GnMemMappedSub> {
+    let mut out = Vec::new();
+    for (index, row) in rows.iter().enumerate() {
+        if row.kind > 1 {
+            continue;
+        }
+        let Some((source_base, source_space_id)) = mapped_source(sources, row.data2) else {
+            continue;
+        };
+        let record = GnMemMappedSub {
+            kind: u32::from(row.kind),
+            flags: 0,
+            block_id,
+            sub_index: i32::try_from(index).unwrap_or(i32::MAX),
+            sub_offset: row.start_offset,
+            sub_length: row.length,
+            source_base,
+            source_space_id,
+            mapping_scheme: if row.kind == 1 { row.data1 as u32 } else { 0 },
+            length_bits: if row.kind == 0 { row.length } else { 0 },
+            reserved: 0,
+        };
+        if validate_record(&record).is_ok() {
+            out.push(record);
+        }
+    }
+    out
+}
+
+fn derive_file_bytes_records(
+    bm: u64,
+    rows: &[SubRowV3],
+    used_originals: &BTreeSet<i32>,
+    sources: &MemSources,
+) -> Vec<GnMemFileBytesChain> {
+    if used_originals.is_empty() {
+        return Vec::new();
+    }
+    // FileBytes ids in the order the block's sub-block rows first name them.
+    // The V3 row's data1 is the FileBytes id for kind 4.
+    let mut file_bytes_ids: Vec<i32> = Vec::new();
+    for row in rows {
+        if row.kind == 4 && row.data1 >= 0 && !file_bytes_ids.contains(&row.data1) {
+            file_bytes_ids.push(row.data1);
+        }
+    }
+    if file_bytes_ids.is_empty() {
+        return Vec::new();
+    }
+    let layers = match read_file_bytes_table(bm, sources) {
+        Ok(layers) => layers,
+        Err(_) => return Vec::new(),
+    };
+    let mut records = Vec::new();
+    for file_bytes_id in file_bytes_ids {
+        let Some(layers) = layers.get(&file_bytes_id) else {
+            continue;
+        };
+        let count = layers.original.len().min(layers.layered.len());
+        for layer in 0..count {
+            let original = layers.original[layer];
+            if !used_originals.contains(&original) {
+                continue;
+            }
+            let layered = layers.layered[layer];
+            if original < 0 || layered < 0 {
+                continue;
+            }
+            // `layer_size` is the real length of both chains; a chain that is
+            // not open here means the push cannot describe this image, so the
+            // derived set is abandoned (the image's own open records the
+            // chain as unavailable and reads report -13).
+            let Ok(layer_size) = chain_length(bm, original) else {
+                return Vec::new();
+            };
+            records.push(GnMemFileBytesChain {
+                layer: records.len() as i32,
+                original_chain_id: original,
+                layered_chain_id: layered,
+                layer_size,
+            });
+        }
+    }
+    records
+}
+
+fn derive_committed_image(
+    bm: u64,
+    block_id: i32,
+    image_epoch: u64,
+    file_bytes: bool,
+    mapped: bool,
+    used_originals: &BTreeSet<i32>,
+) {
+    let sources = {
+        let registry = stores();
+        registry.get(&bm).and_then(|store| store.sources.clone())
+    };
+    let Some(sources) = sources else {
+        return;
+    };
+    let rows = match block_sub_rows(bm, &sources, block_id) {
+        Ok(rows) => rows,
+        Err(_) => return,
+    };
+    if file_bytes {
+        let records = derive_file_bytes_records(bm, &rows, used_originals, &sources);
+        if !records.is_empty() && records.len() <= MAX_FILE_BYTES_LAYERS {
+            let _ = set_file_bytes_chains_at(
+                bm,
+                block_id,
+                records.as_ptr(),
+                records.len() as i32,
+                Some(image_epoch),
+            );
+        }
+    }
+    if mapped {
+        let records = derive_mapped_records(&rows, &sources, block_id);
+        let mut registry = stores();
+        if let Some(store) = registry.get_mut(&bm) {
+            if store.image_epoch.get(&block_id) == Some(&image_epoch) && !records.is_empty() {
+                store.mapped.insert(block_id, records);
+                store.generation = store.generation.wrapping_add(1);
+            }
+        }
+    }
+}
+
+/// Bind the kernel-side sources used to derive the two mirrors that the Java
+/// shell used to push: the V3 sub-block table root, the FileBytes table root,
+/// an address-map snapshot and its rank/space-id mapping. Additive C2h export;
+/// it changes neither the existing exports nor the ABI version.
+///
+/// `addr_blob_len == 0` leaves the address map unbound (FileBytes derivation
+/// does not need it). `special_ids` is the seven fixed Java space ids in the
+/// order VARIABLE, REGISTER, STACK, EXTERNAL, HASH, NO_ADDRESS, EXT_FROM;
+/// a negative id means "no such space".
+#[no_mangle]
+pub extern "C" fn gn_mem_bind_sources(
+    bm: u64,
+    subs_root: i32,
+    file_bytes_root: i32,
+    addr_blob: *const u8,
+    addr_blob_len: i32,
+    space_ids: *const i32,
+    space_ids_len: i32,
+    special_ids: *const i32,
+    special_ids_len: i32,
+) -> i32 {
+    ffi_body!({
+        if let Err(code) = check_handle(bm) {
+            return code;
+        }
+        if subs_root < -1 || file_bytes_root < -1 {
+            return illegal_arg("invalid source table root");
+        }
+        if addr_blob_len < 0 {
+            return illegal_arg("negative address map snapshot length");
+        }
+        let address_map = if addr_blob_len == 0 {
+            None
+        } else {
+            if addr_blob.is_null() {
+                return illegal_arg("null address map snapshot");
+            }
+            // Safety: non-null and `addr_blob_len` readable bytes.
+            let blob = unsafe { slice::from_raw_parts(addr_blob, addr_blob_len as usize) };
+            match address_map::Store::from_blob(blob) {
+                Ok(store) => Some(store),
+                Err(reason) => return illegal_arg(&reason),
+            }
+        };
+        let space_ids = match read_i32_args(space_ids, space_ids_len, "space-id") {
+            Ok(ids) => ids,
+            Err(code) => return code,
+        };
+        let special = match read_i32_args(special_ids, special_ids_len, "special space-id") {
+            Ok(ids) if ids.len() == 7 => ids,
+            Ok(_) => return illegal_arg("special space-id array must have 7 entries"),
+            Err(code) => return code,
+        };
+        let mut special_array = [0i32; 7];
+        special_array.copy_from_slice(&special);
+        let mut registry = stores();
+        let store = registry.entry(bm).or_default();
+        store.sources = Some(MemSources {
+            subs_root,
+            file_bytes_root,
+            address_map,
+            space_ids,
+            special_ids: special_array,
+        });
+        GN_OK
+    })
+}
+
 /// Shared body of [`gn_mem_attach`] and [`gn_mem_reload`]: validate, take the
 /// chains the image needs, then replace the image for `block_id`.
 ///
@@ -633,11 +1131,21 @@ fn put_image(bm: u64, block_id: i32, subs: *const GnMemSub, count: i32) -> i32 {
         Ok(image) => image,
         Err(code) => return code,
     };
+    let spans = image.sub_blocks();
+    let used_file_bytes_originals: BTreeSet<i32> = spans
+        .iter()
+        .filter(|span| matches!(span.kind, SubKind::FileBytes | SubKind::FileBytesLive))
+        .map(|span| span.chain_id)
+        .collect();
+    let has_file_bytes = !used_file_bytes_originals.is_empty();
+    let has_mapped = spans
+        .iter()
+        .any(|span| matches!(span.kind, SubKind::BitMapped | SubKind::ByteMapped));
     let (owned, unavailable_ids) = match open_chains(bm, &image_chain_ids(&image)) {
         Ok(sets) => sets,
         Err(code) => return code,
     };
-    let previous = {
+    let (previous, image_epoch) = {
         let mut registry = stores();
         let store = registry.entry(bm).or_default();
         let previous = store.owned.remove(&block_id).unwrap_or_default();
@@ -661,11 +1169,28 @@ fn put_image(bm: u64, block_id: i32, subs: *const GnMemSub, count: i32) -> i32 {
         // C5a: the mapped registration described the old layout too; it dies
         // with the image and the shell re-pushes it (same generation rule).
         store.mapped.remove(&block_id);
+        store.next_image_epoch = store.next_image_epoch.wrapping_add(1);
+        let image_epoch = store.next_image_epoch;
+        store.image_epoch.insert(block_id, image_epoch);
         store.generation = store.generation.wrapping_add(1);
-        previous
+        (previous, image_epoch)
     };
     // Outside the registry lock: `release_chains` takes the manager.
     release_chains(bm, &previous);
+    // C2h: with sources bound, derive the FileBytes layer records and mapped
+    // sub-block semantics from the persisted V3/FileBytes rows at image commit
+    // time. Unbound keeps the pre-C2h behaviour exactly (the old shell pushes
+    // are still accepted over the ABI).
+    if has_file_bytes || has_mapped {
+        derive_committed_image(
+            bm,
+            block_id,
+            image_epoch,
+            has_file_bytes,
+            has_mapped,
+            &used_file_bytes_originals,
+        );
+    }
     GN_OK
 }
 
@@ -727,6 +1252,7 @@ pub extern "C" fn gn_mem_detach(bm: u64, block_id: i32) -> i32 {
                     store.span_keys.remove(&block_id);
                     store.file_bytes_chains.remove(&block_id);
                     store.mapped.remove(&block_id);
+                    store.image_epoch.remove(&block_id);
                     if had_image {
                         store.generation = store.generation.wrapping_add(1);
                     }
@@ -4398,11 +4924,12 @@ fn read_file_bytes_layer(
 }
 
 /// Body of [`gn_mem_set_file_bytes_chains`], inside the panic guard.
-fn set_file_bytes_chains(
+fn set_file_bytes_chains_at(
     bm: u64,
     block_id: i32,
     chains: *const GnMemFileBytesChain,
     count: i32,
+    expected_epoch: Option<u64>,
 ) -> i32 {
     if let Err(code) = check_handle(bm) {
         return code;
@@ -4580,9 +5107,11 @@ fn set_file_bytes_chains(
     let stored = {
         let mut registry = stores();
         let store = registry.entry(bm).or_default();
-        if !store.images.contains_key(&block_id) {
-            // The image went away between validation and here; `detach` would
-            // have removed the records anyway.
+        if !store.images.contains_key(&block_id)
+            || expected_epoch.is_some_and(|epoch| store.image_epoch.get(&block_id) != Some(&epoch))
+        {
+            // The image went away (or was replaced) between validation and
+            // here; `detach`/the replace would have removed the records anyway.
             false
         } else {
             store
@@ -4629,7 +5158,7 @@ pub extern "C" fn gn_mem_set_file_bytes_chains(
     chains: *const GnMemFileBytesChain,
     count: i32,
 ) -> i32 {
-    ffi_body!({ set_file_bytes_chains(bm, block_id, chains, count) })
+    ffi_body!({ set_file_bytes_chains_at(bm, block_id, chains, count, None) })
 }
 
 /// Whether `block_id` currently carries `FileBytes` layer records (U5).

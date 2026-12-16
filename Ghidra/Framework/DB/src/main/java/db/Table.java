@@ -287,6 +287,15 @@ public class Table {
 	}
 
 	/**
+	 * Root buffer id for callers outside this package that need to let the
+	 * kernel read the table directly (C2h).
+	 * @return root buffer id
+	 */
+	public int getRootBufferIdForNative() {
+		return rootBufferId;
+	}
+
+	/**
 	 * Adopt a root buffer id published by a native write that bypassed this
 	 * table object (field-key index maintenance, DA134): the kernel tree
 	 * may have split and minted a new root, and the persisted record must

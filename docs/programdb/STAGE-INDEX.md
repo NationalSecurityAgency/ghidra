@@ -326,3 +326,5 @@ master（`D:\prog\github\ghidra`）只留跨片决策文档，不放任何一片
 >
 > **LS-1 复核补洞（2026-12-11，DA118）**：镜像记账随开关同关（默认关闭永不跳过、4 单测）、
 > test-table-engine 计数接真（端到端用例真跑 PASSED）、八处 `locateDll` 显式属性优先（根因见 DA118）。
+>
+> **C2h 实施验收（2026-12-17，DA193）**：additive `gn_mem_bind_sources`（表根 buffer id + AMAP v1 快照形态）落地，内核在镜像提交时自派生 FileBytes 层链与 mapped 记录，`MemoryBlockDB` 删除 `pushNativeFileBytesChains`/`pushNativeMappedSubs`；薄壳门禁 `total=797 exempted=220 unexempted=577`（604→577，投影 5 条留 A3）；7 个 Java 测试类 90 测试 0 失败、cargo lib 641 passed。详见 `evidence/rust-core/c2/C2h/CONTRACT.md` 与 DA193。
