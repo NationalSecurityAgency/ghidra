@@ -2253,8 +2253,20 @@ fn put_variable_body(
             return Ok((leaf.node.buffer_id(), true));
         }
 
+        // Java `VarRecNode.updateRecord` (`db/VarRecNode.java:326-330`) cannot
+        // grow a record in place: it removes the record (`table = null`),
+        // descends from the root that removal returned, and re-adds it (`table
+        // = null`). Removal can unlink a leaf, merge leaves or collapse the
+        // root, so the insert is a fresh descent, and that descent decides
+        // which leaf splits. `root` tracks the root it returns; the loop below
+        // re-descends after the removal instead of reusing this leaf.
+        let mut root = root;
         let mut id = root;
         let mut path = Vec::with_capacity(8);
+        let mut inserted = true;
+        // The re-add after a failed update runs with `table = null` in Java
+        // and therefore sends no observer notification.
+        let mut notify_insert = true;
         loop {
             if path.iter().any(|(parent, _)| *parent == id) {
                 return Err(internal("cycle in node tree"));
@@ -2272,8 +2284,7 @@ fn put_variable_body(
             let mut leaf = node
                 .as_var_leaf(cache)
                 .ok_or_else(|| internal("invalid variable leaf"))?;
-            let mut inserted = true;
-            let mut index = leaf.key_index(key);
+            let index = leaf.key_index(key);
             if index >= 0 {
                 let old = leaf.body(index as usize)?;
                 observer(Some(&old))?;
@@ -2281,14 +2292,39 @@ fn put_variable_body(
                     leaf.node.write(cache, true)?;
                     return Ok((root, false));
                 }
-                // Java updateRecord removes and re-adds a record which cannot
-                // grow in place. Reuse its entry space before considering split.
-                leaf.remove(index as usize)?;
+                // Java `VarRecNode.updateRecord` (`db/VarRecNode.java:326-330`):
+                // the record does not fit in place, so delete it (no table
+                // notification) and re-add it to the leaf that holds the key
+                // after the removal, descending from the root the removal
+                // returned. Removal can unlink or merge leaves and move the
+                // root, so this is a second descent, not a retry in this leaf.
+                drop(leaf);
+                let (after_delete, deleted) = delete_variable_in_cache(cache, root, key)?;
+                if !deleted {
+                    return Err(internal("updated variable record is missing"));
+                }
+                root = after_delete;
                 inserted = false;
-                index = leaf.key_index(key);
+                notify_insert = false;
+                if root < 0 {
+                    // The removal emptied the tree. Java would descend a null
+                    // root here; start a fresh leaf for the re-added record.
+                    let leaf = cache.create(1, -1, -1)?;
+                    let mut leaf = leaf.as_var_leaf(cache).unwrap();
+                    if !leaf.insert(0, key, body)? {
+                        return Err(internal("record does not fit in an empty variable leaf"));
+                    }
+                    leaf.node.write(cache, true)?;
+                    return Ok((leaf.node.buffer_id(), false));
+                }
+                id = root;
+                path.clear();
+                continue;
             }
             let mut index = -(index + 1) as usize;
-            observer(None)?;
+            if notify_insert {
+                observer(None)?;
+            }
             if leaf.insert(index, key, body)? {
                 leaf.node.write(cache, true)?;
                 if index == 0 {
@@ -2662,6 +2698,78 @@ fn delete_key_in(engine: &mut Engine, key: i64) -> Result<(i32, bool), i32> {
     }
 }
 
+/// Java `LongKeyRecordNode.deleteRecord(key, table = null)` inside the
+/// caller's journal: unlink a one-record leaf and repair the interior chain,
+/// or drop the record and report the new leftmost key. The put path reuses
+/// this for the removal half of `VarRecNode.updateRecord` (`db/VarRecNode.java:326-330`),
+/// then re-descends in the same page order.
+fn delete_variable_in_cache(
+    cache: &mut OpJournal,
+    root: i32,
+    key: i64,
+) -> Result<(i32, bool), i32> {
+    let mut id = root;
+    let mut path = Vec::new();
+    let mut visited = HashSet::new();
+    loop {
+        if !visited.insert(id) {
+            return Err(internal("cycle in node tree"));
+        }
+        let node = cache.get(id)?;
+        if let Some(interior) = node.as_interior() {
+            if interior.key_count() < 2 {
+                return Err(internal("interior node has fewer than two children"));
+            }
+            let index = interior.find_child(key);
+            path.push((id, index));
+            id = interior.child(index);
+            continue;
+        }
+        let mut leaf = node
+            .as_var_leaf(cache)
+            .ok_or_else(|| internal("invalid variable leaf"))?;
+        let index = leaf.key_index(key);
+        if index < 0 {
+            return Ok((root, false));
+        }
+        let index = index as usize;
+        let old_minimum = leaf.key(0);
+        if leaf.key_count() == 1 {
+            leaf.delete_chains()?;
+            let previous = leaf.previous_leaf();
+            let next = leaf.next_leaf();
+            if previous >= 0 {
+                let sibling = cache.get(previous)?;
+                let mut sibling = sibling
+                    .as_var_leaf(cache)
+                    .ok_or_else(|| internal("invalid previous variable leaf"))?;
+                sibling.set_links(sibling.previous_leaf(), next);
+                sibling.node.write(cache, true)?;
+            }
+            if next >= 0 {
+                let sibling = cache.get(next)?;
+                let mut sibling = sibling
+                    .as_var_leaf(cache)
+                    .ok_or_else(|| internal("invalid next variable leaf"))?;
+                sibling.set_links(previous, sibling.next_leaf());
+                sibling.node.write(cache, true)?;
+            }
+            cache.delete_buffer(id)?;
+            if path.is_empty() {
+                return Ok((-1, true));
+            }
+            let root = delete_child(cache, &mut path, root, old_minimum)?;
+            return Ok((root, true));
+        }
+        leaf.remove(index)?;
+        leaf.node.write(cache, true)?;
+        if index == 0 {
+            change_minimum(cache, &path, leaf.key(0))?;
+        }
+        return Ok((root, true));
+    }
+}
+
 fn delete_variable_key(engine: &mut Engine, key: i64) -> Result<(i32, bool), i32> {
     let root = engine.root;
     if root < 0 {
@@ -2671,66 +2779,7 @@ fn delete_variable_key(engine: &mut Engine, key: i64) -> Result<(i32, bool), i32
         return Ok((root, false));
     }
     let result = with_node_cache(engine, false, |cache| {
-        let mut id = root;
-        let mut path = Vec::new();
-        let mut visited = HashSet::new();
-        loop {
-            if !visited.insert(id) {
-                return Err(internal("cycle in node tree"));
-            }
-            let node = cache.get(id)?;
-            if let Some(interior) = node.as_interior() {
-                if interior.key_count() < 2 {
-                    return Err(internal("interior node has fewer than two children"));
-                }
-                let index = interior.find_child(key);
-                path.push((id, index));
-                id = interior.child(index);
-                continue;
-            }
-            let mut leaf = node
-                .as_var_leaf(cache)
-                .ok_or_else(|| internal("invalid variable leaf"))?;
-            let index = leaf.key_index(key);
-            if index < 0 {
-                return Ok((root, false));
-            }
-            let index = index as usize;
-            let old_minimum = leaf.key(0);
-            if leaf.key_count() == 1 {
-                leaf.delete_chains()?;
-                let previous = leaf.previous_leaf();
-                let next = leaf.next_leaf();
-                if previous >= 0 {
-                    let sibling = cache.get(previous)?;
-                    let mut sibling = sibling
-                        .as_var_leaf(cache)
-                        .ok_or_else(|| internal("invalid previous variable leaf"))?;
-                    sibling.set_links(sibling.previous_leaf(), next);
-                    sibling.node.write(cache, true)?;
-                }
-                if next >= 0 {
-                    let sibling = cache.get(next)?;
-                    let mut sibling = sibling
-                        .as_var_leaf(cache)
-                        .ok_or_else(|| internal("invalid next variable leaf"))?;
-                    sibling.set_links(previous, sibling.next_leaf());
-                    sibling.node.write(cache, true)?;
-                }
-                cache.delete_buffer(id)?;
-                if path.is_empty() {
-                    return Ok((-1, true));
-                }
-                let root = delete_child(cache, &mut path, root, old_minimum)?;
-                return Ok((root, true));
-            }
-            leaf.remove(index)?;
-            leaf.node.write(cache, true)?;
-            if index == 0 {
-                change_minimum(cache, &path, leaf.key(0))?;
-            }
-            return Ok((root, true));
-        }
+        delete_variable_in_cache(cache, root, key)
     });
     let (root, deleted) = result?;
     engine.root = root;

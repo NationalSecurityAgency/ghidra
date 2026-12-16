@@ -3,13 +3,20 @@
 # For one corpus, build two Ghidra projects from the same import and run the same
 # MemD4Workload.java memory-slice workload (split/join, layered putBytes on a
 # FileBytes-backed block, createUninitializedBlock) on both. The legs differ in
-# exactly one variable:
+# exactly one measured variable:
 #
 #   GHIDRA_JAVA_OPTIONS = <common> -Dghidra.db.nativeMem.enabled=false|true
 #
 # common pins the DB native-buffer backend exactly as run-l1-mem-slice.ps1 does
 # (nativeBufferMgr + nativeManaged ON in both legs), so the memory switch is the
 # only difference between the two legs.
+#
+# Since C2b/C2g (DA188) the switch-on leg is a pure-kernel memory path that
+# needs the native table projection; the switch-on leg therefore also pins
+# -Dghidra.db.nativeTable.enabled=true (part of that leg's kernel prerequisite,
+# not a measured variable). The switch-off leg restores the product Java
+# structure path (JavaMemBlockStructureOracle, DA188), so the full
+# MemD4Workload.java split/join runs on both legs.
 #
 # Then, without a JVM:
 #   * compare every database file (.gbf/.prp/~index*) byte for byte: size, SHA-256,
@@ -25,6 +32,14 @@
 # Usage:
 #   powershell -NoProfile -File run-ls1-d4-bytecompare.ps1 `
 #       [-Corpus C:\Windows\System32\cmd.exe] [-EvidenceDir <dir>] [-WorkDir <dir>]
+#       [-Workload MemD4Workload.java] [-Dbdump <dbdump.exe>]
+#
+# -Workload is the postScript in docs/programdb/tools (default MemD4Workload.java).
+# MemD4ReducedWorkload.java is the C2b-era reduced variant (used before DA188
+# restored the Java structure path on the switch=false leg; kept only to explain
+# the older full-db-bytecompare-npp evidence). It drops the U4 split/join steps;
+# since C2g (DA188) both legs run the full MemD4Workload.java. -Dbdump overrides
+# the dbdump.exe used for identity/list/digest (default native\ghidra-native\target\release\dbdump.exe).
 #
 # Exit: 0 = every database file byte-identical and every table digest identical;
 #       1 = a difference was found (details in bytecompare.txt / digestcompare.txt);
@@ -34,7 +49,9 @@ param(
     [string]$Corpus = 'C:\Windows\System32\cmd.exe',
     [string]$EvidenceDir = '',
     [string]$WorkDir = '',
-    [string]$Tables = 'Memory Blocks,Sub Memory Blocks,File Bytes'
+    [string]$Tables = 'Memory Blocks,Sub Memory Blocks,File Bytes',
+    [string]$Workload = 'MemD4Workload.java',
+    [string]$Dbdump = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -48,8 +65,9 @@ New-Item -ItemType Directory -Force -Path $EvidenceDir, $WorkDir | Out-Null
 $headless = Join-Path $repo 'Ghidra\RuntimeScripts\support\analyzeHeadless.bat'
 $tools = Join-Path $repo 'docs\programdb\tools'
 $dll = Join-Path $repo 'Ghidra\Framework\DB\build\os\win_x86_64\ghidra_native.dll'
-$dbdump = Join-Path $repo 'native\ghidra-native\target\release\dbdump.exe'
-foreach ($p in @($headless, (Join-Path $tools 'MemD4Workload.java'), $dll, $dbdump, $Corpus)) {
+if (-not $Dbdump) { $Dbdump = Join-Path $repo 'native\ghidra-native\target\release\dbdump.exe' }
+$dbdump = $Dbdump
+foreach ($p in @($headless, (Join-Path $tools $Workload), $dll, $dbdump, $Corpus)) {
     if (-not (Test-Path -LiteralPath $p)) { Write-Output "ERROR: missing $p"; exit 2 }
 }
 $programName = [IO.Path]::GetFileName($Corpus)
@@ -66,7 +84,13 @@ $common = "-Xmx4g -Dghidra.db.nativeBufferMgr.dll=$dll -Dghidra.native.kernel.dl
 
 function Invoke-Headless([string]$Mode, [string[]]$HeadlessArgs, [string]$LogPath, [string]$Label) {
     $cmd = Join-Path $WorkDir ("{0}-{1}.cmd" -f $Mode, $Label)
-    $env:GHIDRA_JAVA_OPTIONS = "$common -Dghidra.db.nativeMem.enabled=$Mode"
+    # Precondition of the kernel leg (C2b+, DA188): the pure-kernel memory path
+    # reads/writes through the native table projection, so the switch-on leg also
+    # pins ghidra.db.nativeTable.enabled=true. The measured variable stays
+    # ghidra.db.nativeMem.enabled; the table switch is part of the kernel legs'
+    # common prerequisite (like nativeBufferMgr/nativeManaged above).
+    $tableOpt = if ($Mode -eq 'true') { ' -Dghidra.db.nativeTable.enabled=true' } else { '' }
+    $env:GHIDRA_JAVA_OPTIONS = "$common -Dghidra.db.nativeMem.enabled=$Mode$tableOpt"
     $text = "@echo off`r`ncall " + (Quote $headless) + ' ' + ($HeadlessArgs -join ' ') +
         "`r`nexit /b %errorlevel%`r`n"
     Write-Text $cmd $text
@@ -111,7 +135,7 @@ foreach ($mode in @('false', 'true')) {
     }
 
     $mutateArgs = @((Quote $project), $projectName, '-process', (Quote $programName), '-noanalysis',
-        '-scriptPath', (Quote $tools), '-postScript', 'MemD4Workload.java')
+        '-scriptPath', (Quote $tools), '-postScript', $Workload)
     $log = Join-Path $EvidenceDir ("{0}-mutate.txt" -f $mode)
     $mutateLog = Invoke-Headless $mode $mutateArgs $log 'mutate'
     if (-not (Select-String -LiteralPath $log -Pattern 'MEMD4_DONE' -Quiet)) {
@@ -213,6 +237,10 @@ foreach ($rel in $allRel) {
 Write-Text (Join-Path $EvidenceDir 'bytecompare.txt') (($byteReport.ToArray()) -join "`r`n")
 
 # ---------------------------------------------------------------- dbdump compare
+# dbdump writes a one-line diagnostic to stderr; PowerShell 5.1 turns native stderr
+# into a terminating NativeCommandError when $ErrorActionPreference is Stop, so the
+# dbdump invocations below run under Continue (2>$null discards the diagnostic).
+$ErrorActionPreference = 'Continue'
 function Find-Gbf([string]$Root) {
     $g = Get-ChildItem -LiteralPath $Root -Recurse -Filter '*.gbf' -File -Force | Select-Object -First 1
     if (-not $g) { throw "no .gbf under $Root" }
@@ -249,6 +277,10 @@ $dJava = @(Get-Content -LiteralPath (Join-Path $EvidenceDir 'dbdump-false.txt') 
         Where-Object { $_ -match '^DIGEST ' })
 $dNative = @(Get-Content -LiteralPath (Join-Path $EvidenceDir 'dbdump-true.txt') -Encoding UTF8 |
         Where-Object { $_ -match '^DIGEST ' })
+if ($dJava.Count -eq 0 -or $dNative.Count -eq 0) {
+    Write-Output ("ERROR: dbdump produced no DIGEST lines (java={0} native={1}), see dbdump-false/true.txt" -f $dJava.Count, $dNative.Count)
+    exit 2
+}
 $digestReport = New-Object System.Collections.ArrayList
 [void]$digestReport.Add("tables: $Tables (and all tables)")
 [void]$digestReport.Add("java-leg digest lines: $($dJava.Count)")

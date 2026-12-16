@@ -2033,6 +2033,75 @@ mod variable_leaf {
         engine::dispose_table(reopened).unwrap();
         tree.check_no_pins();
     }
+
+    // LS-1 D4 npp 4-page diff regression: Java `VarRecNode.updateRecord`
+    // (`db/VarRecNode.java:326-330`) deletes a record that cannot grow in place
+    // and re-adds it by descending from the root the removal returned. When the
+    // record is its leaf's leftmost key, the removal advances the leaf's
+    // separator, so the re-add descends into the *previous* leaf and fills
+    // (here: appends a new leaf after) that leaf instead of splitting the old
+    // one. The native engine used to remove and re-insert inside the same leaf.
+    #[test]
+    fn oversized_update_redescends_into_the_previous_leaf() {
+        let left_records: Vec<_> = (0..68).map(|key| (key, vec![key as u8])).collect();
+        let right_records: Vec<_> = (1000..1070).map(|key| (key, vec![0xaa])).collect();
+        let fixture = Fixture::new();
+        let left_id = fixture.install(&variable_leaf(&left_records, -1, -1));
+        let right_id = fixture.install(&variable_leaf(&right_records, -1, -1));
+        fixture.replace(left_id, &variable_leaf(&left_records, -1, right_id));
+        fixture.replace(right_id, &variable_leaf(&right_records, left_id, -1));
+        let root = fixture.install(&interior_children(&[(0, left_id), (1000, right_id)]));
+        let mut tree = Tree::from_fixture(fixture, root);
+        let replacement = patterned(50, 9);
+        {
+            let mut cache = OpJournal::new(Arc::clone(&tree.fixture.bm));
+            let right = cache.get(right_id).unwrap();
+            let leaf = right.as_var_leaf(&cache).unwrap();
+            assert!(!leaf.can_update(0, replacement.len()));
+            cache.release_all().unwrap();
+        }
+
+        tree.put(1000, &replacement, false);
+
+        let children = tree.children_of(tree.root);
+        assert_eq!(
+            children.iter().map(|entry| entry.0).collect::<Vec<_>>(),
+            [0, 1000, 1001]
+        );
+        assert_eq!(
+            tree.entries(children[0].1)
+                .iter()
+                .map(|entry| entry.0)
+                .collect::<Vec<_>>(),
+            (0..68).collect::<Vec<_>>()
+        );
+        assert_eq!(
+            tree.entries(children[1].1)
+                .iter()
+                .map(|entry| entry.0)
+                .collect::<Vec<_>>(),
+            [1000]
+        );
+        assert_eq!(
+            tree.entries(children[2].1)
+                .iter()
+                .map(|entry| entry.0)
+                .collect::<Vec<_>>(),
+            (1001..1070).collect::<Vec<_>>()
+        );
+        assert_eq!(engine::is_consistent(tree.table), Ok(true));
+        assert_eq!(
+            engine::get_body(tree.table, 1000),
+            Ok(Some(replacement.clone()))
+        );
+        let mut model: BTreeMap<_, _> = left_records
+            .iter()
+            .chain(right_records.iter())
+            .map(|(key, body)| (*key, body.clone()))
+            .collect();
+        model.insert(1000, replacement);
+        tree.check_model(&model);
+    }
 }
 
 mod node_codec {
