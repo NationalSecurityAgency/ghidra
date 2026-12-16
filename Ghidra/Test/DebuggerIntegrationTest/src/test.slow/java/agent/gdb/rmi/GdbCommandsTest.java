@@ -530,6 +530,7 @@ public class GdbCommandsTest extends AbstractGdbTraceRmiTest {
 				kill
 				quit
 				""".formatted(PREAMBLE, addr, target, PLAT.startCmd(), count));
+		waitDomainObjectClosed(projectName("expPrint"));
 		try (ManagedDomainObject<Trace> mdo = openTrace(projectName("expPrint"))) {
 			tb = new ToyDBTraceBuilder(mdo.get());
 			long snap = Unique.assertOne(tb.trace.getTimeManager().getAllSnapshots()).getKey();
@@ -575,6 +576,7 @@ public class GdbCommandsTest extends AbstractGdbTraceRmiTest {
 				quit
 				""".formatted(PREAMBLE, addr, target, PLAT.startCmd(), count));
 		// The spaces will be left over, but the values should be zeroed
+		waitDomainObjectClosed(projectName("expPrint"));
 		try (ManagedDomainObject<Trace> mdo = openTrace(projectName("expPrint"))) {
 			tb = new ToyDBTraceBuilder(mdo.get());
 			long snap = Unique.assertOne(tb.trace.getTimeManager().getAllSnapshots()).getKey();
@@ -983,25 +985,27 @@ public class GdbCommandsTest extends AbstractGdbTraceRmiTest {
 	@Test
 	public void testActivateObject() throws Exception {
 		String target = which("expPrint");
-		runThrowError(addr -> """
-				%s
-				ghidra trace connect %s
-				file %s
-				set language c++
-				%s
-				ghidra trace start
-				ghidra trace tx-start "Create Object"
-				ghidra trace create-obj Test.Objects[1]
-				ghidra trace insert-obj Test.Objects[1]
-				ghidra trace tx-commit
-				ghidra trace activate Test.Objects[1]
-				kill
-				quit
-				""".formatted(PREAMBLE, addr, target, PLAT.startCmd()));
-		try (ManagedDomainObject<Trace> mdo = openTrace(projectName("expPrint"))) {
-			assertSame(mdo.get(), traceManager.getCurrentTrace());
-			assertEquals("Test.Objects[1]",
-				traceManager.getCurrentObject().getCanonicalPath().toString());
+		try (GdbAndConnection conn = startAndConnectGdb()) {
+			conn.execute("""
+					file %s
+					set language c++
+					%s
+					ghidra trace start
+					ghidra trace tx-start "Create Object"
+					ghidra trace create-obj Test.Objects[1]
+					ghidra trace insert-obj Test.Objects[1]
+					ghidra trace tx-commit
+					ghidra trace activate Test.Objects[1]
+					""".formatted(target, PLAT.startCmd()));
+			try (ManagedDomainObject<Trace> mdo = openTrace(projectName("expPrint"))) {
+				waitForPass(() -> {
+					assertSame(mdo.get(), traceManager.getCurrentTrace());
+					TraceObject object = traceManager.getCurrentObject();
+					assertNotNull(object);
+					assertEquals("Test.Objects[1]", object.getCanonicalPath().toString());
+				});
+			}
+			conn.execute("kill");
 		}
 	}
 

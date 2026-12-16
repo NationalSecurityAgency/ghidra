@@ -402,28 +402,18 @@ public abstract class AbstractJavaTraceRmiTest extends AbstractGhidraHeadedDebug
 		return new MemDump(address, buf.toByteArray());
 	}
 
+	// Unlike the other agents, Java's openTrace waits for the file (300s, polling every 500ms).
+	// Its assertion retry ignores interruptions and rethrows the last assertion on timeout,
+	// unlike waitTrace, which propagates InterruptedException and throws TimeoutException.
+	// Keep opening outside the retry so I/O, cancellation, and version errors propagate unchanged.
+	@Override
 	protected ManagedDomainObject<Trace> openTrace(String path) throws Exception {
 		DomainFile dfx = waitForPass(() -> {
 			DomainFile df = env.getProject().getProjectData().getFile(path);
-			assertNotNull(df);
+			assertNotNull("No domain file at " + path, df);
 			return df;
 		}, TIMEOUT_SECONDS * 1000, 500);
 		return new ManagedDomainObject<>(dfx, Trace.class, monitor);
-	}
-
-	protected ManagedDomainObject<Trace> waitTrace(String path) throws Exception {
-		DomainFile df;
-		long start = System.currentTimeMillis();
-		while (true) {
-			df = env.getProject().getProjectData().getFile(path);
-			if (df != null) {
-				return new ManagedDomainObject<Trace>(df, Trace.class, monitor);
-			}
-			Thread.sleep(1000);
-			if (System.currentTimeMillis() - start > 30000) {
-				throw new TimeoutException("30 seconds expired waiting for domain file");
-			}
-		}
 	}
 
 	protected void waitTxDone() {

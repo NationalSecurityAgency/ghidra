@@ -888,24 +888,34 @@ public class X64dbgCommandsTest extends AbstractX64dbgTraceRmiTest {
 
 	@Test
 	public void testActivateObject() throws Exception {
-		runThrowError(addr -> """
-				%s
-				ghidra_trace_connect('%s')
-				ghidra_trace_create('%s', wait=True)
-				#set language c++
-				ghidra_trace_txstart('Create Object')
-				ghidra_trace_create_obj('Test.Objects[1]')
-				ghidra_trace_insert_obj('Test.Objects[1]')
-				ghidra_trace_txcommit()
-				ghidra_trace_activate('Test.Objects[1]')
-				ghidra_trace_kill()
-				util.terminate_session()
-				quit()
-				""".formatted(PREAMBLE, addr, NOTEPAD));
-		try (ManagedDomainObject<Trace> mdo = openTrace("/New Traces/x64dbg/notepad.exe")) {
-			assertSame(mdo.get(), traceManager.getCurrentTrace());
-			assertEquals("Test.Objects[1]",
-				traceManager.getCurrentObject().getCanonicalPath().toString());
+		try (PythonAndConnection conn = startAndConnectPython()) {
+			try {
+				conn.execute("""
+						from ghidraxdbg.commands import *
+						ghidra_trace_create('%s', wait=True)
+						ghidra_trace_txstart('Create Object')
+						ghidra_trace_create_obj('Test.Objects[1]')
+						ghidra_trace_insert_obj('Test.Objects[1]')
+						ghidra_trace_txcommit()
+						ghidra_trace_activate('Test.Objects[1]')
+						""".formatted(NOTEPAD));
+				try (ManagedDomainObject<Trace> mdo = openTrace("/New Traces/x64dbg/notepad.exe")) {
+					waitForPass(() -> {
+						assertSame(mdo.get(), traceManager.getCurrentTrace());
+						TraceObject object = traceManager.getCurrentObject();
+						assertNotNull(object);
+						assertEquals("Test.Objects[1]", object.getCanonicalPath().toString());
+					});
+				}
+			}
+			finally {
+				try {
+					conn.execute("ghidra_trace_kill()");
+				}
+				finally {
+					conn.execute("from ghidraxdbg import util; util.terminate_session()");
+				}
+			}
 		}
 	}
 

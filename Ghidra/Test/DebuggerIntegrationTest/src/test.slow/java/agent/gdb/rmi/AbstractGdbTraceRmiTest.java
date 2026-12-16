@@ -35,18 +35,15 @@ import org.junit.*;
 
 import ghidra.app.plugin.core.debug.gui.AbstractGhidraHeadedDebuggerTest;
 import ghidra.app.plugin.core.debug.service.tracermi.TraceRmiPlugin;
-import ghidra.app.plugin.core.debug.utils.ManagedDomainObject;
 import ghidra.debug.api.tracermi.*;
 import ghidra.framework.*;
 import ghidra.framework.main.ApplicationLevelOnlyPlugin;
-import ghidra.framework.model.DomainFile;
 import ghidra.framework.plugintool.Plugin;
 import ghidra.framework.plugintool.PluginsConfiguration;
 import ghidra.framework.plugintool.util.*;
 import ghidra.program.model.address.Address;
 import ghidra.program.model.address.AddressRangeImpl;
 import ghidra.pty.testutil.DummyProc;
-import ghidra.trace.model.Trace;
 import ghidra.trace.model.TraceExecutionState;
 import ghidra.trace.model.breakpoint.TraceBreakpointKind;
 import ghidra.trace.model.breakpoint.TraceBreakpointKind.TraceBreakpointKindSet;
@@ -439,33 +436,6 @@ public abstract class AbstractGdbTraceRmiTest extends AbstractGhidraHeadedDebugg
 			buf.write(lineData);
 		}
 		return new MemDump(address, buf.toByteArray());
-	}
-
-	protected void waitDomainObjectClosed(String path) {
-		DomainFile df = env.getProject().getProjectData().getFile(path);
-		assertNotNull(df);
-		waitForPass(() -> assertFalse(df.isOpen()));
-	}
-
-	protected ManagedDomainObject<Trace> openTrace(String path) throws Exception {
-		DomainFile df = env.getProject().getProjectData().getFile(path);
-		assertNotNull(df);
-		return new ManagedDomainObject<>(df, Trace.class, monitor);
-	}
-
-	protected ManagedDomainObject<Trace> waitTrace(String path) throws Exception {
-		DomainFile df;
-		long start = System.currentTimeMillis();
-		while (true) {
-			df = env.getProject().getProjectData().getFile(path);
-			if (df != null) {
-				return new ManagedDomainObject<>(df, Trace.class, monitor);
-			}
-			Thread.sleep(1000);
-			if (System.currentTimeMillis() - start > 30000) {
-				throw new TimeoutException("30 seconds expired waiting for domain file");
-			}
-		}
 	}
 
 	protected void assertBreakLoc(TraceObjectValue locVal, String key, Address addr, int len,

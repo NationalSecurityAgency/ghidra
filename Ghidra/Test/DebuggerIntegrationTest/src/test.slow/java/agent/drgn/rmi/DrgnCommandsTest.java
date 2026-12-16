@@ -290,6 +290,7 @@ public class DrgnCommandsTest extends AbstractDrgnTraceRmiTest {
 				ghidra_trace_txcommit()
 				quit()
 				""".formatted(PREAMBLE, addr, count));
+		waitDomainObjectClosed(MDO);
 		try (ManagedDomainObject<Trace> mdo = openTrace(MDO)) {
 			tb = new ToyDBTraceBuilder(mdo.get());
 			long snap = Unique.assertOne(tb.trace.getTimeManager().getAllSnapshots()).getKey();
@@ -718,22 +719,24 @@ public class DrgnCommandsTest extends AbstractDrgnTraceRmiTest {
 
 	@Test
 	public void testActivateObject() throws Exception {
-		runThrowError(addr -> """
-				%s
-				ghidra_trace_connect('%s')
-				ghidra_trace_create()
-				#set language c++
-				ghidra_trace_txstart('Create Object')
-				ghidra_trace_create_obj('Test.Objects[1]')
-				ghidra_trace_insert_obj('Test.Objects[1]')
-				ghidra_trace_txcommit()
-				ghidra_trace_activate('Test.Objects[1]')
-				quit()
-				""".formatted(PREAMBLE, addr));
-		try (ManagedDomainObject<Trace> mdo = openTrace(MDO)) {
-			assertSame(mdo.get(), traceManager.getCurrentTrace());
-			assertEquals("Test.Objects[1]",
-				traceManager.getCurrentObject().getCanonicalPath().toString());
+		try (PythonAndConnection conn = startAndConnectDrgn()) {
+			conn.execute("""
+					from ghidradrgn.commands import *
+					ghidra_trace_create()
+					ghidra_trace_txstart('Create Object')
+					ghidra_trace_create_obj('Test.Objects[1]')
+					ghidra_trace_insert_obj('Test.Objects[1]')
+					ghidra_trace_txcommit()
+					ghidra_trace_activate('Test.Objects[1]')
+					""");
+			try (ManagedDomainObject<Trace> mdo = openTrace(MDO)) {
+				waitForPass(() -> {
+					assertSame(mdo.get(), traceManager.getCurrentTrace());
+					TraceObject object = traceManager.getCurrentObject();
+					assertNotNull(object);
+					assertEquals("Test.Objects[1]", object.getCanonicalPath().toString());
+				});
+			}
 		}
 	}
 
