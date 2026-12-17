@@ -82,6 +82,17 @@ jobs:
         shell: pwsh
         run: ./docs/programdb/tools/check-thin-shell.ps1 -Mode ScopeA
 
+      # M5/生成物零容忍: the proxygen output is product source that must never be hand-edited.
+      # It gets its own scan (R1-R7/R8, never exemptible) and is excluded from the ratchet
+      # baseline; a semantic branch in a generated file therefore fails here even before
+      # proxygen --check is consulted.
+      - name: Generated artifacts zero tolerance (never exemptible)
+        shell: pwsh
+        run: >-
+          ./docs/programdb/tools/check-thin-shell.ps1
+          -Mode Generated
+          -GeneratedDir docs/programdb/proxy/generated
+
       - name: Scope-B ratchet against the baseline
         shell: pwsh
         run: ./docs/programdb/tools/check-thin-shell.ps1 -Mode Ratchet -Baseline docs/programdb/tools/thin-shell-baseline.json

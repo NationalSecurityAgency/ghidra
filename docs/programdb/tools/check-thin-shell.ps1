@@ -16,6 +16,14 @@
 #   powershell -NoProfile -ExecutionPolicy Bypass -File docs/programdb/tools/check-thin-shell.ps1 -ListRules
 #   powershell -NoProfile -ExecutionPolicy Bypass -File docs/programdb/tools/check-thin-shell.ps1 `
 #       -Mode Ratchet -RefreshBaseline -BaselineOwner <owner> -BaselineReason <why the baseline moves>
+#   powershell -NoProfile -ExecutionPolicy Bypass -File docs/programdb/tools/check-thin-shell.ps1 `
+#       -Mode Generated -GeneratedDir docs/programdb/proxy/generated
+#
+# Mode Generated is the S-1 generated-artifact gate (t1-target-spec.md §4.6 item 3): the
+# proxygen output under -GeneratedDir is scanned with R1-R7/R8 and can never be exempted or
+# ratcheted. Generated files are signature mirrors, so R3 (db.*) only fires outside a
+# declaration/header line and R5 (mutable field) is not applied to their mirrored fields;
+# every executable line is held to the same rules as product source.
 #
 # Exit codes: 0 = PASS (no unexempted hits);
 #             1 = FAIL (unexempted thin-shell hit, i.e. baseline still open);
@@ -32,10 +40,15 @@ param(
     [string]$Exemptions = 'docs/programdb/tools/thin-shell-exemptions.md',
     [string]$ReportPath = '',
     # C9: two-layer gate. Full = scan + register (default); ScopeA = symbol whitelist must be
-    # zero; Ratchet = compare the unexempted hits with the checked-in baseline (new/stale fail).
-    [ValidateSet('Full', 'ScopeA', 'Ratchet')]
+    # zero; Ratchet = compare the unexempted hits with the checked-in baseline (new/stale fail);
+    # Generated = zero tolerance over the S-1 generated proxy artifacts only (never exemptible,
+    # never in the ratchet baseline).
+    [ValidateSet('Full', 'ScopeA', 'Ratchet', 'Generated')]
     [string]$Mode = 'Full',
     [string]$Baseline = 'docs/programdb/tools/thin-shell-baseline.json',
+    # S-1 generated artifacts (proxygen output). They are product source that must not be
+    # hand-edited, so they get their own scan and are excluded from the ratchet baseline.
+    [string]$GeneratedDir = 'docs/programdb/proxy/generated',
     [string]$JsonOut = '',
     # C9/M5: regenerate the ratchet baseline from the current unexempted hits. Only valid with
     # -Mode Ratchet; refuses to run while Scope-A hits, unclassified files or R8 hooks exist, so a
@@ -328,6 +341,162 @@ function Read-ExemptionRegister([string]$path) {
 
 $report = New-Object System.Collections.Generic.List[string]
 function Add-Report([string]$line = '') { $script:report.Add($line) }
+
+# S-1 generated-artifact gate: the proxygen output is product source that must never be
+# hand-edited (t1-target-spec.md §4.6 item 3: re-running the generator must produce an empty
+# diff). It is scanned with the same R1-R7/R8 vocabulary, but it is never matched against the
+# exemption register and never enters the ratchet baseline: any hit is a hard FAIL. Because the
+# generator emits the mirrored declarations (fields, parameter and return types), R3 only fires
+# on executable lines and R5 is not applied to those declaration-only fields.
+function Invoke-GeneratedScan {
+    $dir = Resolve-RepoPath $GeneratedDir
+    if (-not (Test-Path -LiteralPath $dir -PathType Container)) {
+        throw " generated artifact directory not found: $GeneratedDir"
+    }
+    $files = @(Get-ChildItem -LiteralPath $dir -Recurse -Filter '*.java' -File |
+        Sort-Object FullName)
+    if ($files.Count -eq 0) {
+        throw " no generated .java artifacts under $GeneratedDir; refusing a vacuous green"
+    }
+
+    $hits = @()
+    $fileStats = @()
+    foreach ($full in $files) {
+        $rel = [System.IO.Path]::GetFullPath($full).Substring($Root.Length).TrimStart('\', '/') -replace '\\', '/'
+        $mask = Get-MaskedSource ([System.IO.File]::ReadAllText($full))
+        $codeLines = @($mask.Code -split "`r?`n")
+        $noCommentLines = @($mask.NoComment -split "`r?`n")
+        for ($i = 0; $i -lt $codeLines.Count; $i++) {
+            $code = $codeLines[$i]
+            if ([string]::IsNullOrWhiteSpace($code)) { continue }
+            $lineNo = $i + 1
+            # Declaration/header lines mirror the original signature surface; generated methods
+            # are emitted one per line, so a header is a line that closes with ") {".
+            $isHeader = ($code -match '\)\s*(throws\s+[\w$.,\s]+)?\{\s*$') -or
+                ($code -match '^\s*(?:(?:public|protected|private|static|final|abstract)\s+)*(?:class|interface|enum|record)\b')
+            $isField = ($code -match '^\s*(?:public|protected|private)\b') -and
+                ($code -match ';\s*$') -and ($code -notmatch '=') -and ($code -notmatch '\(')
+            $isDeclaration = $isHeader -or $isField -or ($code -match '^\s*(?:package|import)\b') -or
+                ($code -match '^\s*@')
+
+            $lineRules = @()
+            $evidence = @()
+
+            # R1 semantic branch.
+            $conds = @()
+            foreach ($kw in @('if', 'switch')) {
+                if ($code -match "\b$kw\s*\(") { $conds += Get-ConditionAfterKeyword $code $kw }
+            }
+            if ($code -match 'else\s+if\s*\(') { $conds += Get-ConditionAfterKeyword $code 'if' }
+            $q = $code.IndexOf('?')
+            if ($q -ge 0 -and $code.IndexOf(':', $q) -gt $q) {
+                $from = [Math]::Max(0, $q - 120)
+                $conds += $code.Substring($from, [Math]::Min($q, $code.Length) - $from)
+            }
+            $badConds = @($conds | Where-Object { -not (Test-AllowedBranch $_) })
+            if ($badConds.Count -gt 0) {
+                $lineRules += 'R1'
+                $evidence += 'R1 cond=' + (($badConds | Select-Object -First 1) -replace '\s+', ' ').Trim()
+            }
+
+            # R2 loop.
+            $loopCount = ([regex]::Matches($code, '\b(for|while|do)\s*[\(\{]')).Count
+            if ($loopCount -gt 0) { $lineRules += 'R2'; $evidence += "R2 loop x$loopCount" }
+
+            # R3 db.* in executable code (declarations are the mirrored surface).
+            if (-not $isDeclaration -and $code -match '\bdb\.[A-Za-z_$][\w$]*') {
+                $lineRules += 'R3'; $evidence += 'R3 ' + ([regex]::Match($code, '\bdb\.[A-Za-z_$][\w$]*').Value)
+            }
+
+            # R4 table/field constants.
+            if ($isField -and $code -match '(?i)[A-Za-z_$][\w$]*(_col|_table|_schema|_name|_field|_key)[\w$]*\s*[;=]') {
+                $lineRules += 'R4'; $evidence += 'R4 const'
+            }
+            foreach ($sm in [regex]::Matches($noCommentLines[$i], '"([^"\\]|\\.)*"')) {
+                if ($sm.Value -match '(?i)memory\s+blocks') {
+                    $lineRules += 'R4'; $evidence += 'R4 literal ' + $sm.Value; break
+                }
+            }
+
+            # R6 cache/policy classes.
+            if ($code -match '\b(class|interface|enum|record)\s+\w*(Cache|Policy|Strategy)\w*') {
+                $lineRules += 'R6'; $evidence += 'R6 cache/policy class'
+            }
+
+            # R7 Java fallback.
+            $fallbackTokens = @('getBytesJava', 'getBlockDBNative', 'tryNativeStructure',
+                'nativeMemEnabled', 'nativeStructureUnusable', 'nativeCrossReadUnusable',
+                'isNativeWriteAvailable', 'canRouteWriteToNative', 'canRouteToNative',
+                'putNative', 'nativeFaultCode', 'nativeUnusable', 'GN_CROSS_READ_NOT_SERVED',
+                'GN_MEM_UNAVAILABLE', 'GN_MEM_NOT_IN_BLOCK', 'GN_MEM_BAD_HANDLE', 'gn_mem_')
+            $fb = @()
+            foreach ($tok in $fallbackTokens) { if ($code -like "*$tok*") { $fb += $tok } }
+            if ($fb.Count -gt 0) {
+                $lineRules += 'R7'
+                $evidence += 'R7 ' + (($fb | Select-Object -First 3) -join ',')
+            }
+
+            # R8 public test-bypass hook.
+            if ($code -match 'public\s+static\s+void\s+set\w*Oracle|public\s+void\s+setStructureOracle') {
+                $lineRules += 'R8'; $evidence += 'R8 public oracle hook'
+            }
+
+            foreach ($rule in @($lineRules | Select-Object -Unique)) {
+                $hits += [pscustomobject]@{
+                    File     = $rel
+                    FileName = [System.IO.Path]::GetFileName($full)
+                    Line     = $lineNo
+                    Rule     = $rule
+                    Evidence = ($evidence | Where-Object { $_ -like "$rule*" } | Select-Object -First 1)
+                    Text     = $code.Trim()
+                }
+            }
+        }
+        $fileStats += [pscustomobject]@{ File = $rel; Lines = $codeLines.Count }
+    }
+
+    Add-Report 'GENERATED ARTIFACT ZERO-TOLERANCE SCAN (S-1 proxygen output)'
+    Add-Report ("Mode: {0}" -f $Mode)
+    Add-Report ("Dir: {0}" -f $GeneratedDir)
+    Add-Report ("Files: {0}" -f $fileStats.Count)
+    foreach ($f in $fileStats) { Add-Report ("  [generated] {0} ({1} lines)" -f $f.File, $f.Lines) }
+    Add-Report 'Rules: R1 semantic-branch  R2 loop  R3 db.*(executable lines)  R4 schema-constant  R6 cache-policy-class  R7 java-fallback  R8 public-oracle-hook; R5 not applied to mirrored declarations'
+    Add-Report ("SUMMARY generatedFiles={0} hits={1} exemptible=no ratchet=no" -f $fileStats.Count, $hits.Count)
+    $byRule = @($hits | Group-Object Rule | Sort-Object Name)
+    Add-Report ('BY_RULE ' + (($byRule | ForEach-Object { "$($_.Name)=$($_.Count)" }) -join ' '))
+    foreach ($h in $hits) {
+        Add-Report ("  [{0}] {1}:{2} :: {3} :: {4}" -f $h.Rule, $h.FileName, $h.Line, $h.Evidence, $h.Text)
+    }
+    Add-Report ''
+    if ($hits.Count -eq 0) {
+        Add-Report 'RESULT PASS: generated artifacts carry no semantic/loop/table/db/fallback/oracle hit; regenerate instead of editing.'
+        return 0
+    }
+    Add-Report ("RESULT FAIL: {0} generated-artifact hit(s); generated files are never exemptible - fix the generator or its inputs, never the output." -f $hits.Count)
+    return 1
+}
+
+if ($Mode -eq 'Generated') {
+    $generatedExit = 0
+    try {
+        $generatedExit = Invoke-GeneratedScan
+    }
+    catch {
+        Add-Report ''
+        Add-Report ("RESULT ERROR: {0}" -f $_.Exception.Message)
+        $generatedExit = 2
+    }
+    $generatedText = ($report -join "`r`n") + "`r`n"
+    Write-Output $generatedText.TrimEnd()
+    if ($ReportPath) {
+        $rp = Resolve-RepoPath $ReportPath
+        $rpDir = Split-Path -Parent $rp
+        if (-not (Test-Path -LiteralPath $rpDir)) { [void](New-Item -ItemType Directory -Path $rpDir -Force) }
+        $enc = New-Object System.Text.UTF8Encoding -ArgumentList $false
+        [System.IO.File]::WriteAllText($rp, $generatedText, $enc)
+    }
+    exit $generatedExit
+}
 
 $exitCode = 0
 try {
@@ -624,9 +793,18 @@ try {
     if ($Mode -eq 'Ratchet') {
         $baselinePath = Resolve-RepoPath $Baseline
         $currentMap = @{}
+        # S-1 generated artifacts are governed by -Mode Generated (zero tolerance), never by the
+        # ratchet: they are filtered out here so a generated file can neither create a baseline
+        # entry nor be ratcheted into legitimacy.
+        $generatedFull = [System.IO.Path]::GetFullPath((Resolve-RepoPath $GeneratedDir))
+        $generatedPrefix = $generatedFull.Substring($Root.Length).TrimStart('\', '/') -replace '\\', '/'
+        if ($generatedPrefix) { $generatedPrefix = $generatedPrefix.TrimEnd('/') + '/' }
         # R8 is a hard fail of its own; keeping it out of the ratchet map avoids a phantom
         # "new key" and keeps the baseline keyed on the thin-shell rules only.
-        foreach ($h in @($unexempted | Where-Object { $_.Rule -ne 'R8' })) {
+        foreach ($h in @($unexempted | Where-Object {
+                    $_.Rule -ne 'R8' -and
+                    (-not $generatedPrefix -or -not $_.File.StartsWith($generatedPrefix, [System.StringComparison]::OrdinalIgnoreCase))
+                })) {
             $key = '{0}|{1}|{2}' -f $h.FileName, $h.Owner, $h.Rule
             if (-not $currentMap.ContainsKey($key)) { $currentMap[$key] = 0 }
             $currentMap[$key] = [int]$currentMap[$key] + 1
@@ -665,7 +843,7 @@ try {
                 unit = 'LS-1 C9/M5'
                 generatedAt = (Get-Date -Format 'yyyy-MM-dd')
                 sourceCommand = 'pwsh -File docs/programdb/tools/check-thin-shell.ps1 -Mode Ratchet -RefreshBaseline'
-                note = ('M5 基线重生成：owner={0}；reason={1}；Scope-A=0/unclassified=0/R8=0；键为 file|owner|rule，计数为该键的未豁免命中数。' -f $BaselineOwner, $BaselineReason)
+                note = ('M5 基线重生成：owner={0}；reason={1}；Scope-A=0/unclassified=0/R8=0；键为 file|owner|rule，计数为该键的未豁免命中数；生成物（{2}）由 -Mode Generated 零容忍扫描，不入基线。' -f $BaselineOwner, $BaselineReason, $GeneratedDir)
                 entryCount = $entries.Count
                 entries = $entries
             }
@@ -727,6 +905,7 @@ try {
     if ($Mode -eq 'Ratchet') {
         Add-Report ("RATCHET new={0} grown={1} stale={2} unexempted={3} baseline={4}" -f `
             $ratchetNew.Count, $ratchetGrown.Count, $ratchetStale.Count, $unexempted.Count, $baselineCount)
+        Add-Report ("RATCHET SCOPE: generated artifacts excluded from the baseline ({0})" -f $GeneratedDir)
         foreach ($x in $ratchetNew) { Add-Report ("  [new] {0} x{1}" -f $x.Key, $x.Count) }
         foreach ($x in $ratchetGrown) { Add-Report ("  [grown] {0} x{1} > baseline {2}" -f $x.Key, $x.Count, $x.Baseline) }
         foreach ($x in $ratchetStale) { Add-Report ("  [stale] {0} baseline {1} has no current hit" -f $x.Key, $x.Baseline) }

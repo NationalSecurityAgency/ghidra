@@ -55,6 +55,7 @@
 ## 5. CI（`.github/workflows/thin-shell-gate.yml`）
 
 - `thin-shell-gate` 增加：JDK 25 → `fetchDependencies` + `:SoftwareModeling:compileJava` → `proxygen --check`（生成物重跑 diff 为空）。
+- `thin-shell-gate` 增加 `check-thin-shell.ps1 -Mode Generated`（生成物零容忍，见 §8）。
 - 新增 `mem-regression` job：Rust `cargo build --release` → 按 LS-1 harness 路径放置 `libghidra_native.so` → `:SoftwareModeling:test -I docs/programdb/tools/native-mem.init.gradle --tests 'ghidra.program.database.mem.*'` → 断言 JUnit XML 合计 `tests=147 failures=0 errors=0 skipped=0`（防止 assume 跳过导致假绿）。
 - 语法自检：PyYAML 解析通过；`jobs=[thin-shell-gate, mem-regression]`，触发条件保持 `pull_request` + `push(main/master)`。
 - **未能本地执行**：CI 实际运行、GitHub required check 勾选。需在 Settings → Branches → protection rules → Require status checks 勾选 `thin-shell-gate` 与 `mem-regression`。
@@ -68,3 +69,38 @@
 - required check 只能在 GitHub 设置，仓内仅注释说明。
 - `mem-regression` 依赖 `cargo build --release` 与 `fetchDependencies` 网络；首次上线需观察一轮实际耗时与 flake。
 - A02 建块行写（`gn_mem_struct_add_block`）仍在 `§9.2.1` 登记，归 `C11`，M5 不动。
+
+## 8. 生成物零容忍门禁（2026-12-17 追加）
+
+范围：只做治理与门禁，不改产品逻辑、不改生成器、不改 `proxygen --check` 语义。
+
+生成物（3 个，`docs/programdb/proxy/generated/ls1-memory/java/ghidra/program/database/mem/`，均由 `proxygen --emit` 产出、`--check` 守护）：
+
+| 文件 | 角色 |
+|---|---|
+| `MemoryMapDB.java` | Mode B proxy 壳（`extends MemoryMapDBBase`，方法体只转交 `MemoryMapDBWire`） |
+| `MemoryBlockDB.java` | Mode B proxy 壳（`extends MemoryBlockDBBase implements MemoryBlock`） |
+| `MemoryMapDBAdapterV3.java` | Mode B proxy 壳（`extends MemoryMapDBAdapterV3Base`） |
+
+改动：
+
+1. `check-thin-shell.ps1` 新增 `-Mode Generated` 与 `-GeneratedDir`（默认 `docs/programdb/proxy/generated`）：对生成物逐行套 R1/R2/R3/R4/R6/R7/R8，**不读豁免登记、不进 Ratchet、无白名单**，任一命中即 exit 1；目录缺失或 0 个 `.java` 视为工具错误 exit 2（拒绝空集假绿）。生成物是签名镜像，故 R3 只对**非声明行**生效（字段/方法头/`package`/`import` 里的 `db.*` 属镜像表面），R5 不作用于这些镜像字段；其余行与产品源码同标准。
+2. Ratchet 侧按 `GeneratedDir` 前缀显式过滤（`RATCHET SCOPE` 行会打印排除目录），基线刷新同样排除，并写入 `note`。
+3. `.github/workflows/thin-shell-gate.yml` 在 Scope-A 之后加 `Generated artifacts zero tolerance` 步骤；`proxygen --check` 步骤保持原样。
+
+实跑（`/tmp/pwsh/pwsh` 7.5.4；JDK 25 = `/tmp/jdk/jdk-25.0.5.1+2`）：
+
+| 用例 | 命令 | 结果 |
+|---|---|---|
+| 生成物（绿） | `check-thin-shell.ps1 -Mode Generated` | exit 0：`Files: 3`、`hits=0`、`RESULT PASS` |
+| 插入语义分支（红） | 在 `MemoryMapDBAdapterV3.java` 的 `updateSubBlockRecord` 体首加 `if (arg0 != null && arg0.getLongValue(0) > 0) { … }` | exit 1：`BY_RULE R1=1`，`[R1] MemoryMapDBAdapterV3.java:21 :: cond=arg0 != null && arg0.getLongValue(0) > 0` |
+| 还原（绿） | `git checkout -- docs/programdb/proxy/generated` | exit 0：`hits=0`、`RESULT PASS` |
+| 插入 `db.*` 可执行引用（红） | 在 `updateSubBlockRecord` 体首加 `db.DBRecord probe = arg0;` | exit 1：`BY_RULE R3=1`，`[R3] MemoryMapDBAdapterV3.java:21 :: R3 db.DBRecord` |
+| 还原（绿） | `git checkout -- docs/programdb/proxy/generated` | exit 0：`hits=0`、`RESULT PASS` |
+| 手改生成物（红，`--check`） | 在 `MemoryBlockDB.java` 末尾追加一行注释 | exit 1：`generated file differs: …/MemoryBlockDB.java (length 7796 != 7763)`、`E_GENERATED_DRIFT` |
+| 还原（绿，`--check`） | `git checkout -- docs/programdb/proxy/generated` | exit 0：`files=3 … determinism=identical drift=0` |
+| Scope-A（回归） | `-Mode ScopeA` | exit 0：`RESULT PASS` |
+| Ratchet（回归） | `-Mode Ratchet -Baseline docs/programdb/tools/thin-shell-baseline.json` | exit 0：`new=0 grown=0 stale=0 unexempted=911 baseline=561 scopeA=0` |
+
+基线变更：**无**。生成物本就不在产品扫描集合（`mem/**/*.java` + 3 个 DB 桥类 + `db.Table`）内，故 `thin-shell-baseline.json` 的 561 条中 0 条来自生成物；本次只是把「排除」从隐含改为显式（前缀过滤 + 独立模式），未重生成基线，`entryCount` 保持 561。
+
