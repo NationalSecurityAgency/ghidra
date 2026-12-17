@@ -229,11 +229,12 @@ public final class NumericUtilities {
 		try {
 
 			// Check size
-			if (new BigInteger(s, radix).compareTo(max) > 0) {
+			BigInteger magnitude = new BigInteger(s, radix);
+			if (magnitude.compareTo(max) > 0) {
 				throw new NumberFormatException(s + " exceeds maximum data type size.");
 			}
 
-			return func.apply(new BigInteger(sign + s, radix));
+			return func.apply(sign.equals("-") ? magnitude.negate() : magnitude);
 		}
 		catch (NumberFormatException e) {
 			// A little hacky, but the message should be complete and report the original string
