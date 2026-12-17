@@ -272,6 +272,55 @@ public class ProjectDataUtils {
 	}
 
 	/**
+	 * Identifies the real folder (project and pathname) behind a possibly linked folder.
+	 */
+	private record FolderKey(ProjectLocator projectLocator, String pathname) {}
+
+	/**
+	 * A queued folder together with the chain of folders that were walked to reach it. The
+	 * chain allows a folder-link whose target is already being walked to be detected.
+	 * @param folder the folder
+	 * @param parent the folder walked immediately before this one, or null
+	 * @param key identity of the real folder, or null if it could not be determined
+	 */
+	private record FolderNode(DomainFolder folder, FolderNode parent, FolderKey key) {
+
+		static FolderNode create(DomainFolder folder, FolderNode parent) {
+			return new FolderNode(folder, parent, getKey(folder));
+		}
+
+		private static FolderKey getKey(DomainFolder folder) {
+			try {
+				DomainFolder real = folder;
+				if (folder instanceof LinkedDomainFolder linkedFolder) {
+					real = linkedFolder.getRealFolder();
+				}
+				return new FolderKey(real.getProjectLocator(), real.getPathname());
+			}
+			catch (IOException e) {
+				return null;
+			}
+		}
+
+		/**
+		 * {@return true if the real folder of {@code linkedFolder} is this folder or one of the
+		 * folders walked to reach it}
+		 */
+		boolean isSelfOrAncestor(DomainFolder linkedFolder) {
+			FolderKey linkedKey = getKey(linkedFolder);
+			if (linkedKey == null) {
+				return false;
+			}
+			for (FolderNode node = this; node != null; node = node.parent) {
+				if (linkedKey.equals(node.key)) {
+					return true;
+				}
+			}
+			return false;
+		}
+	}
+
+	/**
 	 * A non-thread-safe {@link DomainFile} iterator that recursively walks a
 	 * {@link ProjectData project's data} and returns each {@code DomainFile} that is
 	 * found.
@@ -282,7 +331,7 @@ public class ProjectDataUtils {
 	private static class DomainFileIterator implements Iterator<DomainFile>, Iterable<DomainFile> {
 
 		private Deque<DomainFile> fileQueue = new LinkedList<>();
-		private Deque<DomainFolder> folderQueue = new LinkedList<>();
+		private Deque<FolderNode> folderQueue = new LinkedList<>();
 
 		private DomainFileFilter filter;
 
@@ -305,17 +354,18 @@ public class ProjectDataUtils {
 		DomainFileIterator(DomainFolder startFolder, DomainFileFilter filter) {
 			Objects.requireNonNull(startFolder, "folder not specified");
 			Objects.requireNonNull(filter, "domain file filter not specified");
-			folderQueue.add(startFolder);
+			folderQueue.add(FolderNode.create(startFolder, null));
 			this.filter = filter;
 		}
 
 		private void queueNextFiles() {
-			DomainFolder folder;
-			while (fileQueue.isEmpty() && (folder = folderQueue.poll()) != null) {
+			FolderNode node;
+			while (fileQueue.isEmpty() && (node = folderQueue.poll()) != null) {
+				DomainFolder folder = node.folder();
 				DomainFolder[] folders = folder.getFolders();
 				for (int i = folders.length - 1; i >= 0; i--) {
 					DomainFolder subfolder = folders[i];
-					folderQueue.addFirst(subfolder);
+					folderQueue.addFirst(FolderNode.create(subfolder, node));
 				}
 				for (DomainFile df : folder.getFiles()) {
 					if (df.isLink()) {
@@ -327,8 +377,14 @@ public class ProjectDataUtils {
 							LinkedGhidraFolder linkedFolder =
 								resolveFolderLink(df, linkStatus.get());
 							if (linkedFolder != null) {
-								// queue folder for subsequent processing
-								folderQueue.addFirst(linkedFolder);
+								if (node.isSelfOrAncestor(linkedFolder)) {
+									Msg.warn(this,
+										"Skipping circular folder-link: " + df.getPathname());
+								}
+								else {
+									// queue folder for subsequent processing
+									folderQueue.addFirst(FolderNode.create(linkedFolder, node));
+								}
 							}
 							continue;
 						}
@@ -407,7 +463,7 @@ public class ProjectDataUtils {
 	private static class DomainFolderIterator
 			implements Iterator<DomainFolder>, Iterable<DomainFolder> {
 
-		private Deque<DomainFolder> folderQueue = new LinkedList<>();
+		private Deque<FolderNode> folderQueue = new LinkedList<>();
 		private DomainFolder nextFolder;
 
 		private boolean ignoreFolderLinks;
@@ -425,25 +481,32 @@ public class ProjectDataUtils {
 		 */
 		DomainFolderIterator(DomainFolder startFolder, boolean ignoreFolderLinks,
 				boolean ignoreExternalLinks) {
-			folderQueue.add(startFolder);
+			folderQueue.add(FolderNode.create(startFolder, null));
 			this.ignoreFolderLinks = ignoreFolderLinks;
 			this.ignoreExternalLinks = ignoreExternalLinks;
 		}
 
 		private void queueNextFiles() {
 			if (nextFolder == null && !folderQueue.isEmpty()) {
-				nextFolder = folderQueue.poll();
+				FolderNode node = folderQueue.poll();
+				nextFolder = node.folder();
 				DomainFolder[] folders = nextFolder.getFolders();
 				for (int i = folders.length - 1; i >= 0; i--) {
 					DomainFolder subfolder = folders[i];
-					folderQueue.addFirst(subfolder);
+					folderQueue.addFirst(FolderNode.create(subfolder, node));
 				}
 				if (!ignoreFolderLinks) {
 					for (DomainFile df : nextFolder.getFiles()) {
 						LinkedGhidraFolder linkedFolder = resolveFolderLink(df);
-						if (linkedFolder != null) {
+						if (linkedFolder == null) {
+							continue;
+						}
+						if (node.isSelfOrAncestor(linkedFolder)) {
+							Msg.warn(this, "Skipping circular folder-link: " + df.getPathname());
+						}
+						else {
 							// queue folder for subsequent processing
-							folderQueue.addFirst(linkedFolder);
+							folderQueue.addFirst(FolderNode.create(linkedFolder, node));
 						}
 					}
 				}
