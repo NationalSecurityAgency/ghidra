@@ -57,6 +57,10 @@ pub(crate) struct KeyOrder {
     /// (`(width, signed)`) -- a shape the component list cannot express,
     /// because the string part has no fixed width.
     var_pk: Option<(usize, bool)>,
+    /// True when the variable-length value is a `BinaryField` (`0x35`). Its
+    /// Java order is unsigned bytes (`db/BinaryField.java:145-171`), not the
+    /// UTF-16 string order of `StringField`.
+    var_binary: bool,
 }
 
 impl KeyOrder {
@@ -65,16 +69,17 @@ impl KeyOrder {
         Self {
             components: &[],
             var_pk: None,
+            var_binary: false,
         }
     }
 
-    /// Whether this order is the variable-string family (DA130), whose
-    /// bounds the engine admits alongside fixed-width shapes.
+    /// Whether this order is a variable-width family (DA130: string, DBK-1:
+    /// binary), whose bounds the engine admits alongside fixed-width shapes.
     pub(crate) const fn is_var_string(self) -> bool {
         self.var_pk.is_some()
     }
 
-    /// The variable-string family's trailing primary-key shape
+    /// The variable-width family's trailing primary-key shape
     /// `(width, signed)`, when this order is that family.
     pub(crate) const fn var_pk(self) -> Option<(usize, bool)> {
         self.var_pk
@@ -93,56 +98,75 @@ impl KeyOrder {
             0x00 => Self {
                 components: &[(1, false)],
                 var_pk: None,
+                var_binary: false,
             },
             // LongField: one signed long.
             0x03 => Self {
                 components: &[(8, true)],
                 var_pk: None,
+                var_binary: false,
             },
             // IndexField(Long, Long): signed value, signed record id.
             0x33 => Self {
                 components: &[(8, true), (8, true)],
                 var_pk: None,
+                var_binary: false,
             },
             // IndexField(Byte, Long): unsigned byte value, signed record id.
             0x30 => Self {
                 components: &[(1, false), (8, true)],
                 var_pk: None,
+                var_binary: false,
             },
             // IndexField(Short, Long): signed short value, signed record id.
             0x31 => Self {
                 components: &[(2, true), (8, true)],
                 var_pk: None,
+                var_binary: false,
             },
             // IndexField(Int, Long): signed int value, signed record id
             // (the Symbols locator-hash index, DA140).
             0x32 => Self {
                 components: &[(4, true), (8, true)],
                 var_pk: None,
+                var_binary: false,
             },
             // LegacyIndexField(Byte/Short/Int): same orders, implicit long id.
             0x80 => Self {
                 components: &[(1, false), (8, true)],
                 var_pk: None,
+                var_binary: false,
             },
             0x81 => Self {
                 components: &[(2, true), (8, true)],
                 var_pk: None,
+                var_binary: false,
             },
             0x82 => Self {
                 components: &[(4, true), (8, true)],
                 var_pk: None,
+                var_binary: false,
             },
             // IndexField(Boolean, Long): unsigned flag, signed record id.
             0x36 => Self {
                 components: &[(1, false), (8, true)],
                 var_pk: None,
+                var_binary: false,
             },
             // IndexField(String, Long) and LegacyIndexField(String): Java
             // string order, then the signed long record id (DA130).
             0x34 | 0x84 => Self {
                 components: &[],
                 var_pk: Some((8, true)),
+                var_binary: false,
+            },
+            // IndexField(Binary, Long) (DBK-1): `[i32 len][bytes]` like a
+            // string, but the value compares as unsigned bytes
+            // (`db/BinaryField.java:145-171`), then the signed record id.
+            0x35 => Self {
+                components: &[],
+                var_pk: Some((8, true)),
+                var_binary: true,
             },
             _ => Self::unsigned(),
         }
@@ -155,7 +179,13 @@ impl KeyOrder {
 /// last declared component (a string tail, a terminator) compares unsigned.
 pub(crate) fn compare_keys(left: &[u8], right: &[u8], order: KeyOrder) -> std::cmp::Ordering {
     if let Some((pk_len, pk_signed)) = order.var_pk {
-        return super::btree::fieldkey::compare_var_keys(left, right, pk_len, pk_signed);
+        return super::btree::fieldkey::compare_var_keys(
+            left,
+            right,
+            pk_len,
+            pk_signed,
+            order.var_binary,
+        );
     }
     let mut offset = 0;
     for &(width, signed) in order.components {

@@ -375,16 +375,18 @@ fn var_leaf_stored_key<'a>(
 #[allow(dead_code)]
 fn var_leaf_lower_bound(
     bytes: &[u8],
-    pk_len: usize,
-    pk_signed: bool,
+    order: crate::db::table::KeyOrder,
     key: &[u8],
     count: usize,
 ) -> Result<(usize, bool), LeafWriteError> {
+    let Some((pk_len, _)) = order.var_pk() else {
+        return Err(LeafWriteError::Unsupported);
+    };
     let (mut lo, mut hi) = (0usize, count);
     while lo < hi {
         let mid = (lo + hi) / 2;
         let existing = var_leaf_stored_key(bytes, pk_len, mid)?;
-        match crate::db::btree::fieldkey::compare_var_keys(existing, key, pk_len, pk_signed) {
+        match compare_keys(existing, key, order) {
             core::cmp::Ordering::Less => lo = mid + 1,
             core::cmp::Ordering::Equal => return Ok((mid, true)),
             core::cmp::Ordering::Greater => hi = mid,
@@ -403,14 +405,11 @@ pub(crate) fn insert_var_key(
     key: &[u8],
     body: &[u8],
 ) -> Result<(), LeafWriteError> {
-    let Some((pk_len, pk_signed)) = order.var_pk() else {
-        return Err(LeafWriteError::Unsupported);
-    };
     let count = var_leaf_count(bytes)?;
     if VAR_LEAF_HEADER + count * VAR_LEAF_ENTRY > bytes.len() {
         return Err(LeafWriteError::Corrupt);
     }
-    let (index, exists) = var_leaf_lower_bound(bytes, pk_len, pk_signed, key, count)?;
+    let (index, exists) = var_leaf_lower_bound(bytes, order, key, count)?;
     if exists {
         return Err(LeafWriteError::Exists);
     }
@@ -476,11 +475,8 @@ pub(crate) fn delete_var_key(
     order: crate::db::table::KeyOrder,
     key: &[u8],
 ) -> Result<(), LeafWriteError> {
-    let Some((pk_len, pk_signed)) = order.var_pk() else {
-        return Err(LeafWriteError::Unsupported);
-    };
     let count = var_leaf_count(bytes)?;
-    let (index, exists) = var_leaf_lower_bound(bytes, pk_len, pk_signed, key, count)?;
+    let (index, exists) = var_leaf_lower_bound(bytes, order, key, count)?;
     if !exists {
         return Err(LeafWriteError::NotFound);
     }
@@ -543,11 +539,8 @@ fn var_leaf_entry_parts(
     order: crate::db::table::KeyOrder,
     key: &[u8],
 ) -> Result<(usize, usize, usize), LeafWriteError> {
-    let Some((pk_len, pk_signed)) = order.var_pk() else {
-        return Err(LeafWriteError::Unsupported);
-    };
     let count = var_leaf_count(bytes)?;
-    let (index, exists) = var_leaf_lower_bound(bytes, pk_len, pk_signed, key, count)?;
+    let (index, exists) = var_leaf_lower_bound(bytes, order, key, count)?;
     if !exists {
         return Err(LeafWriteError::NotFound);
     }
@@ -798,11 +791,8 @@ pub(crate) fn insert_var_key_indirect(
     key: &[u8],
     chain_id: i32,
 ) -> Result<(), LeafWriteError> {
-    let Some((pk_len, pk_signed)) = order.var_pk() else {
-        return Err(LeafWriteError::Unsupported);
-    };
     let count = var_leaf_count(bytes)?;
-    let (index, exists) = var_leaf_lower_bound(bytes, pk_len, pk_signed, key, count)?;
+    let (index, exists) = var_leaf_lower_bound(bytes, order, key, count)?;
     if exists {
         return Err(LeafWriteError::Exists);
     }
@@ -1156,16 +1146,18 @@ pub(crate) fn build_var_interior(
 #[allow(dead_code)]
 pub(crate) fn var_interior_lower_bound(
     bytes: &[u8],
-    pk_len: usize,
-    pk_signed: bool,
+    order: crate::db::table::KeyOrder,
     key: &[u8],
 ) -> Result<usize, LeafWriteError> {
+    let Some((pk_len, _)) = order.var_pk() else {
+        return Err(LeafWriteError::Unsupported);
+    };
     let count = var_interior_count(bytes)?;
     let (mut lo, mut hi) = (0usize, count);
     while lo < hi {
         let mid = (lo + hi) / 2;
         let sep = var_interior_stored_key(bytes, pk_len, mid)?;
-        match crate::db::btree::fieldkey::compare_var_keys(sep, key, pk_len, pk_signed) {
+        match compare_keys(sep, key, order) {
             core::cmp::Ordering::Less | core::cmp::Ordering::Equal => lo = mid + 1,
             core::cmp::Ordering::Greater => hi = mid,
         }

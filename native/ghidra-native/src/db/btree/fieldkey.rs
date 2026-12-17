@@ -259,15 +259,31 @@ fn compare_string_values(left: Option<&[u8]>, right: Option<&[u8]>) -> core::cmp
     }
 }
 
+/// Compare two `BinaryField` values the way Java's `BinaryField.compareTo`
+/// does (`db/BinaryField.java:145-171`): unsigned bytes, a shorter prefix
+/// first, null before every non-null value.
+fn compare_binary_values(left: Option<&[u8]>, right: Option<&[u8]>) -> core::cmp::Ordering {
+    use core::cmp::Ordering;
+    match (left, right) {
+        (None, None) => Ordering::Equal,
+        (None, Some(_)) => Ordering::Less,
+        (Some(_), None) => Ordering::Greater,
+        // `[u8]::cmp` is lexicographic unsigned order, shorter prefix first.
+        (Some(left), Some(right)) => left.cmp(right),
+    }
+}
+
 /// Compare two variable keys (`[i32 len][value][pk]`, DA130) the way the
-/// Java B-tree orders them: the string part by Java `String.compareTo`
-/// (UTF-16 code units, null first), then the fixed-width primary key by
-/// its own signedness. Malformed keys fall back to bytewise order.
+/// Java B-tree orders them: the value part by Java `String.compareTo`
+/// (UTF-16 code units) or, for a `BinaryField` index, as unsigned bytes
+/// (DBK-1), then the fixed-width primary key by its own signedness.
+/// Malformed keys fall back to bytewise order.
 pub(crate) fn compare_var_keys(
     left: &[u8],
     right: &[u8],
     pk_len: usize,
     pk_signed: bool,
+    binary: bool,
 ) -> core::cmp::Ordering {
     use core::cmp::Ordering;
     let (Some((lval, lpk)), Some((rval, rpk))) =
@@ -275,7 +291,12 @@ pub(crate) fn compare_var_keys(
     else {
         return left.cmp(right);
     };
-    match compare_string_values(lval, rval) {
+    let value_order = if binary {
+        compare_binary_values(lval, rval)
+    } else {
+        compare_string_values(lval, rval)
+    };
+    match value_order {
         Ordering::Equal => {}
         other => return other,
     }
@@ -383,26 +404,50 @@ mod tests {
         // Length-first byte order would put "c" (len 1) before "ba" (len 2);
         // Java compares the strings themselves first.
         assert_eq!(
-            compare_var_keys(&idx_key(Some("ba"), 5), &idx_key(Some("c"), 0), 8, true),
+            compare_var_keys(
+                &idx_key(Some("ba"), 5),
+                &idx_key(Some("c"), 0),
+                8,
+                true,
+                false
+            ),
             Ordering::Less
         );
         // Prefix: shorter string first, as String.compareTo.
         assert_eq!(
-            compare_var_keys(&idx_key(Some("a"), 9), &idx_key(Some("aa"), 0), 8, true),
+            compare_var_keys(
+                &idx_key(Some("a"), 9),
+                &idx_key(Some("aa"), 0),
+                8,
+                true,
+                false
+            ),
             Ordering::Less
         );
         // Same value: the signed primary key decides (-1 < 0 numerically).
         assert_eq!(
-            compare_var_keys(&idx_key(Some("x"), -1), &idx_key(Some("x"), 0), 8, true),
+            compare_var_keys(
+                &idx_key(Some("x"), -1),
+                &idx_key(Some("x"), 0),
+                8,
+                true,
+                false
+            ),
             Ordering::Less
         );
         assert_eq!(
-            compare_var_keys(&idx_key(Some("x"), 7), &idx_key(Some("x"), 7), 8, true),
+            compare_var_keys(
+                &idx_key(Some("x"), 7),
+                &idx_key(Some("x"), 7),
+                8,
+                true,
+                false
+            ),
             Ordering::Equal
         );
         // Null sorts before every string, empty included (StringField.compareTo).
         assert_eq!(
-            compare_var_keys(&idx_key(None, 0), &idx_key(Some(""), 0), 8, true),
+            compare_var_keys(&idx_key(None, 0), &idx_key(Some(""), 0), 8, true, false),
             Ordering::Less
         );
         // Supplementary characters compare by UTF-16 lead unit (0xD800),
@@ -412,6 +457,84 @@ mod tests {
                 &idx_key(Some("\u{10000}"), 0),
                 &idx_key(Some("\u{E000}"), 0),
                 8,
+                true,
+                false
+            ),
+            Ordering::Less
+        );
+    }
+
+    #[test]
+    fn binary_var_key_compares_unsigned_bytes_not_strings() {
+        use core::cmp::Ordering;
+        fn bin_key(value: Option<&[u8]>, pk: i64) -> Vec<u8> {
+            let mut bytes = match value {
+                Some(value) => {
+                    let mut b = (value.len() as i32).to_be_bytes().to_vec();
+                    b.extend_from_slice(value);
+                    b
+                }
+                None => (-1i32).to_be_bytes().to_vec(),
+            };
+            bytes.extend_from_slice(&pk.to_be_bytes());
+            bytes
+        }
+        // Unsigned bytes: 0x80 is above 0x7f, while a signed byte would invert it.
+        assert_eq!(
+            compare_var_keys(
+                &bin_key(Some(&[0x7f]), 0),
+                &bin_key(Some(&[0x80]), 0),
+                8,
+                true,
+                true
+            ),
+            Ordering::Less
+        );
+        // 0x00 prefix sorts below every non-null value; null sorts below 0x00.
+        assert_eq!(
+            compare_var_keys(
+                &bin_key(Some(&[0x00, 0xff]), 0),
+                &bin_key(Some(&[0x01]), 0),
+                8,
+                true,
+                true
+            ),
+            Ordering::Less
+        );
+        assert_eq!(
+            compare_var_keys(&bin_key(None, 0), &bin_key(Some(&[0x00]), 0), 8, true, true),
+            Ordering::Less
+        );
+        // Prefix: the shorter value first (`BinaryField.compareTo`), not by length.
+        assert_eq!(
+            compare_var_keys(
+                &bin_key(Some(&[0x01]), 0),
+                &bin_key(Some(&[0x01, 0x00]), 0),
+                8,
+                true,
+                true
+            ),
+            Ordering::Less
+        );
+        // The UTF-16 vs byte-order trap: U+E000 (ee 80 80) is *below*
+        // U+10000 (f0 90 80 80) as bytes, above it as UTF-16 code units.
+        assert_eq!(
+            compare_var_keys(
+                &bin_key(Some(&[0xee, 0x80, 0x80]), 0),
+                &bin_key(Some(&[0xf0, 0x90, 0x80, 0x80]), 0),
+                8,
+                true,
+                true
+            ),
+            Ordering::Less
+        );
+        // Same value: the signed primary key breaks the tie.
+        assert_eq!(
+            compare_var_keys(
+                &bin_key(Some(&[0x00]), -1),
+                &bin_key(Some(&[0x00]), 0),
+                8,
+                true,
                 true
             ),
             Ordering::Less

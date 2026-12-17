@@ -1172,19 +1172,22 @@ impl FieldkeyTxn {
                 let _ = chain.delete(&mut bm);
             }
         }
-        let ids: Vec<i32> = self
-            .created
-            .iter()
-            .chain(self.loaded.iter())
-            .copied()
-            .collect();
-        let mut released: Vec<i32> = Vec::new();
-        for id in ids {
-            if !released.contains(&id) {
-                released.push(id);
-                if let Some(image) = self.images.remove(&id) {
-                    let _ = lock_bm(&self.bm).release_buffer_owned(id, image, false, false);
-                }
+        // A buffer this transaction created is still locked and was never
+        // handed back through the manager, so it rolls back as a deleted
+        // (empty) page: a clean release would have to find a cache node that
+        // does not exist yet and would trip the manager's sticky
+        // `Invalid buffer state` corruption flag. Java's created buffers are
+        // born dirty (`JavaBufferMgr.createBuffer` sets `setDirty(true)`),
+        // and `deleteBuffer` releases them dirty+empty.
+        for id in std::mem::take(&mut self.created) {
+            if let Some(image) = self.images.remove(&id) {
+                let _ = lock_bm(&self.bm).release_buffer_owned(id, image, true, true);
+            }
+        }
+        // Loaded pages were successfully pinned, so they restore cleanly.
+        for id in std::mem::take(&mut self.loaded) {
+            if let Some(image) = self.images.remove(&id) {
+                let _ = lock_bm(&self.bm).release_buffer_owned(id, image, false, false);
             }
         }
     }
@@ -1314,7 +1317,7 @@ fn fieldkey_write_in(
     key: &[u8],
     body: Option<&[u8]>,
 ) -> Result<(i32, bool), i32> {
-    use super::fieldkey::{compare_var_keys, node_family, NodeFamily};
+    use super::fieldkey::{node_family, NodeFamily};
     use super::fieldnode::LeafWriteError as W;
     let order = crate::db::table::KeyOrder::for_key_type(engine.key_type);
     let shape = super::fieldkey::key_shape(engine.key_type)?;
@@ -1346,12 +1349,6 @@ fn fieldkey_write_in(
         }
     } else {
         return Err(illegal("not a supported field-key table"));
-    };
-    let pk_of = |mode: FkMode| -> (usize, bool) {
-        match mode {
-            FkMode::Var { pk_len, signed } => (pk_len, signed),
-            FkMode::Fixed { key_size, .. } => (key_size, false),
-        }
     };
     let leaf_type = |mode: FkMode| -> u8 {
         match mode {
@@ -1795,10 +1792,8 @@ fn fieldkey_write_in(
                                 .ok()
                                 .and_then(|d| d.key(0).ok().map(|k| k.to_vec()));
                             let idx = match mode {
-                                FkMode::Var { pk_len, signed } => {
-                                    super::fieldnode::var_interior_lower_bound(
-                                        pimg, pk_len, signed, &up_key,
-                                    )
+                                FkMode::Var { .. } => {
+                                    super::fieldnode::var_interior_lower_bound(pimg, order, &up_key)
                                 }
                                 FkMode::Fixed { key_size, .. } => {
                                     super::fieldnode::fixed_interior_lower_bound(
@@ -1868,15 +1863,8 @@ fn fieldkey_write_in(
                                             "split produced empty right interior",
                                         )),
                                     };
-                                    let (pk_len, pk_signed) = pk_of(mode);
-                                    let cmp = match mode {
-                                        FkMode::Var { .. } => {
-                                            compare_var_keys(&up_key, &sib_first, pk_len, pk_signed)
-                                        }
-                                        FkMode::Fixed { .. } => crate::db::table::compare_keys(
-                                            &up_key, &sib_first, order,
-                                        ),
-                                    };
+                                    let cmp =
+                                        crate::db::table::compare_keys(&up_key, &sib_first, order);
                                     if cmp == core::cmp::Ordering::Equal {
                                         abort_err!(map_write_err(W::Exists));
                                     }
@@ -1894,9 +1882,9 @@ fn fieldkey_write_in(
                                     let mut host_img =
                                         txn.images.get(&host_id).cloned().unwrap_or_default();
                                     let hidx = match mode {
-                                        FkMode::Var { pk_len, signed } => {
+                                        FkMode::Var { .. } => {
                                             super::fieldnode::var_interior_lower_bound(
-                                                &host_img, pk_len, signed, &up_key,
+                                                &host_img, order, &up_key,
                                             )
                                         }
                                         FkMode::Fixed { key_size, .. } => {
@@ -1943,15 +1931,7 @@ fn fieldkey_write_in(
                             }
                         }
                         // Retry the insert into the correct half.
-                        let (pk_len, pk_signed) = pk_of(mode);
-                        let cmp = match mode {
-                            FkMode::Var { .. } => {
-                                compare_var_keys(key, &right_first, pk_len, pk_signed)
-                            }
-                            FkMode::Fixed { .. } => {
-                                crate::db::table::compare_keys(key, &right_first, order)
-                            }
-                        };
+                        let cmp = crate::db::table::compare_keys(key, &right_first, order);
                         match cmp {
                             core::cmp::Ordering::Less => {
                                 cur_img = txn.images.get(&cur_leaf_id).cloned().unwrap_or_default();
