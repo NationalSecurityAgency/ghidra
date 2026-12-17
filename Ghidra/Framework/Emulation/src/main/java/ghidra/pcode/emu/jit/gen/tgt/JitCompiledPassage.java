@@ -1746,14 +1746,16 @@ public interface JitCompiledPassage {
 		 * @param inR the divisor
 		 */
 		static void divideMpSp(int[] out, int[] inL, int sizeL, int inR) {
+			// The divisor is an unsigned leg, and r << 32 may use all 64 bits
+			long d = inR & MASK_I2UL;
 			long r = 0;
 			for (int j = sizeL - 1; j >= 0; j--) {
 				r <<= Integer.SIZE;
 				r += inL[j] & MASK_I2UL;
 				if (out != null) {
-					out[j] = (int) (r / inR);
+					out[j] = (int) Long.divideUnsigned(r, d);
 				}
-				r %= inR;
+				r = Long.remainderUnsigned(r, d);
 				inL[j] = 0; // So that the mp-int inL is truly the remainder
 			}
 			inL[0] = (int) r;
@@ -1825,11 +1827,12 @@ public interface JitCompiledPassage {
 				qHat |= inL[sizeR + j - 1] & MASK_I2UL;
 				long rHat = qHat;
 				long vNm1 = inR[sizeR - 1] & MASK_I2UL; // v_{n-1}
-				qHat /= vNm1;
-				rHat %= vNm1;
+				// The two-leg numerator is an unsigned 64-bit value
+				qHat = Long.divideUnsigned(qHat, vNm1);
+				rHat = Long.remainderUnsigned(rHat, vNm1);
 
 				do {
-					if (qHat == 1L << Integer.SIZE || Long.compareUnsigned(
+					if (Long.compareUnsigned(qHat, 1L << Integer.SIZE) >= 0 || Long.compareUnsigned(
 						qHat * (inR[sizeR - 2] & MASK_I2UL),
 						(rHat << Integer.SIZE) + (inL[sizeR + j - 2] & MASK_I2UL)) > 0) {
 						qHat--;
@@ -1844,24 +1847,24 @@ public interface JitCompiledPassage {
 				/**
 				 * D4 [Multiply and subtract]
 				 * 
-				 * NOTE: borrow will become -1 if a borrow is needed, so add it to each subsequent
-				 * leg and use signed shift.
+				 * NOTE: The product of two legs needs all 64 bits, so it is treated as unsigned. All
+				 * sizeR legs of the divisor take part. The (non-negative) high half of the product
+				 * and the (signed) borrow out of the subtraction are carried together in k.
 				 */
-				long borrow = 0;
-				for (int i = 0; i < sizeR - 1; i++) {
-					borrow = (inL[j + i] & MASK_I2UL) - qHat * (inR[i] & MASK_I2UL) + borrow;
-					inL[j + i] = (int) borrow;
-					borrow >>= Integer.SIZE;
+				long k = 0;
+				for (int i = 0; i < sizeR; i++) {
+					long p = qHat * (inR[i] & MASK_I2UL);
+					long t = (inL[j + i] & MASK_I2UL) - k - (p & MASK_I2UL);
+					inL[j + i] = (int) t;
+					k = (p >>> Integer.SIZE) - (t >> Integer.SIZE);
 				}
-				borrow = (inL[j + sizeR] & MASK_I2UL) + borrow;
-				inL[j + sizeR] = (int) borrow;
-				borrow >>= Integer.SIZE;
+				long t = (inL[j + sizeR] & MASK_I2UL) - k;
+				inL[j + sizeR] = (int) t;
 
 				/**
 				 * D5 [Test remainder]
 				 */
-				if (borrow != 0) {
-					assert borrow == -1;
+				if (t < 0) {
 					/**
 					 * D6 [Add back]
 					 */
@@ -1869,10 +1872,12 @@ public interface JitCompiledPassage {
 
 					long carry = 0;
 					for (int i = 0; i < sizeR; i++) {
-						carry += (inL[j + i] & MASK_I2UL) + inR[i];
+						carry += (inL[j + i] & MASK_I2UL) + (inR[i] & MASK_I2UL);
 						inL[j + i] = (int) carry;
 						carry >>>= Integer.SIZE;
 					}
+					// The carry out cancels the borrow into the top leg
+					inL[j + sizeR] += (int) carry;
 				}
 				if (out != null) {
 					out[j] = (int) qHat; // Completion of D5
