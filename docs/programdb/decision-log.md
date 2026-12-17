@@ -185,6 +185,8 @@
 | DA200 | LS-1 线程模型写死：同步调用方 Java 线程、无 Rust worker、FFM 无 JNI attach/detach、句柄非线程安全（2026-12-17） | [decision-log-da153-slices](decision-log-da153-slices.md) | 锁序 Java→native 单向；无 Rust→Java 回调；搜索游标/close 绑定线程；T1 §9.2 第 7 项关闭 |
 | DA201 | `DBIndexedTableTest` 22/24 定性：Binary indexed key `0x35` 不支持，登记修复单元 DBK-1（2026-12-17） | [decision-log-da153-slices](decision-log-da153-slices.md) | `-4=GN_E_ILLEGAL_ARG`；`key_shape` 不接受 `BINARY_OBJ(5)`；不声称已修、不阻断 LS-1；解除=24/24 绿 |
 | DA202 | LS-1 C2 剩余 577 与 owner 6 项处置：接受为登记债务，逐项给 owner/终态/解除条件（2026-12-17） | [decision-log-da153-slices](decision-log-da153-slices.md) | #4 新导出由 DA199 解除；#1/#3 门禁口径未校准，阻断「零债务」声明；A 桶剩余归 C2i–C2m/C11/A3；LS-1 片级可收口、T1 语义未全到位 |
+| DA203 | C11/A02 建块行写：行/子块归内核，`Address Map` base 行创建留壳（2026-12-18，重建版） | [decision-log-da153-slices](decision-log-da153-slices.md) | 不改签名/不加 `space_name`；base 行需 `Space Name`、地址键归 Java（#9/DA123）；adopt-existing-sub-row 留 Java；登记残项，不阻塞 LS-2 |
+| DA204 | LS-2b 三缺陷登记：`createDelete` 起点、历史删除键型、历史全量键型存疑（2026-12-18，重建版） | [decision-log-da153-slices](decision-log-da153-slices.md) | 只登记不修；W3 `70/0/0/18` 的 18 skip＝沙箱无 native runtime，非失败 |
 
 > **索引漂移登记（2026-12-14）**：本表缺 `DA161`–`DA170` 十行（正文已在 `decision-log-da120-152-slices.md`）。本轮只补 `DA171`–`DA173`，未代为回填前十条；回填由 owner 决定是否另立单。
 

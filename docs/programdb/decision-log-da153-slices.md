@@ -807,3 +807,59 @@ C9 双层门禁在 DA197 已落地脚本与 CI 文件，但三件事未收口：
 ### 三、未决
 
 - C7 后 C2 重分桶、M5 GitHub required 勾选、门禁实跑（本沙箱无 `pwsh`/JDK25/Gradle）均未执行/无法确认。
+
+---
+
+## DA203 C11/A02 建块行写：行/子块归内核，`Address Map` base 行创建留壳（2026-12-18，重建版）
+
+> **重建说明**：本条目在沙箱回滚后按对话记录重建（见 DA205 §四）。语义与 2026-12-18 首版一致。
+
+### 一、决定
+
+- **不改** `gn_mem_struct_add_block` 的签名，**不新增** `space_name` 参数；ABI 头 append-only、`GN_ABI_VERSION` 不 bump。
+- **归内核**：`Memory Blocks` 行与 `Sub Memory Blocks` 行由 `gn_mem_struct_add_block` 创建（sub 的 `parent_id` 重写为最终块键、键分配、事件 11、地址集投影、失败回滚）。
+- **留壳**：`Address Map` 的 **base 行创建**仍由壳侧 `updateAddressMapForAllAddresses`（`MemoryMapDBAdapterV3Base`）在调用内核**之前**完成；内核只校验 base 已存在，缺 base 显式 `-4`，**不新写 base 行**。
+- **理由**：base 行体需要 `Space Name`（`AddressMapAdapterV1.SCHEMA`），内核 `addr_map` 快照只给 rank/type/offset；且地址键→记录键算术按 DA123 / 清单第 9 项仍归 Java。
+- **性质**：登记残项，不阻塞 LS-2；解除条件＝地址键创建/持久化整体下沉（A3）。
+
+### 二、追加残项：`createBlockBody` 的 adopt-existing-sub-row 语义留 Java
+
+- 决定：`createBlockBody` 中「把**已存在**的 sub 行改 `parent_id`/`start_offset`、键不变」的 adopt 语义继续留 Java，不切内核。
+- 理由：冻结导出只写**全新** sub 行（遇已存在 sub key 直接拒绝），无法表达同键原地改父；为它扩参会把拆块时的 sub 行迁移决策倒灌进 ABI，且该路径不产生新块。
+- 影响：被拆分块的原有 sub 行仍由 Java `table.putRecord` 更新；内核路径只覆盖新建块；拆块不发 `BLOCK_ADDED`，事件面不受影响。
+- 性质：登记残项，不阻塞 LS-2；解除条件＝内核提供 sub 行同键改父/改偏移的更新导出（或拆块路径整体下沉）。
+
+### 三、证据
+
+- 内核实现：`native/ghidra-native/src/db/mem_struct.rs`；头声明 `include/ghidra_native_db.h` 尾部。
+- 拒绝路径用例：`tests/c11_add_block_no_jvm.rs::c11_add_block_refuses_a_range_that_needs_a_new_base`。
+- 契约/清单：`inventory/2026-12-14-ls2-listing.md` 第 9 项；`design/t1-target-spec.md` §9.2.1 A02。
+
+### 四、未决
+
+- 壳侧 base 行创建与内核行写不在同一事务边界，仅由调用顺序约束（先 base、后内核）。
+- base 行体逐字节对拍未做，仅有形状与键范围断言。
+
+---
+
+## DA204 LS-2b 三缺陷登记：文本差分起点、历史删除键型、历史全量键型存疑（2026-12-18，重建版）
+
+### 一、决定
+
+W3 单测发现的三处产品缺陷**只登记、本轮不修**，全部归 `LS-2b`（`Comment History`），**不阻塞 LS-2**。
+
+| # | 位置 | 缺陷 | 影响 | 解除条件 |
+|---|---|---|---|---|
+| 1 | `code/StringDiffUtils.java:174-179` | `createDelete` 循环里 `start = line.start;` 每轮覆盖，多行删除用**末行**起点而非首行 | 删除组首行文本被保留/重复；CRLF→LF 归一同样多一行 | 起点取首个被删行；`StringDiffTest#testRoundTrip_MultiLineReorder`/`#testRoundTrip_CrlfToLf` 由 `@Ignore` 转绿 |
+| 2 | `code/CommentHistoryAdapterV0.java:95-97` | `deleteRecords` 走 `AddressRecordDeleter` 的**主键**区间删除，而本表主键是行号、地址在 0 列（+索引） | 清代码单元删不掉历史，可能误删范围外行 | 改按地址索引列删除；`CommentHistoryAdapterTest#testDeleteRecordsByAddressRange` 转绿 |
+| 3 | `code/CommentHistoryAdapterV0.java:86` | `getAllRecords` 用 `AddressKeyRecordIterator` 遍历行号主键表，键型不匹配；升级路径依赖它 | 行为取决于 `AddressMapDB.getKeyRanges` 首段是否从 0 开始，未能实测 | native 运行时下取证后改键型；`CommentHistoryAdapterTest#testGetAllRecordsReturnsRows` 转绿 |
+
+- **测试口径**：W3 单测 `70/0/0/18`，18 skip 全部为 `Assume` 跳过（沙箱无 native runtime），非失败、非覆盖通过。
+
+### 二、证据
+
+- `Ghidra/Framework/SoftwareModeling/src/test/java/ghidra/program/database/code/StringDiffTest.java`（2 个 `@Ignore`）、`CommentHistoryAdapterTest.java`（2 个 `@Ignore` + 7 个 `Assume`）。
+
+### 三、未决
+
+- 缺陷 2/3 的真实影响面无证据（需 native 运行时或真库 oracle）。
