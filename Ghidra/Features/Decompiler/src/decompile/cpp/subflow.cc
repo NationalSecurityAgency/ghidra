@@ -4061,8 +4061,27 @@ bool LaneDivide::traceForward(TransformVar *rvn,int4 numLanes,int4 skipLanes)
 bool LaneDivide::traceBackward(TransformVar *rvn,int4 numLanes,int4 skipLanes)
 
 {
-  PcodeOp *op = rvn->getOriginal()->getDef();
-  if (op == (PcodeOp *)0) return true; // If vn is input
+  Varnode *orig = rvn->getOriginal();
+  PcodeOp *op = orig->getDef();
+  if (op == (PcodeOp *)0) {
+    if (orig->isInput()) {
+      const FuncProto &proto = getFunction()->getFuncProto();
+      VarnodeData vdata;
+      int4 baseBytePos = description.getPosition(skipLanes);
+      for (int4 i = 0; i < numLanes; ++i) {
+        int4 lsbOffset = description.getPosition(skipLanes + i) - baseBytePos;
+        int4 byteSize = description.getSize(skipLanes + i);
+        if (!preserveAddress(orig, byteSize * 8, lsbOffset * 8))
+          continue;
+        int4 addrOff = (orig->getSpace()->isBigEndian()) ? (orig->getSize() - lsbOffset - byteSize) : lsbOffset;
+        Address addr = orig->getAddr() + addrOff;
+        addr.renormalize(byteSize);
+        if (proto.unjustifiedInputParam(addr, byteSize, vdata))
+          return false;
+      }
+    }
+    return true; // If vn is input
+  }
 
   switch(op->code()) {
     case CPUI_INT_NEGATE:
