@@ -9227,7 +9227,7 @@ define pcodeop psraw;
 {
 # a count greater than 31 just clears all the bits
     local m:16 = m128;
-    local count:4 = m[0,32];
+    local count:8 = m[0,64];
     XmmReg[0,32] = XmmReg[0,32] s>> count;
     XmmReg[32,32] = XmmReg[32,32] s>> count;
     XmmReg[64,32] = XmmReg[64,32] s>> count;
@@ -9237,7 +9237,7 @@ define pcodeop psraw;
 :PSRAD          XmmReg1, XmmReg2  is vexMode=0 &  $(PRE_66) & byte=0x0F; byte=0xE2; xmmmod = 3 & XmmReg1 & XmmReg2
 {
 # a count greater than 31 just clears all the bits
-    local count:4 = XmmReg2[0,32];
+    local count:8 = XmmReg2[0,64];
     XmmReg1[0,32] = XmmReg1[0,32] s>> count;
     XmmReg1[32,32] = XmmReg1[32,32] s>> count;
     XmmReg1[64,32] = XmmReg1[64,32] s>> count;
