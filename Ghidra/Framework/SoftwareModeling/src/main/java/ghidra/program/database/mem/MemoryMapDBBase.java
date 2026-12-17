@@ -868,6 +868,19 @@ class MemoryMapDBBase {
 	}
 
 
+	/**
+	 * Test-tree only: the adapter that owns this map's block rows. A test uses it to tell the
+	 * production shape (the memory tables and the {@code ADDRESS MAP} table live on the same
+	 * {@link DBHandle}) from the LS-1 scratch shape (a detached map on its own handle).
+	 * Package-private on purpose: no product source and no proxy/ABI entry reaches the hook.
+	 * 
+	 * @return the memory map adapter backing this map
+	 */
+	MemoryMapDBAdapter getAdapterForTests() {
+		return adapter;
+	}
+
+
 	FileBytesAdapter getFileBytesAdapterForNativeSources() {
 		return fileBytesAdapter;
 	}

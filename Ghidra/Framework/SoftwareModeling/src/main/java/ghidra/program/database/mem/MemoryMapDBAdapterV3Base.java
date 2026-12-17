@@ -180,6 +180,19 @@ abstract class MemoryMapDBAdapterV3Base extends MemoryMapDBAdapter {
 	}
 
 	/**
+	 * Test-tree only: the {@code Address Map} table on this adapter's own handle, or
+	 * {@code null} when the map is detached (the LS-1 scratch shape) and therefore has no
+	 * address-map rows for the kernel add-block route to verify. Package-private on purpose:
+	 * no product source and no proxy/ABI entry reaches the hook.
+	 * 
+	 * @return the address map table of this adapter's handle, or {@code null}
+	 */
+	Table getAddressMapTableForTests() {
+		return dbHandle.getTable(ADDRESS_MAP_TABLE_NAME);
+	}
+
+
+	/**
 	 * C11 (A02) evidence: whether the last block creation wrote its rows through the kernel.
 	 * @return {@code true} when {@code gn_mem_struct_add_block} wrote the rows, {@code false}
 	 *         when the Java row writer did (no native route, or a kernel refusal)
