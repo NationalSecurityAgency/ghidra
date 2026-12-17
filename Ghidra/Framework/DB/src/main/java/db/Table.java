@@ -277,6 +277,14 @@ public class Table {
 
 	/**
 	 * Test hook.
+	 * @return the storage currently selected, or null for the Java B+ tree
+	 */
+	TableStorage getStorageForTest() {
+		return nativeStorage;
+	}
+
+	/**
+	 * Test hook.
 	 * @return true if a native storage is currently selected
 	 */
 	boolean hasNativeStorageForTest() {
@@ -914,7 +922,41 @@ public class Table {
 	 * @return record count
 	 */
 	public int getRecordCount() {
-		return (tableRecord == null ? 0 : tableRecord.getRecordCount());
+		if (tableRecord == null) {
+			return 0;
+		}
+		TableStorage storage = storageForRecordCount();
+		if (storage != null) {
+			int kernelCount = storage.recordCount();
+			if (kernelCount >= 0) {
+				// The engine owns the rows: the master column is only the Java
+				// mirror of this shell's own writes, so a kernel write would leave
+				// it behind (and a kernel-first table reports -1 there).
+				recordCount = kernelCount;
+				return kernelCount;
+			}
+		}
+		return tableRecord.getRecordCount();
+	}
+
+	/**
+	 * Storage to ask for a row count, selecting the backend if a reload left it
+	 * undecided. A failed selection is not reported here: this is a read path
+	 * which never threw before, and the operation paths still surface the failure.
+	 * @return native storage, or null to keep the master column
+	 */
+	private TableStorage storageForRecordCount() {
+		TableStorage storage = nativeStorage;
+		if (storage != null || storageSelected) {
+			return storage;
+		}
+		try {
+			selectNativeStorage();
+		}
+		catch (IOException | RuntimeException e) {
+			Msg.debug(Table.class, "record count: backend selection failed: " + e);
+		}
+		return nativeStorage;
 	}
 
 	/**
@@ -1651,7 +1693,10 @@ public class Table {
 			tableRecord.setRootBufferId(rootBufferId);
 		}
 		if (result.deleted) {
-			--recordCount;
+			// The Java mirror is only a mirror of Java writes here: a row the
+			// kernel inserted through another path never advanced it, so clamp at
+			// zero instead of reporting a negative count.
+			recordCount = Math.max(0, recordCount - 1);
 			tableRecord.setRecordCount(recordCount);
 		}
 		return result.deleted;

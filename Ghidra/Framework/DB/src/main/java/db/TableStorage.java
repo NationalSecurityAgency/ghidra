@@ -90,6 +90,20 @@ interface TableStorage extends AutoCloseable {
 	long nativeCalls();
 
 	/**
+	 * Number of rows this backend currently holds, as its own engine reports it.
+	 * <p>
+	 * The master record's record-count column is only a Java mirror: a kernel
+	 * write which does not pass through {@link Table} never advances it, so a
+	 * native backend must be asked instead. The default reports "no opinion"
+	 * ({@code -1}) and leaves {@link Table#getRecordCount()} on the master
+	 * column, which keeps the Java B+ tree path byte-for-byte unchanged.
+	 * @return row count, or -1 when this backend keeps no count of its own
+	 */
+	default int recordCount() {
+		return -1;
+	}
+
+	/**
 	 * True when this storage keeps its own root and page cache, so a root change
 	 * written into the master record underneath a live storage makes it stale and
 	 * it must be reopened. Storages that read the root from the master record on

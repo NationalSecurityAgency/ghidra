@@ -365,6 +365,21 @@ final class NativeTableStorage implements TableStorage {
 	private static final long O_CHAINED =
 		GN_TABLE_STATISTICS.byteOffset(PathElement.groupElement("chained_buffer_count"));
 
+	/**
+	 * {@code struct gn_table_shape}: the five statistics fields plus
+	 * {@code i64 record_count} at offset 24 (the 8-byte alignment is part of the
+	 * ABI). Unlike {@code record_node_count}, which counts leaves, this is the row
+	 * count, and it is a full traversal of the leaves - hence the epoch cache.
+	 */
+	private static final MemoryLayout GN_TABLE_SHAPE = MemoryLayout.structLayout(
+		ValueLayout.JAVA_INT.withName("buffer_count"), ValueLayout.JAVA_INT.withName("size"),
+		ValueLayout.JAVA_INT.withName("interior_node_count"),
+		ValueLayout.JAVA_INT.withName("record_node_count"),
+		ValueLayout.JAVA_INT.withName("chained_buffer_count"), MemoryLayout.paddingLayout(4),
+		ValueLayout.JAVA_LONG.withName("record_count"));
+	private static final long O_SHAPE_RECORD_COUNT =
+		GN_TABLE_SHAPE.byteOffset(PathElement.groupElement("record_count"));
+
 	/** Page entry key, {@code i64} big-endian at any offset (§6.5). */
 	private static final ValueLayout.OfLong PAGE_KEY =
 		ValueLayout.JAVA_LONG_UNALIGNED.withOrder(java.nio.ByteOrder.BIG_ENDIAN);
@@ -424,6 +439,20 @@ final class NativeTableStorage implements TableStorage {
 	private boolean closed;
 	/** Successful {@code gn_table_dispose} downcalls; test observation hook. */
 	private int disposeCount;
+	/**
+	 * Kernel row count of this table, or -1 while unknown. The master record's
+	 * record-count column is only a Java mirror, so the engine's own count is the
+	 * truth; the cache exists because {@code gn_table_get_shape} counts rows by
+	 * walking every leaf.
+	 */
+	private long cachedRecordCount = -1;
+	/**
+	 * Kernel epoch ({@link #kernelModCount()}) {@link #cachedRecordCount} belongs
+	 * to, or -1 while unknown. Any epoch mismatch re-reads the shape, which is
+	 * what makes a write from another writer (a pure kernel write, an undo, a
+	 * second handle) visible to the next {@link #recordCount()}.
+	 */
+	private long cachedRecordEpoch = -1;
 	/** Iterators owning a native cursor of this table. */
 	private final List<NativeRecordIterator> iterators = new ArrayList<>();
 
@@ -885,6 +914,82 @@ final class NativeTableStorage implements TableStorage {
 		}
 	}
 
+	/**
+	 * Row count of the kernel table (LS-2 storage repair).
+	 * <p>
+	 * {@code gn_table_get_shape} is the only export which reports rows: the
+	 * statistics struct counts leaves, so a row added inside an existing leaf moves
+	 * no field there. The count reflects committed engine state at the moment of
+	 * the call - nothing is cached inside the kernel - which is what lets a write
+	 * made outside {@link Table} (a kernel put, a C11 memory-block creation) be
+	 * seen by the next read here.
+	 * <p>
+	 * The traversal is not free, so the answer is cached under the kernel epoch
+	 * {@code gn_table_mod_count} returns. Mutations of our own adjust the cached
+	 * count from the put/delete flag instead of re-walking the tree
+	 * ({@link #noteRecordCountDelta}); a failed downcall reports {@code -1} so the
+	 * caller keeps the master column instead of believing a stale cache.
+	 * @return row count, or -1 when the kernel can not answer
+	 */
+	@Override
+	public int recordCount() {
+		if (tableHandle == 0 || lib == null) {
+			return -1;
+		}
+		long epoch = kernelModCount();
+		if (cachedRecordCount >= 0 && cachedRecordEpoch == epoch) {
+			return (int) cachedRecordCount;
+		}
+		long rows = readRecordCount();
+		if (rows < 0) {
+			return -1;
+		}
+		cachedRecordCount = rows;
+		cachedRecordEpoch = epoch;
+		return (int) rows;
+	}
+
+	/**
+	 * Read {@code record_count} from {@code gn_table_get_shape}.
+	 * @return row count, or -1 when the downcall failed
+	 */
+	private long readRecordCount() {
+		Scratch scratch = SCRATCH.get();
+		try {
+			int rc = (int) lib.shapeH.invokeExact(tableHandle, scratch.shape);
+			if (rc != GN_OK) {
+				return -1;
+			}
+			return scratch.shape.get(ValueLayout.JAVA_LONG, O_SHAPE_RECORD_COUNT);
+		}
+		catch (Throwable t) {
+			Msg.debug(NativeTableStorage.class, "gn_table_get_shape failed", t);
+			return -1;
+		}
+	}
+
+	/**
+	 * Keep the cached row count in step with a write of our own, using the
+	 * inserted/deleted flag the kernel returned (there is no row counter in the
+	 * tree, so re-reading after every write would be a whole-tree walk).
+	 * <p>
+	 * One successful {@code gn_table_put}/{@code gn_table_delete} bumps the kernel
+	 * epoch exactly once, so the cache key advances with it and the next
+	 * {@link #recordCount()} costs no downcall. A wrong guess can only leave the
+	 * key too low - a later write from another writer then mismatches and the shape
+	 * is re-read - never too high, because a mismatch always resets the key to the
+	 * epoch that was actually read.
+	 * @param delta +1 for an insert, -1 for a delete, 0 for a write that replaced
+	 * or removed nothing
+	 */
+	private void noteRecordCountDelta(int delta) {
+		if (cachedRecordCount < 0 || cachedRecordEpoch < 0) {
+			return; // nothing cached: the next read takes the kernel's word
+		}
+		cachedRecordCount = Math.max(0, cachedRecordCount + delta);
+		cachedRecordEpoch++;
+	}
+
 	private static MethodHandle bind(SymbolLookup symbols, String name, FunctionDescriptor desc) {
 		return Linker.nativeLinker()
 				.downcallHandle(symbols.find(name)
@@ -1173,6 +1278,9 @@ final class NativeTableStorage implements TableStorage {
 	 */
 	@Override
 	public void invalidateViews() {
+		// An undo/redo restores rows without a write through this storage, so the
+		// epoch-keyed row count is dropped with the views.
+		cachedRecordEpoch = -1;
 		long session = sessionHandle;
 		if (session == 0) {
 			return;
@@ -1362,8 +1470,10 @@ final class NativeTableStorage implements TableStorage {
 			throw abiFailure(sessionHandle != 0 ? "gn_session_put" : "gn_table_put", t);
 		}
 		check(lib, rc, "gn_table_put");
-		return new PutResult(scratch.intOut.get(ValueLayout.JAVA_INT, 0),
+		PutResult result = new PutResult(scratch.intOut.get(ValueLayout.JAVA_INT, 0),
 			scratch.found.get(ValueLayout.JAVA_BYTE, 0) != 0);
+		noteRecordCountDelta(result.inserted ? 1 : 0);
+		return result;
 	}
 
 	@Override
@@ -1386,8 +1496,10 @@ final class NativeTableStorage implements TableStorage {
 				throw abiFailure(sessionHandle != 0 ? "gn_session_delete" : "gn_table_delete", t);
 			}
 			check(lib, rc, "gn_table_delete");
-			return new DeleteResult(scratch.intOut.get(ValueLayout.JAVA_INT, 0),
+			DeleteResult result = new DeleteResult(scratch.intOut.get(ValueLayout.JAVA_INT, 0),
 				scratch.found.get(ValueLayout.JAVA_BYTE, 0) != 0);
+			noteRecordCountDelta(result.deleted ? -1 : 0);
+			return result;
 	}
 
 	@Override
@@ -1781,6 +1893,7 @@ final class NativeTableStorage implements TableStorage {
 		final MemorySegment viewKey = arena.allocate(ValueLayout.JAVA_LONG);
 		final MemorySegment address = arena.allocate(ValueLayout.JAVA_LONG);
 		final MemorySegment statistics = arena.allocate(GN_TABLE_STATISTICS);
+		final MemorySegment shape = arena.allocate(GN_TABLE_SHAPE);
 
 		private MemorySegment data;
 		private byte[] bytes = new byte[INITIAL_RECORD_BUFFER];
@@ -1820,6 +1933,7 @@ final class NativeTableStorage implements TableStorage {
 		final MethodHandle closeH;
 		final MethodHandle disposeH;
 		final MethodHandle modCountH;
+		final MethodHandle shapeH;
 		final MethodHandle getH;
 		final MethodHandle putH;
 		final MethodHandle hasH;
@@ -1911,6 +2025,7 @@ final class NativeTableStorage implements TableStorage {
 			this.closeH = bind(lib, "gn_table_close", FunctionDescriptor.of(i32, i64));
 			this.disposeH = bind(lib, "gn_table_dispose", FunctionDescriptor.of(i32, i64));
 			this.modCountH = bind(lib, "gn_table_mod_count", FunctionDescriptor.of(i32, i64, ptr));
+			this.shapeH = bind(lib, "gn_table_get_shape", FunctionDescriptor.of(i32, i64, ptr));
 			this.getH = bind(lib, "gn_table_get",
 				FunctionDescriptor.of(i32, i64, i64, ptr, i32, ptr, ptr));
 			this.putH = bind(lib, "gn_table_put",
