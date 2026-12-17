@@ -387,3 +387,33 @@ fn r7_address_validation_is_strict_and_no_key_is_accepted() {
     let d = fx.detail(events[0].seq).unwrap();
     assert_eq!((d.addr1, d.addr2), (GN_EVENT_NO_KEY, enc));
 }
+
+#[test]
+fn r8_visibility_is_stamped_at_production_not_at_poll() {
+    let fx = Fx::new();
+    // One visible fact, then dispatch closes: the already-produced fact keeps
+    // the visibility it was stamped with (visible == 1) and stays
+    // dispatchable, so polling after the toggle cannot retro-hide it.
+    assert_eq!(
+        fx.commit(18, 4, 40, GN_EVENT_NO_KEY, GN_EVENT_NO_KEY, 0),
+        GN_OK
+    );
+    assert_eq!(gn_events_set_enabled(fx.bm, 0), GN_OK);
+    let visible = fx.poll_all(1);
+    assert_eq!(visible.len(), 1);
+    assert_eq!(
+        (visible[0].kind, visible[0].seq, visible[0].visible),
+        (18, 1, 1)
+    );
+    // A fact produced with dispatch off takes the next sequence number (no
+    // gap), is invisible, and keeps its detail.
+    assert_eq!(
+        fx.commit(19, 5, 50, GN_EVENT_NO_KEY, GN_EVENT_NO_KEY, 0),
+        GN_OK
+    );
+    assert_eq!((fx.count(1), fx.count(0), fx.suppressed()), (0, 1, 1));
+    let all = fx.poll_all(0);
+    assert_eq!(all.len(), 1);
+    assert_eq!((all[0].kind, all[0].seq, all[0].visible), (19, 2, 0));
+    assert_eq!(fx.detail(all[0].seq).map(|detail| detail.row_key), Ok(50));
+}

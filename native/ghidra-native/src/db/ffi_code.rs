@@ -3580,6 +3580,12 @@ pub extern "C" fn gn_code_unit_merge_page(
                     && cur_rank != code::MERGE_RESUME_START
                     && code::MERGE_RANK_MEMORY <= cur_rank)
         });
+        // The two table streams clamp their start key up to `lo` inside
+        // `read_one`; the projection stream must do the same or a resume point
+        // below `lo` would surface a segment that starts before the page.
+        while segments.get(mem_idx).map_or(false, |seg| seg.key_lo < lo) {
+            mem_idx += 1;
+        }
         let want = cap as usize;
         let mut rows: Vec<GnCodeUnitRow> = Vec::new();
         loop {
