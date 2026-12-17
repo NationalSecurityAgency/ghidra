@@ -380,6 +380,22 @@ class MemoryMapDBBase {
 	}
 
 
+	/**
+	 * C11 bridge: fire a native block-added notification. The kernel owns the
+	 * {@code Memory Blocks} / {@code Sub Memory Blocks} rows and the
+	 * {@code Address Map} range, so the shell only runs the object-side part:
+	 * the tree projection ({@code TreeManager.addMemoryBlock}) and the product
+	 * {@code MEMORY_BLOCK_ADDED} / RESTORED pair.
+	 * <p>
+	 * Public on purpose: {@code NativeEventDispatcher} lives in
+	 * {@code ghidra.program.database} and reaches this through the
+	 * {@code MemoryMapDB} instance (the generated proxy must not be edited).
+	 */
+	public void fireBlockAddedFromNative(MemoryBlock newBlock) {
+		fireBlockAdded(newBlock);
+	}
+
+
 	/** E0 bridge: fire a native block-removed notification (existing semantics). */
 	void fireBlockRemovedFromNativeBody(Address blockStartAddr) {
 		fireBlockRemoved(blockStartAddr);

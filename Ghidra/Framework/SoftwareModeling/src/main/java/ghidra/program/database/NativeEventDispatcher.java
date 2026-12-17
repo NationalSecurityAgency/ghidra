@@ -56,9 +56,10 @@ import ghidra.program.util.ProgramEvent;
  * <li>12/13/15/16 block events — visible only: migrated handlers delegate to the
  * existing {@code fireBlock*} methods in {@code MemoryMapDB}. Invisible copies are
  * consumed and dropped (counted suppressed); they are never replayed as product
- * events after reopen (§6.3). Kind 11 has no kernel producer and kind 14 never fires —
- * both keep their current no-fire semantics.</li>
- * <li>everything else (1–8 row events, 10, 11, 14 and any unknown kind) — no domain
+ * events after reopen (§6.3). Kind 11 (C11) is routed the same way now that the
+ * kernel add-block path produces it; kind 14 never fires and keeps its
+ * no-fire semantics.</li>
+ * <li>everything else (1–8 row events, 10, 14 and any unknown kind) — no domain
  * handler exists: dropped but counted in {@link #unhandledKindCount()} (§5.2).</li>
  * </ul>
  * Every discard path increments an observable counter; nothing is dropped silently.
@@ -92,6 +93,7 @@ class NativeEventDispatcher {
 
 	NativeEventDispatcher(ProgramDB program) {
 		this.program = program;
+		handlers.put(NativeMemoryView.GN_EV_MEM_BLOCK_ADDED, this::handleBlockAdded);
 		handlers.put(NativeMemoryView.GN_EV_MEM_BLOCK_REMOVED, this::handleBlockRemoved);
 		handlers.put(NativeMemoryView.GN_EV_MEM_BLOCK_CHANGED, this::handleBlockChanged);
 		handlers.put(NativeMemoryView.GN_EV_MEM_BLOCK_SPLIT, this::handleBlockSplit);
@@ -198,8 +200,9 @@ class NativeEventDispatcher {
 
 		EventHandler handler = handlers.get(kind);
 		if (handler == null) {
-			// 1–8 row events, 10, 11 (no producer), 14 (never fires), future 18–20 and
-			// any unknown kind: no domain handler in E0 — drop but count (§5.2).
+			// 1–8 row events, 10, 14 (never fires), 18–20 (E2 handles them at the
+			// commit site) and any unknown kind: no domain handler here — drop but
+			// count (§5.2).
 			unhandledKindCount.incrementAndGet();
 			return false;
 		}
@@ -291,6 +294,18 @@ class NativeEventDispatcher {
 		// Unreachable via route() (BYTES is routed inline for the visible split);
 		// kept as the registered visible-path delegate for completeness.
 		return handleBytesWithDetail(memory, event, detail, event.visible() != 0);
+	}
+
+	private boolean handleBlockAdded(MemoryMapDB memory, NativeMemoryView.EventRecord event,
+			NativeMemoryView.EventDetail detail) {
+		// C11: the kernel wrote the block/sub rows and the address-map range, so the
+		// shell only runs the object-side tail (tree projection + product events).
+		MemoryBlock block = memory.findBlockByIdForDispatch(event.tableNum());
+		if (block == null) {
+			return false;
+		}
+		memory.fireBlockAddedFromNative(block);
+		return true;
 	}
 
 	private boolean handleBlockRemoved(MemoryMapDB memory, NativeMemoryView.EventRecord event,
