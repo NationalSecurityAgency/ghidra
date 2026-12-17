@@ -41,6 +41,9 @@ const SHORT: u8 = 1;
 const INT: u8 = 2;
 const LONG: u8 = 3;
 const STRING: u8 = 4;
+/// `Field.BINARY_OBJ_TYPE`: a variable-length `[i32 len][bytes]` field, exactly like
+/// `StringField` (`db/BinaryField.java:95-123`).
+const BINARY: u8 = 5;
 const BOOLEAN: u8 = 6;
 const FIXED_10: u8 = 7;
 
@@ -73,7 +76,7 @@ fn illegal(message: &str) -> i32 {
 }
 
 /// `Field.length()` for the fixed-width primitives. `None` means variable length
-/// (`STRING`) or a type this reader does not handle as a key (`BINARY_OBJ`).
+/// (`STRING`, `BINARY_OBJ`) or a type that is never a key width on its own.
 fn fixed_field_length(field_type: u8) -> Option<usize> {
     match field_type {
         BYTE | BOOLEAN => Some(1),
@@ -91,7 +94,9 @@ fn fixed_field_length(field_type: u8) -> Option<usize> {
 /// the key bytes are the indexed value followed by the primary key (`:193-201`), and the
 /// primary key is always fixed width (`:42-55`).
 pub(crate) fn key_shape(key_type: u8) -> Result<KeyShape, i32> {
-    if key_type == STRING {
+    // `StringField` and `BinaryField` share the `[i32 len][bytes]` layout, so both name
+    // the plain var-key family (`db/StringField.java:103-137`, `db/BinaryField.java:95-123`).
+    if key_type == STRING || key_type == BINARY {
         return Ok(KeyShape::Var { pk_len: None });
     }
     if let Some(length) = fixed_field_length(key_type) {
@@ -110,7 +115,8 @@ pub(crate) fn key_shape(key_type: u8) -> Result<KeyShape, i32> {
     } else {
         fixed_field_length(primary).ok_or_else(|| illegal("unsupported key type"))?
     };
-    if indexed == STRING {
+    // A binary indexed value is var-width too; the fixed-width primary key still trails it.
+    if indexed == STRING || indexed == BINARY {
         return Ok(KeyShape::Var {
             pk_len: Some(primary_length),
         });
@@ -303,15 +309,18 @@ mod tests {
         assert_eq!(key_shape(0x03), Ok(KeyShape::Fixed(8))); // LongField
         assert_eq!(key_shape(0x07), Ok(KeyShape::Fixed(10))); // FixedField10
         assert_eq!(key_shape(0x04), Ok(KeyShape::Var { pk_len: None })); // StringField
+        assert_eq!(key_shape(0x05), Ok(KeyShape::Var { pk_len: None })); // BinaryField
         assert_eq!(key_shape(0x34), Ok(KeyShape::Var { pk_len: Some(8) })); // IndexField(String,Long)
+        assert_eq!(key_shape(0x35), Ok(KeyShape::Var { pk_len: Some(8) })); // IndexField(Binary,Long)
         assert_eq!(key_shape(0x84), Ok(KeyShape::Var { pk_len: Some(8) })); // LegacyIndexField(String)
     }
 
     #[test]
     fn key_shape_rejects_types_the_reader_cannot_decode() {
-        assert_eq!(key_shape(0x05), Err(GN_E_ILLEGAL_ARG)); // BinaryField key
         assert_eq!(key_shape(0x3f), Err(GN_E_ILLEGAL_ARG)); // reserved 0xf primary
         assert_eq!(key_shape(0x08), Err(GN_E_ILLEGAL_ARG)); // high nibble only
+        assert_eq!(key_shape(0x0f), Err(GN_E_ILLEGAL_ARG)); // reserved indexed type
+        assert_eq!(key_shape(0xf5), Err(GN_E_ILLEGAL_ARG)); // reserved primary on binary
     }
 
     #[test]
