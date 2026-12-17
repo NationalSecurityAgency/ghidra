@@ -146,7 +146,7 @@ public class MemoryEventDispatchNativeTest extends AbstractGenericTest {
 	public void setUp() {
 		// C2e: writer routing (like reads) goes through the Java walk while the mapped
 		// oracle flag is on; this class exercises the kernel write/dispatch path, so the
-		// flag stays off here (the switch-off oracle Env still uses setStructureOracleForTests).
+		// flag stays off here. C7 retired the switch-off structure oracle entirely.
 	}
 
 	@After
@@ -170,8 +170,9 @@ public class MemoryEventDispatchNativeTest extends AbstractGenericTest {
 	}
 
 	private Env open(boolean nativeOn) throws Exception {
-		System.setProperty(SWITCH, nativeOn ? "true" : "false");
-		System.setProperty(TABLE_SWITCH, nativeOn ? "true" : "false");
+		// C7: native is the only runtime; the parameter stays so the call sites keep their names.
+		System.setProperty(SWITCH, "true");
+		System.setProperty(TABLE_SWITCH, "true");
 		Language language =
 			DefaultLanguageService.getLanguageService().getLanguage(new LanguageID("Toy:BE:64:default"));
 		CompilerSpec compilerSpec = language.getDefaultCompilerSpec();
@@ -187,7 +188,6 @@ public class MemoryEventDispatchNativeTest extends AbstractGenericTest {
 		env.txID = env.handle.startTransaction();
 
 		env.mem = new MemoryMapDB(env.handle, env.program.getAddressMap(), true, new Lock("Test"));
-		env.mem.setStructureOracleForTests(MemBlockStructureOracle.INSTANCE);
 		MemoryMapDBAdapter adapter = new MemoryMapDBAdapterV3(env.handle, env.mem, 16, true);
 		env.mem.init(adapter, new FileBytesAdapterV0(env.handle, true));
 		env.mem.setDomainObject(env.program);

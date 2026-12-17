@@ -160,7 +160,7 @@ class NativeEventDispatcher {
 	 *         kernel RESTORED copies and unhandled kinds are not counted here
 	 */
 	int dispatchAll(MemoryMapDB memory) {
-		if (memory == null || !memory.isNativeMemEnabled()) {
+		if (memory == null || !memory.isNativeMemoryRuntimeActive()) {
 			return 0;
 		}
 		long manager = memory.getNativeBufferMgrHandle();

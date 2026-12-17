@@ -41,6 +41,9 @@ Thumbs.db
 *.ulock
 *.lock
 
+# T1 proxy 基线凭据是受版本控制的入库文件，不是运行时锁
+!docs/programdb/proxy/baseline.lock
+
 # Ignore object files
 *.o
 *.obj

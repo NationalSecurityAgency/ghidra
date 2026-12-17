@@ -128,7 +128,8 @@ public class MemSliceOracleTest extends AbstractGenericTest {
 		assertEquals(1, result.getBlockCount());
 		assertEquals(16L, result.getTotalBytes());
 		assertEquals(0, result.getUnreadableBlocks());
-		assertFalse("the Java read path is the default", result.isNativeSwitchOn());
+		assertTrue("C7: native is the only runtime, so the export always records the native path",
+			result.isNativeSwitchOn());
 
 		assertTrue(json.startsWith("{\"schema\":\"" + MemSliceOracle.SCHEMA + "\""));
 		assertTrue(json.contains("\"blockId\":" + (int) block.getID()));
@@ -239,25 +240,26 @@ public class MemSliceOracleTest extends AbstractGenericTest {
 	}
 
 	/**
-	 * With the switch off the kernel must never be asked, and the export must still carry the
-	 * same digests: the bytes come from the Java path and are identical, which is exactly what
-	 * makes a switch-off/switch-on diff meaningful.
+	 * C7: a cleared switch no longer means a Java export. The export still runs through the
+	 * kernel, every exported byte is served by it, and the digest stays the same, which is what
+	 * makes two runs comparable byte for byte.
 	 */
 	@Test
-	public void testSwitchOffExportServesNothingThroughTheKernel() throws Exception {
+	public void testClearedSwitchStillExportsThroughTheKernel() throws Exception {
 		mem = openMemory(false);
 		createBufferBlock("off", addr(0x5000), 40, (byte) 0x33);
 
 		MemSliceOracle.Result result = MemSliceOracle.export(mem);
 
-		assertFalse(result.isNativeSwitchOn());
-		assertEquals("no native read may be counted while the switch is off", 0L,
-			result.getNativeServedReads());
-		assertEquals("no native byte may be counted while the switch is off", 0L,
-			result.getNativeServedBytes());
-		assertEquals("a switched-off run cannot fall back from a path it never took", 0L,
-			result.getFallbackWarnings());
-		assertTrue("the Java path still produces the digest of the same bytes",
+		assertTrue("C7: the export always records the native runtime", result.isNativeSwitchOn());
+		assertTrue("the kernel must serve the export even with the switch cleared, served=" +
+			result.getNativeServedReads(), result.getNativeServedReads() > 0);
+		assertEquals("every exported byte must come through the kernel",
+			result.getBytesRead(), result.getNativeServedBytes());
+		assertEquals("no exported read may silently stay in Java for a file-bytes span", 0L,
+			result.getFileBytesSkipped());
+		assertEquals("a kernel-served export cannot fall back", 0L, result.getFallbackWarnings());
+		assertTrue("the same bytes must still be digested",
 			result.getJson().contains("\"sha256\":\"" + sha256(filled(40, (byte) 0x33)) + "\""));
 	}
 

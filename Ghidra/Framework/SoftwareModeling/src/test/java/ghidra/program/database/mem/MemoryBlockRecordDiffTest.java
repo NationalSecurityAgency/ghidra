@@ -342,7 +342,8 @@ public class MemoryBlockRecordDiffTest extends AbstractGenericTest {
 	/* ==================== workload ==================== */
 
 	private List<String> dumpWith(File file, boolean nativeEngine) throws Exception {
-		System.setProperty(SWITCH, Boolean.toString(nativeEngine));
+		// C7: native is the only runtime; the parameter stays so the call sites keep their names.
+		System.setProperty(SWITCH, "true");
 		try {
 			return dump(file);
 		}
@@ -501,19 +502,15 @@ public class MemoryBlockRecordDiffTest extends AbstractGenericTest {
 	}
 
 	private Opened open(boolean nativeOn) throws Exception {
-		System.setProperty(SWITCH, Boolean.toString(nativeOn));
-		// the native run routes the structure operations through the kernel, which needs
-		// the table projection; select it with the engine so both halves see one world
-		System.setProperty(TABLE_SWITCH, Boolean.toString(nativeOn));
+		// C7: native is the only runtime; the parameter stays so the call sites keep their names.
+		System.setProperty(SWITCH, "true");
+		// the structure operations route through the kernel, which needs the table projection
+		System.setProperty(TABLE_SWITCH, "true");
 		DBHandle handle = new DBHandle();
 		// the adapter creates its tables in the constructor, so the transaction must be open first
 		long txID = handle.startTransaction();
 		long mgr = handle.getNativeBufferMgrHandle();
 		MemoryMapDB memory = new MemoryMapDB(handle, addrMap, true, lock);
-		if (!nativeOn) {
-			// the Java engine environment runs the original Java structure algorithms as the oracle
-			memory.setStructureOracleForTests(MemBlockStructureOracle.INSTANCE);
-		}
 		MemoryMapDBAdapter adapter = new MemoryMapDBAdapterV3(handle, memory, 16, true);
 		memory.init(adapter, new FileBytesAdapterV0(handle, true));
 		memory.setDomainObject(program);

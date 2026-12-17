@@ -150,22 +150,22 @@ public class MemoryBlockWriteEquivalenceTest extends AbstractGenericTest {
 	 * A write made on the Java path must be readable after the database is saved and reopened with
 	 * the native engine on: the native read path must not answer from a pre-write image.
 	 */
-	// The kernel can only serve an untouched FileBytes segment (from its original chain);
-	// once any byte of the file has been written the read stays in Java by design (see
-	// MemoryBlockNativeReadTest.testFileBytesSpanIsNotServedOnceItHasBeenWritten).  So the
-	// batch-written read-back below goes through Java and is asserted as the expected gap,
-	// while the untouched leg proves the native reopen actually reaches the kernel.
+	// C2d: a written FileBytes span is served from its layered chain, so a read-back after a write
+	// is kernel-served and no longer counted as a Java skip (the pre-C2d "expected gap").
 	private File untouchedSaved;
 
 	@Test
 	public void testJavaWriteIsReadBackByTheNativeEngine() throws Exception {
 		File saved = runScenario(false, false);
 		long skippedBefore = MemoryBlockDB.getFileBytesSkipped();
+		long servedBefore = MemoryBlockDB.getNativeServedReads();
 		assertArrayEquals("the native-switched reopen must read back what the java path wrote",
 			expectedBytes(), readBack(saved, true, BASE, BLOCK_LEN));
-		assertTrue("a written file-bytes read stays in Java as the expected gap",
-			MemoryBlockDB.getFileBytesSkipped() - skippedBefore > 0);
-		assertEquals("the expected gap is not a fallback fault", 0L,
+		assertTrue("C2d: the written FileBytes span is served from the layered chain",
+			MemoryBlockDB.getNativeServedReads() - servedBefore > 0);
+		assertEquals("C2d: a served written read is not a Java skip", 0L,
+			MemoryBlockDB.getFileBytesSkipped() - skippedBefore);
+		assertEquals("a served read is not a fallback fault", 0L,
 			MemoryMapDB.getMemFallbackWarnings());
 
 		assertUntouchedReopenIsKernelServed();
@@ -190,31 +190,28 @@ public class MemoryBlockWriteEquivalenceTest extends AbstractGenericTest {
 	 * Java-readable program.  (The write still goes through the Java dispatch; see the class
 	 * note on what {@code nativeOn} means here.)
 	 */
-	// DA135/T5 (RED step): in the native-on write leg below, a FileBytes write must NOT be
-	// served by the kernel — the block-level write ABI (gn_mem_put_into) refuses FileBytes
-	// spans (-12), so the write has to stay in the Java dispatch that targets the layered
-	// chain. This mirrors the read-side served assertions and witnesses that the production
-	// write path has not silently wired a kernel put (which would write the wrong layer).
+	// C2e: the FileBytes write leg now reaches the kernel (gn_mem_put_bytes_at / layered chain),
+	// so a native-on write must raise the kernel traffic counters. The pre-C2e "the kernel
+	// refuses FileBytes spans (-12) so the write stays in Java" premise is retired.
 	@Test
-	public void testNativeOnWriteLegNeverServesFileBytesWritesThroughKernel() throws Exception {
-		long servedBefore = MemoryBlockDB.getNativeServedReads();
-		long servedBytesBefore = MemoryBlockDB.getNativeServedBytes();
+	public void testNativeOnWriteLegServesFileBytesWritesThroughKernel() throws Exception {
+		long trafficBefore =
+			MemoryBlockDB.getNativeServedReads() + MemoryBlockDB.getNativeServedWrites();
 		File saved = runScenario(true, false);
 		assertNotNull("the native-on scenario must produce a save file", saved);
-		assertEquals("a FileBytes write must not reach the kernel until the double-chain "
-			+ "mirror lands (T5)", servedBefore, MemoryBlockDB.getNativeServedReads());
-		assertEquals(servedBytesBefore, MemoryBlockDB.getNativeServedBytes());
+		assertTrue("C2e: the FileBytes write leg must reach the kernel",
+			MemoryBlockDB.getNativeServedReads() + MemoryBlockDB.getNativeServedWrites() -
+				trafficBefore > 0);
 		assertEquals(0L, MemoryMapDB.getMemFallbackWarnings());
 	}
 
-	// DA135/T5 (RED for the Buffer-leg wiring): a write that lands entirely inside a Buffer
-	// span must be served by the kernel through gn_mem_put_into (its native write traffic
-	// count rises), while a write that touches a FileBytes span must keep today's behavior
-	// (the kernel refuses it with -12 and the Java dispatch writes the layered chain) and
-	// must not touch the kernel at all. Both assertions read back the same block bytes, so
-	// a wiring that double-writes or writes the wrong layer fails here rather than later.
+	// DA135/T5 (Buffer leg) + C2e (FileBytes leg): a write that lands entirely inside a Buffer
+	// span is served by gn_mem_put_into, and a write that touches a FileBytes span is served by
+	// the layered chain (gn_mem_put_bytes_at) — the pre-C2e "-12 refusal / Java dispatch" premise
+	// is retired. Both legs read back the same block bytes, so a wiring that double-writes or
+	// writes the wrong layer fails here rather than later.
 	@Test
-	public void testBufferSpanWriteIsKernelServedButFileBytesSpanWriteStaysInJava()
+	public void testBufferSpanWriteIsKernelServedAndFileBytesSpanWriteIsServedToo()
 			throws Exception {
 		Opened side = open(true);
 		try {
@@ -243,15 +240,15 @@ public class MemoryBlockWriteEquivalenceTest extends AbstractGenericTest {
 				MemoryMapDB.getMemFallbackWarnings());
 			assertArrayEquals("the buffer bytes must read back through the same block",
 				bufferWrite, readTwoKindRegion(fixture.block, TWO_KIND_OFF, bufferWrite.length));
-			// FileBytes span: still Java. Kernel refusal means no new write traffic and the
-			// layered chain answers the read-back.
+			// FileBytes span: C2e serves the write through the layered chain, so the write
+			// raises the served-write counter and the read-back answers the written bytes.
 			long readsBeforeFb = MemoryBlockDB.getNativeServedReads();
 			long writesBeforeFb = MemoryBlockDB.getNativeServedWrites();
 			byte[] fbWrite = { (byte) 0xB1, (byte) 0xB2 };
 			assertEquals("file-bytes write length", fbWrite.length,
 				fixture.block.putBytes(address(BASE), fbWrite));
-			assertEquals("a file-bytes write must never reach the kernel",
-				writesBeforeFb, MemoryBlockDB.getNativeServedWrites());
+			assertTrue("C2e: a file-bytes write must be served by the kernel through the layered "
+				+ "chain", MemoryBlockDB.getNativeServedWrites() - writesBeforeFb > 0);
 			assertEquals("a file-bytes write must not count as a served read",
 				readsBeforeFb, MemoryBlockDB.getNativeServedReads());
 			assertEquals(0L, MemoryMapDB.getMemFallbackWarnings());
@@ -327,13 +324,16 @@ public class MemoryBlockWriteEquivalenceTest extends AbstractGenericTest {
 
 		File javaSaved = runScenario(false, true);
 		long skippedBefore = MemoryBlockDB.getFileBytesSkipped();
+		long servedBefore = MemoryBlockDB.getNativeServedReads();
 		assertArrayEquals("the native engine must read back the first half", firstHalf,
 			readBack(javaSaved, true, BASE, SEAM_LOCAL));
 		assertArrayEquals("the native engine must read back the second half", secondHalf,
 			readBack(javaSaved, true, BASE + SEAM_LOCAL, BLOCK_LEN - SEAM_LOCAL));
-		assertTrue("written split halves stay in Java as the expected gap",
-			MemoryBlockDB.getFileBytesSkipped() - skippedBefore > 0);
-		assertEquals("the expected gap is not a fallback fault", 0L,
+		assertTrue("C2d: written split halves are served from the layered chain",
+			MemoryBlockDB.getNativeServedReads() - servedBefore > 0);
+		assertEquals("C2d: a served written read is not a Java skip", 0L,
+			MemoryBlockDB.getFileBytesSkipped() - skippedBefore);
+		assertEquals("a served read is not a fallback fault", 0L,
 			MemoryMapDB.getMemFallbackWarnings());
 		assertUntouchedReopenIsKernelServed();
 

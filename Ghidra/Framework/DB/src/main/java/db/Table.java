@@ -79,8 +79,12 @@ public class Table {
 	 */
 	private static volatile boolean rebuildOracleForTests = false;
 
-	/** Test-tree only: allow the Java rebuild oracle paths for oracle tests. */
-	public static void setRebuildOracleForTests(boolean allowed) {
+	/**
+	 * Test-tree only (package {@code db}): allow the Java rebuild oracle paths for oracle tests.
+	 * Package-private on purpose: no product source can reach the hook, and the only callers are
+	 * tests compiled into this package (C10).
+	 */
+	static void setRebuildOracleForTests(boolean allowed) {
 		rebuildOracleForTests = allowed;
 	}
 

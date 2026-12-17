@@ -1,0 +1,26 @@
+{
+  "format": "ghidra.proxy.typemap/1",
+  "java": {
+    "B": "byte",
+    "C": "char",
+    "D": "double",
+    "F": "float",
+    "I": "int",
+    "J": "long",
+    "S": "short",
+    "V": "void",
+    "Z": "boolean",
+    "Ljava/lang/Object;": "java.lang.Object",
+    "Ljava/lang/String;": "java.lang.String",
+    "Ljava/lang/Class;": "java.lang.Class",
+    "Ljava/lang/Comparable;": "java.lang.Comparable",
+    "Ljava/util/List;": "java.util.List",
+    "Ljava/io/IOException;": "java.io.IOException",
+    "Ljava/lang/InterruptedException;": "java.lang.InterruptedException",
+    "Lproxygen/fixture/v1/SampleApi;": "proxygen.fixture.v1.SampleApi",
+    "Lproxygen/fixture/v1/SampleApiBase;": "proxygen.fixture.v1.SampleApiBase",
+    "Lproxygen/fixture/v1/ProxyRuntime;": "proxygen.fixture.v1.ProxyRuntime",
+    "Lproxygen/fixture/v1/Marker;": "proxygen.fixture.v1.Marker",
+    "Lproxygen/fixture/v1/Level;": "proxygen.fixture.v1.Level"
+  }
+}

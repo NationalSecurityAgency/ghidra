@@ -1,0 +1,18 @@
+{
+  "format": "ghidra.proxy.typemap/1",
+  "java": {
+    "B": "byte",
+    "C": "char",
+    "D": "double",
+    "F": "float",
+    "I": "int",
+    "J": "long",
+    "S": "short",
+    "V": "void",
+    "Z": "boolean",
+    "Ljava/lang/String;": "java.lang.String",
+    "Lp/ModeBApi;": "p.ModeBApi",
+    "Lp/ModeBBase;": "p.ModeBBase",
+    "Lp/ModeBWire;": "p.ModeBWire"
+  }
+}

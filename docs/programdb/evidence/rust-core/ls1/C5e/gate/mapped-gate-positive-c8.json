@@ -1,0 +1,24 @@
+{
+  "corpus": "/workspace/ghidra-y616v1ci/docs/programdb/evidence/rust-core/ls1/C5e/gate/corpus-mapped-slice.json",
+  "blocks": 10,
+  "mappedSubBlocks": 9,
+  "observedSubTypes": [
+    0,
+    1,
+    2
+  ],
+  "observedSchemes": [
+    0,
+    129,
+    130,
+    260,
+    16383
+  ],
+  "unknownSubTypes": [],
+  "mode": "positive",
+  "crossCheck": "/workspace/ghidra-y616v1ci/docs/programdb/evidence/rust-core/ls1/C5e/gate/crosscheck-mapped.json",
+  "crossCheckPass": true,
+  "gatePass": true,
+  "reasons": [],
+  "timestamp": "2026-12-17T02:27:26+08:00"
+}

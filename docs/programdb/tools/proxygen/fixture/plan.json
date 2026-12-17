@@ -1,0 +1,65 @@
+{
+  "format": "ghidra.proxy.plan/1",
+  "classes": [
+    {
+      "fqn": "proxygen.fixture.v1.Marker",
+      "mode": "mirror"
+    },
+    {
+      "fqn": "proxygen.fixture.v1.Level",
+      "mode": "mirror"
+    },
+    {
+      "fqn": "proxygen.fixture.v1.SampleApi",
+      "mode": "mirror"
+    },
+    {
+      "fqn": "proxygen.fixture.v1.SampleApiImpl",
+      "mode": "proxy",
+      "base": "proxygen.fixture.v1.SampleApiBase",
+      "helper": "proxygen.fixture.v1.ProxyRuntime",
+      "handle": "long",
+      "backends": ["java"],
+      "terminal": "M0 fixture；M2 才换成 MemoryBlockDB",
+      "removal": "M2 迁移完成后本 fixture 计划整体移出"
+    }
+  ],
+  "members": [
+    {
+      "class": "proxygen.fixture.v1.SampleApiImpl",
+      "method": "get",
+      "descriptor": "(Ljava/lang/Object;)Ljava/lang/Object;",
+      "route": "unsupported"
+    },
+    {
+      "class": "proxygen.fixture.v1.SampleApiImpl",
+      "method": "get",
+      "descriptor": "(Ljava/lang/Object;I)Ljava/lang/Object;",
+      "route": "unsupported"
+    },
+    {
+      "class": "proxygen.fixture.v1.SampleApiImpl",
+      "method": "put",
+      "descriptor": "(Ljava/lang/Object;Ljava/lang/Object;[B)V",
+      "route": "unsupported"
+    },
+    {
+      "class": "proxygen.fixture.v1.SampleApiImpl",
+      "method": "max",
+      "descriptor": "(Ljava/lang/Comparable;Ljava/lang/Comparable;)Ljava/lang/Comparable;",
+      "route": "unsupported"
+    },
+    {
+      "class": "proxygen.fixture.v1.SampleApiImpl",
+      "method": "values",
+      "descriptor": "()Ljava/util/List;",
+      "route": "unsupported"
+    },
+    {
+      "class": "proxygen.fixture.v1.SampleApiImpl",
+      "method": "size",
+      "descriptor": "()J",
+      "route": "wire"
+    }
+  ]
+}

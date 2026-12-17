@@ -21,11 +21,9 @@
 //     attempted and its failure recorded: the Java oracle recurses, the kernel
 //     refuses), and a mapped block whose source address has no block (read fails)
 //
-// The adapter-level mapped test bit (MemoryMapDB.setMappedOracleForTests) is needed
-// only while the mapped blocks are CREATED (the product adapter refuses mapped
-// creation when the bit is off).  It is cleared immediately after creation so every
-// read/write/structure step below runs the real leg path: Java walk with the switch
-// off, kernel with the switch on.
+// Mapped creation is the product path since C8 (upstream adapter shape), so no test
+// bit is flipped: every step below runs the real leg path -- Java walk with the
+// switch off, kernel with the switch on.
 //
 // Marker lines all start with MEMD4_ (same contract as MemD4Workload.java), so
 // run-ls1-d4-bytecompare.ps1's checks still apply:
@@ -62,7 +60,7 @@ public class MemMappedWorkload extends GhidraScript {
 		boolean switchProp = Boolean.parseBoolean(
 			System.getProperty("ghidra.db.nativeMem.enabled", "false"));
 		boolean onMap = (mem instanceof MemoryMapDB) &&
-			((MemoryMapDB) mem).isNativeMemEnabled();
+			((MemoryMapDB) mem).isNativeMemoryRuntimeActive();
 		println("MEMD4_SWITCH nativeMem=" + switchProp + " onMap=" + onMap);
 
 		base = regionBase();
@@ -72,17 +70,9 @@ public class MemMappedWorkload extends GhidraScript {
 		int tx = currentProgram.startTransaction("LS-1 C5e mapped workload");
 		boolean committed = false;
 		try {
-			// ---- creation: the mapped test bit is on only for the create calls ------
-			MemoryMapDB.setMappedOracleForTests(true);
-			try {
-				createBlocks();
-			}
-			finally {
-				MemoryMapDB.setMappedOracleForTests(false);
-			}
-			// isMappedOracleForTests() is package-private; the bit was cleared in the
-			// finally above, so this marker records that the per-step path is the real leg
-			println("MEMD4_ORACLE creation=true post=cleared");
+			// ---- creation: mapped creation is the product path (C8), no test bit needed ----
+			createBlocks();
+			println("MEMD4_ORACLE creation=product post=none");
 
 			// ---- reads: source, every mapped kind, bit view, rings, missing source ----
 			readOp("C5E_SRC", 0, 0x100);

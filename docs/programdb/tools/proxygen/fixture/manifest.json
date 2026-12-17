@@ -1,0 +1,578 @@
+{
+  "format": "ghidra.proxy.manifest/1",
+  "generator": {
+    "name": "proxygen",
+    "version": "1.0.0",
+    "jdk": "25"
+  },
+  "source": {
+    "kind": "java-bytecode",
+    "apiSet": "s1-fixture",
+    "frozenAt": "m0-fixture"
+  },
+  "entries": [
+    {
+      "fqn": "proxygen.fixture.v1.Level",
+      "kind": "enum",
+      "modifiers": ["public", "final", "enum"],
+      "signature": "Ljava/lang/Enum<Lproxygen/fixture/v1/Level;>;",
+      "super": "java.lang.Enum",
+      "interfaces": [],
+      "annotations": [],
+      "members": [
+        {
+          "kind": "field",
+          "name": "HIGH",
+          "descriptor": "Lproxygen/fixture/v1/Level;",
+          "signature": null,
+          "modifiers": ["public", "static", "final", "enum"],
+          "throws": [],
+          "annotations": [],
+          "parameters": [],
+          "default": false,
+          "bridge": false,
+          "synthetic": false,
+          "constant": null
+        },
+        {
+          "kind": "field",
+          "name": "LOW",
+          "descriptor": "Lproxygen/fixture/v1/Level;",
+          "signature": null,
+          "modifiers": ["public", "static", "final", "enum"],
+          "throws": [],
+          "annotations": [],
+          "parameters": [],
+          "default": false,
+          "bridge": false,
+          "synthetic": false,
+          "constant": null
+        },
+        {
+          "kind": "method",
+          "name": "valueOf",
+          "descriptor": "(Ljava/lang/String;)Lproxygen/fixture/v1/Level;",
+          "signature": null,
+          "modifiers": ["public", "static"],
+          "throws": [],
+          "annotations": [],
+          "parameters": ["name"],
+          "default": false,
+          "bridge": false,
+          "synthetic": false,
+          "constant": null
+        },
+        {
+          "kind": "method",
+          "name": "values",
+          "descriptor": "()[Lproxygen/fixture/v1/Level;",
+          "signature": null,
+          "modifiers": ["public", "static"],
+          "throws": [],
+          "annotations": [],
+          "parameters": [],
+          "default": false,
+          "bridge": false,
+          "synthetic": false,
+          "constant": null
+        }
+      ],
+      "outer": null
+    },
+    {
+      "fqn": "proxygen.fixture.v1.Marker",
+      "kind": "annotation",
+      "modifiers": ["public", "interface", "abstract", "annotation"],
+      "signature": null,
+      "super": "java.lang.Object",
+      "interfaces": ["java.lang.annotation.Annotation"],
+      "annotations": [
+        {
+          "type": "Ljava/lang/annotation/Retention;",
+          "elements": [
+            {
+              "name": "value",
+              "value": {
+                "kind": "enum",
+                "text": "Ljava/lang/annotation/RetentionPolicy;.RUNTIME"
+              }
+            }
+          ]
+        }
+      ],
+      "members": [
+        {
+          "kind": "method",
+          "name": "level",
+          "descriptor": "()Lproxygen/fixture/v1/Level;",
+          "signature": null,
+          "modifiers": ["public", "abstract"],
+          "throws": [],
+          "annotations": [],
+          "parameters": [],
+          "default": false,
+          "bridge": false,
+          "synthetic": false,
+          "constant": null
+        },
+        {
+          "kind": "method",
+          "name": "type",
+          "descriptor": "()Ljava/lang/Class;",
+          "signature": "()Ljava/lang/Class<*>;",
+          "modifiers": ["public", "abstract"],
+          "throws": [],
+          "annotations": [],
+          "parameters": [],
+          "default": false,
+          "bridge": false,
+          "synthetic": false,
+          "constant": null
+        },
+        {
+          "kind": "method",
+          "name": "value",
+          "descriptor": "()Ljava/lang/String;",
+          "signature": null,
+          "modifiers": ["public", "abstract"],
+          "throws": [],
+          "annotations": [],
+          "parameters": [],
+          "default": false,
+          "bridge": false,
+          "synthetic": false,
+          "constant": null
+        }
+      ],
+      "outer": null
+    },
+    {
+      "fqn": "proxygen.fixture.v1.ProxyRuntime",
+      "kind": "class",
+      "modifiers": ["public", "final"],
+      "signature": null,
+      "super": "java.lang.Object",
+      "interfaces": [],
+      "annotations": [],
+      "members": [
+        {
+          "kind": "method",
+          "name": "size",
+          "descriptor": "(J)J",
+          "signature": null,
+          "modifiers": ["public", "static"],
+          "throws": [],
+          "annotations": [],
+          "parameters": ["handle"],
+          "default": false,
+          "bridge": false,
+          "synthetic": false,
+          "constant": null
+        }
+      ],
+      "outer": null
+    },
+    {
+      "fqn": "proxygen.fixture.v1.SampleApi",
+      "kind": "interface",
+      "modifiers": ["public", "interface", "abstract"],
+      "signature": "<K:Ljava/lang/Object;V:Ljava/lang/Object;>Ljava/lang/Object;",
+      "super": "java.lang.Object",
+      "interfaces": [],
+      "annotations": [
+        {
+          "type": "Lproxygen/fixture/v1/Marker;",
+          "elements": [
+            {
+              "name": "value",
+              "value": {
+                "kind": "string",
+                "text": "sample-api"
+              }
+            },
+            {
+              "name": "level",
+              "value": {
+                "kind": "enum",
+                "text": "Lproxygen/fixture/v1/Level;.HIGH"
+              }
+            },
+            {
+              "name": "type",
+              "value": {
+                "kind": "class",
+                "text": "Ljava/lang/String;"
+              }
+            }
+          ]
+        }
+      ],
+      "members": [
+        {
+          "kind": "field",
+          "name": "DEFAULT_SIZE",
+          "descriptor": "I",
+          "signature": null,
+          "modifiers": ["public", "static", "final"],
+          "throws": [],
+          "annotations": [],
+          "parameters": [],
+          "default": false,
+          "bridge": false,
+          "synthetic": false,
+          "constant": "16"
+        },
+        {
+          "kind": "method",
+          "name": "get",
+          "descriptor": "(Ljava/lang/Object;)Ljava/lang/Object;",
+          "signature": "(TK;)TV;",
+          "modifiers": ["public", "abstract"],
+          "throws": ["java.io.IOException"],
+          "annotations": [
+            {
+              "type": "Lproxygen/fixture/v1/Marker;",
+              "elements": [
+                {
+                  "name": "value",
+                  "value": {
+                    "kind": "string",
+                    "text": "get"
+                  }
+                },
+                {
+                  "name": "level",
+                  "value": {
+                    "kind": "enum",
+                    "text": "Lproxygen/fixture/v1/Level;.HIGH"
+                  }
+                }
+              ]
+            }
+          ],
+          "parameters": ["key"],
+          "default": false,
+          "bridge": false,
+          "synthetic": false,
+          "constant": null
+        },
+        {
+          "kind": "method",
+          "name": "get",
+          "descriptor": "(Ljava/lang/Object;I)Ljava/lang/Object;",
+          "signature": "(TK;I)TV;",
+          "modifiers": ["public", "abstract"],
+          "throws": ["java.io.IOException"],
+          "annotations": [],
+          "parameters": ["key", "index"],
+          "default": false,
+          "bridge": false,
+          "synthetic": false,
+          "constant": null
+        },
+        {
+          "kind": "method",
+          "name": "isEmpty",
+          "descriptor": "()Z",
+          "signature": null,
+          "modifiers": ["public"],
+          "throws": [],
+          "annotations": [],
+          "parameters": [],
+          "default": true,
+          "bridge": false,
+          "synthetic": false,
+          "constant": null
+        },
+        {
+          "kind": "method",
+          "name": "max",
+          "descriptor": "(Ljava/lang/Comparable;Ljava/lang/Comparable;)Ljava/lang/Comparable;",
+          "signature": "<T::Ljava/lang/Comparable<TT;>;>(TT;TT;)TT;",
+          "modifiers": ["public", "abstract"],
+          "throws": [],
+          "annotations": [],
+          "parameters": ["a", "b"],
+          "default": false,
+          "bridge": false,
+          "synthetic": false,
+          "constant": null
+        },
+        {
+          "kind": "method",
+          "name": "put",
+          "descriptor": "(Ljava/lang/Object;Ljava/lang/Object;[B)V",
+          "signature": "(TK;TV;[B)V",
+          "modifiers": ["public", "abstract"],
+          "throws": ["java.io.IOException", "java.lang.InterruptedException"],
+          "annotations": [],
+          "parameters": ["key", "value", "payload"],
+          "default": false,
+          "bridge": false,
+          "synthetic": false,
+          "constant": null
+        },
+        {
+          "kind": "method",
+          "name": "size",
+          "descriptor": "()J",
+          "signature": null,
+          "modifiers": ["public", "abstract"],
+          "throws": [],
+          "annotations": [],
+          "parameters": [],
+          "default": false,
+          "bridge": false,
+          "synthetic": false,
+          "constant": null
+        },
+        {
+          "kind": "method",
+          "name": "values",
+          "descriptor": "()Ljava/util/List;",
+          "signature": "()Ljava/util/List<TV;>;",
+          "modifiers": ["public", "abstract"],
+          "throws": [],
+          "annotations": [],
+          "parameters": [],
+          "default": false,
+          "bridge": false,
+          "synthetic": false,
+          "constant": null
+        }
+      ],
+      "outer": null
+    },
+    {
+      "fqn": "proxygen.fixture.v1.SampleApiBase",
+      "kind": "class",
+      "modifiers": ["public", "abstract"],
+      "signature": "<K:Ljava/lang/Object;V:Ljava/lang/Object;>Ljava/lang/Object;",
+      "super": "java.lang.Object",
+      "interfaces": [],
+      "annotations": [],
+      "members": [],
+      "outer": null
+    },
+    {
+      "fqn": "proxygen.fixture.v1.SampleApiImpl",
+      "kind": "class",
+      "modifiers": ["public"],
+      "signature": "<K:Ljava/lang/Object;V:Ljava/lang/Object;>Ljava/lang/Object;Lproxygen/fixture/v1/SampleApi<TK;TV;>;",
+      "super": "java.lang.Object",
+      "interfaces": ["proxygen.fixture.v1.SampleApi"],
+      "annotations": [
+        {
+          "type": "Lproxygen/fixture/v1/Marker;",
+          "elements": [
+            {
+              "name": "value",
+              "value": {
+                "kind": "string",
+                "text": "baseline"
+              }
+            },
+            {
+              "name": "level",
+              "value": {
+                "kind": "enum",
+                "text": "Lproxygen/fixture/v1/Level;.LOW"
+              }
+            },
+            {
+              "name": "type",
+              "value": {
+                "kind": "class",
+                "text": "Lproxygen/fixture/v1/SampleApiImpl;"
+              }
+            }
+          ]
+        }
+      ],
+      "members": [
+        {
+          "kind": "field",
+          "name": "TAG",
+          "descriptor": "Ljava/lang/String;",
+          "signature": null,
+          "modifiers": ["public", "static", "final"],
+          "throws": [],
+          "annotations": [],
+          "parameters": [],
+          "default": false,
+          "bridge": false,
+          "synthetic": false,
+          "constant": "sample"
+        },
+        {
+          "kind": "field",
+          "name": "total",
+          "descriptor": "J",
+          "signature": null,
+          "modifiers": ["public"],
+          "throws": [],
+          "annotations": [],
+          "parameters": [],
+          "default": false,
+          "bridge": false,
+          "synthetic": false,
+          "constant": null
+        },
+        {
+          "kind": "constructor",
+          "name": "<init>",
+          "descriptor": "(J)V",
+          "signature": null,
+          "modifiers": ["public"],
+          "throws": [],
+          "annotations": [],
+          "parameters": ["handle"],
+          "default": false,
+          "bridge": false,
+          "synthetic": false,
+          "constant": null
+        },
+        {
+          "kind": "method",
+          "name": "get",
+          "descriptor": "(Ljava/lang/Object;)Ljava/lang/Object;",
+          "signature": "(TK;)TV;",
+          "modifiers": ["public"],
+          "throws": ["java.io.IOException"],
+          "annotations": [],
+          "parameters": ["key"],
+          "default": false,
+          "bridge": false,
+          "synthetic": false,
+          "constant": null
+        },
+        {
+          "kind": "method",
+          "name": "get",
+          "descriptor": "(Ljava/lang/Object;I)Ljava/lang/Object;",
+          "signature": "(TK;I)TV;",
+          "modifiers": ["public"],
+          "throws": ["java.io.IOException"],
+          "annotations": [],
+          "parameters": ["key", "index"],
+          "default": false,
+          "bridge": false,
+          "synthetic": false,
+          "constant": null
+        },
+        {
+          "kind": "method",
+          "name": "max",
+          "descriptor": "(Ljava/lang/Comparable;Ljava/lang/Comparable;)Ljava/lang/Comparable;",
+          "signature": "<T::Ljava/lang/Comparable<TT;>;>(TT;TT;)TT;",
+          "modifiers": ["public"],
+          "throws": [],
+          "annotations": [],
+          "parameters": ["a", "b"],
+          "default": false,
+          "bridge": false,
+          "synthetic": false,
+          "constant": null
+        },
+        {
+          "kind": "method",
+          "name": "put",
+          "descriptor": "(Ljava/lang/Object;Ljava/lang/Object;[B)V",
+          "signature": "(TK;TV;[B)V",
+          "modifiers": ["public"],
+          "throws": ["java.io.IOException", "java.lang.InterruptedException"],
+          "annotations": [],
+          "parameters": ["key", "value", "payload"],
+          "default": false,
+          "bridge": false,
+          "synthetic": false,
+          "constant": null
+        },
+        {
+          "kind": "method",
+          "name": "size",
+          "descriptor": "()J",
+          "signature": null,
+          "modifiers": ["public"],
+          "throws": [],
+          "annotations": [],
+          "parameters": [],
+          "default": false,
+          "bridge": false,
+          "synthetic": false,
+          "constant": null
+        },
+        {
+          "kind": "method",
+          "name": "values",
+          "descriptor": "()Ljava/util/List;",
+          "signature": "()Ljava/util/List<TV;>;",
+          "modifiers": ["public"],
+          "throws": [],
+          "annotations": [],
+          "parameters": [],
+          "default": false,
+          "bridge": false,
+          "synthetic": false,
+          "constant": null
+        },
+        {
+          "kind": "nested",
+          "name": "Entry",
+          "descriptor": "Lproxygen/fixture/v1/SampleApiImpl$Entry;",
+          "signature": null,
+          "modifiers": ["public", "final"],
+          "throws": [],
+          "annotations": [],
+          "parameters": [],
+          "default": false,
+          "bridge": false,
+          "synthetic": false,
+          "constant": null
+        }
+      ],
+      "outer": null
+    },
+    {
+      "fqn": "proxygen.fixture.v1.SampleApiImpl.Entry",
+      "kind": "class",
+      "modifiers": ["public", "final"],
+      "signature": null,
+      "super": "java.lang.Object",
+      "interfaces": [],
+      "annotations": [],
+      "members": [
+        {
+          "kind": "field",
+          "name": "key",
+          "descriptor": "J",
+          "signature": null,
+          "modifiers": ["public"],
+          "throws": [],
+          "annotations": [],
+          "parameters": [],
+          "default": false,
+          "bridge": false,
+          "synthetic": false,
+          "constant": null
+        },
+        {
+          "kind": "constructor",
+          "name": "<init>",
+          "descriptor": "(J)V",
+          "signature": null,
+          "modifiers": ["public"],
+          "throws": [],
+          "annotations": [],
+          "parameters": ["key"],
+          "default": false,
+          "bridge": false,
+          "synthetic": false,
+          "constant": null
+        }
+      ],
+      "outer": "proxygen.fixture.v1.SampleApiImpl"
+    }
+  ],
+  "sha256": "841205fb160f5681011b7d724ba0393193491d7093973431a22f7c8d4d37471b"
+}

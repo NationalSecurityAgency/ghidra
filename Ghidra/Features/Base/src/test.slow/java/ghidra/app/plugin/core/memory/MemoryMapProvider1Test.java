@@ -81,8 +81,6 @@ public class MemoryMapProvider1Test extends AbstractGhidraHeadedIntegrationTest 
 
 	@Before
 	public void setUp() throws Exception {
-
-		ghidra.program.database.mem.MemoryMapDB.setMappedOracleForTests(true);
 		setErrorGUIEnabled(true);
 
 		program = buildProgram("notepad");
@@ -103,7 +101,6 @@ public class MemoryMapProvider1Test extends AbstractGhidraHeadedIntegrationTest 
 
 	@After
 	public void tearDown() throws Exception {
-		ghidra.program.database.mem.MemoryMapDB.setMappedOracleForTests(false);
 		env.release(program);
 		env.dispose();
 	}

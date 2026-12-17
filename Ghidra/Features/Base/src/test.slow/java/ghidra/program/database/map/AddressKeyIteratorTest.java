@@ -52,7 +52,6 @@ public class AddressKeyIteratorTest extends AbstractGhidraHeadedIntegrationTest 
 
 	@Before
 	public void setUp() throws Exception {
-		ghidra.program.database.mem.MemoryMapDB.setMappedOracleForTests(true);
 		program = createDefaultProgram(testName.getMethodName(), ProgramBuilder._TOY, this);
 		space = program.getAddressFactory().getDefaultAddressSpace();
 		memMap = program.getMemory();
@@ -106,7 +105,6 @@ public class AddressKeyIteratorTest extends AbstractGhidraHeadedIntegrationTest 
 
 	@After
 	public void tearDown() throws Exception {
-		ghidra.program.database.mem.MemoryMapDB.setMappedOracleForTests(false);
 		program.endTransaction(transactionID, true);
 		program.release(this);
 	}

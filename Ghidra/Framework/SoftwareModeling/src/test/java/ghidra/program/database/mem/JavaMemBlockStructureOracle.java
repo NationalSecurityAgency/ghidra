@@ -27,28 +27,22 @@ import ghidra.program.model.mem.MemoryBlockException;
 import ghidra.program.model.mem.MemoryBlockType;
 
 /**
- * T1 LS-1 C2g (DA188): the original Java algorithms for the five structure operations, restored
- * to the product tree and used <b>only while the native memory switch is off</b>
- * ({@code ghidra.db.nativeMem.enabled=false}).
+ * T1 LS-1 C7: the original Java algorithms for the five structure operations, moved out of the
+ * product tree. The product has no Java structure path any more: every operation goes through
+ * the kernel plan/commit/rebuild sequence in {@code MemoryMapDB.runStructure}, which returns
+ * normally only after the kernel committed the operation.
  * <p>
- * With the switch on, every structure operation goes through the kernel plan/commit/rebuild
- * sequence in {@code MemoryMapDB.tryNativeStructure}, and an unavailable kernel, a latched handle
- * or a missing table projection fails explicitly (DA187 D-2/D-5/D-6). This class is never a
- * switch-on fallback: {@code MemoryMapDB.tryNativeStructure} returns {@code false} for the
- * switch-off case, and only then does {@code MemoryBlockDB} ask
- * {@code MemoryMapDB.requireStructureOracle()} for the Java algorithm.
- * <p>
- * The algorithms and precondition order/messages are the ones C2b moved to the test-tree
- * {@code MemBlockStructureOracle}, which now delegates here.
+ * This class is test-tree only. A comparison test invokes the algorithms here directly on a
+ * second environment and compares the rows, exception texts and event order with the kernel's
+ * result. Nothing in {@code src/main} may reference it (C7 Scope-A gate).
  */
-final class JavaMemBlockStructureOracle implements MemoryMapDB.StructureOracle {
+final class JavaMemBlockStructureOracle {
 
 	static final JavaMemBlockStructureOracle INSTANCE = new JavaMemBlockStructureOracle();
 
 	private JavaMemBlockStructureOracle() {
 	}
 
-	@Override
 	public void delete(MemoryBlockDB block) throws IOException {
 		block.detachStructureNativeImage();
 		for (SubMemoryBlock subBlock : block.getStructureSubBlocks()) {
@@ -58,7 +52,6 @@ final class JavaMemBlockStructureOracle implements MemoryMapDB.StructureOracle {
 		block.invalidateStructureBlock();
 	}
 
-	@Override
 	public MemoryBlockDB split(MemoryBlockDB block, Address addr)
 			throws IOException, MemoryBlockException {
 		// Original MemoryMapDB.split preconditions, in their original order and texts.
@@ -129,7 +122,6 @@ final class JavaMemBlockStructureOracle implements MemoryMapDB.StructureOracle {
 		throw new IllegalArgumentException("offset " + offset + " not in this block");
 	}
 
-	@Override
 	public void initializeBlock(MemoryBlockDB block, byte initialValue)
 			throws IOException, MemoryBlockException {
 		// Original MemoryMapDB.convertToInitialized preconditions.
@@ -176,7 +168,6 @@ final class JavaMemBlockStructureOracle implements MemoryMapDB.StructureOracle {
 		subBlocks.add(new BufferSubMemoryBlock(adapter, subBlockRecord));
 	}
 
-	@Override
 	public void join(MemoryBlockDB block, MemoryBlockDB other)
 			throws IOException, MemoryBlockException {
 		// Original MemoryMapDB.checkPreconditionsForJoining preconditions.
@@ -230,7 +221,6 @@ final class JavaMemBlockStructureOracle implements MemoryMapDB.StructureOracle {
 		}
 	}
 
-	@Override
 	public void uninitializeBlock(MemoryBlockDB block) throws IOException, MemoryBlockException {
 		// Original MemoryMapDB.convertToUninitialized preconditions.
 		if (!block.isInitialized()) {

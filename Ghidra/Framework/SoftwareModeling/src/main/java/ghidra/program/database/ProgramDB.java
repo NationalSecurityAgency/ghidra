@@ -692,7 +692,7 @@ public class ProgramDB extends DomainObjectAdapterDB implements Program, ChangeM
 		String value = System.getProperty(NATIVE_CODE_EVENTS_PROPERTY);
 		if (value == null) {
 			MemoryMapDB memory = getMemory();
-			return memory != null && memory.isNativeMemEnabled();
+			return memory != null && memory.isNativeMemoryRuntimeActive();
 		}
 		return Boolean.parseBoolean(value.trim());
 	}
@@ -738,7 +738,7 @@ public class ProgramDB extends DomainObjectAdapterDB implements Program, ChangeM
 		}
 		getLock().expectWriteLock();
 		MemoryMapDB memory = getMemory();
-		if (memory == null || !memory.isNativeMemEnabled()) {
+		if (memory == null || !memory.isNativeMemoryRuntimeActive()) {
 			return SEQUENCE_UNAVAILABLE;
 		}
 		long manager = memory.getNativeBufferMgrHandle();

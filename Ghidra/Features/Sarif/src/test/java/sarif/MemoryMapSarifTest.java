@@ -87,7 +87,6 @@ public class MemoryMapSarifTest extends AbstractSarifTest {
 	@Test
 	public void testCreateBitMappedBlock() throws Exception {
 		Memory mem = program.getMemory();
-		ghidra.program.database.mem.MemoryMapDB.setMappedOracleForTests(true);
 		MemoryBlock bitBlock = mem.createBitMappedBlock("bit", addr(0x4000), addr(0xf00), 0x1000, false);
 		addrSet.add(bitBlock.getAddressRange());
 
@@ -97,13 +96,11 @@ public class MemoryMapSarifTest extends AbstractSarifTest {
 
 		AddressSetView differences = programDiff.getDifferences(monitor);
 		assert (differences.isEmpty());
-		ghidra.program.database.mem.MemoryMapDB.setMappedOracleForTests(false);
 	}
 
 	@Test
 	public void testCreateByteMappedBlock() throws Exception {
 		Memory mem = program.getMemory();
-		ghidra.program.database.mem.MemoryMapDB.setMappedOracleForTests(true);
 		MemoryBlock byteBlock = mem.createByteMappedBlock("byte", addr(0x4000), addr(0xf00), 0x200, false);
 		addrSet.add(byteBlock.getAddressRange());
 
@@ -113,7 +110,6 @@ public class MemoryMapSarifTest extends AbstractSarifTest {
 
 		AddressSetView differences = programDiff.getDifferences(monitor);
 		assert (differences.isEmpty());
-		ghidra.program.database.mem.MemoryMapDB.setMappedOracleForTests(false);
 	}
 	
 

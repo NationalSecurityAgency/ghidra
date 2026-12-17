@@ -1,0 +1,5117 @@
+{
+  "format": "ghidra.proxy.plan/1",
+  "apiSet": "ls1-memory",
+  "inputs": {
+    "manifest": "docs/programdb/proxy/manifest/ls1-memory-v1.json",
+    "baseline": "docs/programdb/proxy/baseline.lock",
+    "delta": "docs/programdb/proxy/t1-delta.json"
+  },
+  "notes": [
+    "M1 只做 conform/mirror：没有任何类进入 proxy，因此本轮不写 route=wire，也不生成产品 proxy。",
+    "mode 取值：conform（存量手写壳）、mirror（接口只冻结）、proxy（Mode B，未启用）、unsupported（未 wire 成员，未启用）。",
+    "M2/M3/M4 的 base/flipAfter 只是登记，切换前必须满足 R3 的七条。",
+    "members 逐条来自已冻结清单的 declared 面（fields/methods/constructors，nested 除外）；字段也用 method 键承载名字以通过 Plan 的孤儿校验。"
+  ],
+  "classes": [
+    {
+      "fqn": "ghidra.program.database.mem.AddressSourceInfo",
+      "kind": "class",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "fqn": "ghidra.program.database.mem.ByteMappingScheme",
+      "kind": "class",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "fqn": "ghidra.program.database.mem.FileBytes",
+      "kind": "class",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "fqn": "ghidra.program.database.mem.MemoryBlockDB",
+      "kind": "class",
+      "mode": "proxy",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "T1 Mode B：M2 结构落地（staging：46 个面成员全部 unsupported，产品树未切换）",
+      "removal": "生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）",
+      "migrateTo": "proxy",
+      "base": "ghidra.program.database.mem.MemoryBlockDBBase",
+      "flipAfter": "M2（R1：首个 Mode B）",
+      "helper": "ghidra.program.database.mem.MemoryBlockDBWire",
+      "handle": "MemoryBlockHandle",
+      "constructors": [
+        {
+          "descriptor": "(Lghidra/program/database/mem/MemoryMapDBAdapter;Ldb/DBRecord;Ljava/util/List;)V",
+          "access": "package",
+          "route": "delegate",
+          "parameters": [
+            "adapter",
+            "record",
+            "subBlocks"
+          ]
+        }
+      ]
+    },
+    {
+      "fqn": "ghidra.program.database.mem.MemoryMapDBAdapterV3",
+      "kind": "class",
+      "mode": "proxy",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "M4 staging: V3 Mode B (abstract Base, 3 protected wires, no casts)",
+      "removal": "生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）",
+      "migrateTo": "proxy",
+      "base": "ghidra.program.database.mem.MemoryMapDBAdapterV3Base",
+      "flipAfter": "M4（C8/C11 之后）",
+      "helper": "ghidra.program.database.mem.MemoryMapDBAdapterV3Wire",
+      "handle": "MemoryMapAdapterHandle",
+      "constructors": [
+        {
+          "descriptor": "(Ldb/DBHandle;Lghidra/program/database/mem/MemoryMapDB;JZ)V",
+          "access": "public",
+          "route": "delegate",
+          "parameters": [
+            "dbHandle",
+            "memMap",
+            "maxSubBlockSize",
+            "create"
+          ]
+        }
+      ]
+    },
+    {
+      "fqn": "ghidra.program.model.mem.ByteMemBufferImpl",
+      "kind": "class",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "fqn": "ghidra.program.model.mem.DumbMemBufferImpl",
+      "kind": "class",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "fqn": "ghidra.program.model.mem.InvalidAddressException",
+      "kind": "class",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "fqn": "ghidra.program.model.mem.MemBuffer",
+      "kind": "interface",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "fqn": "ghidra.program.model.mem.MemBufferInputStream",
+      "kind": "class",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "fqn": "ghidra.program.model.mem.MemBufferMixin",
+      "kind": "interface",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "fqn": "ghidra.program.model.mem.Memory",
+      "kind": "interface",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "fqn": "ghidra.program.model.mem.MemoryAccessException",
+      "kind": "class",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "fqn": "ghidra.program.model.mem.MemoryBlock",
+      "kind": "interface",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "fqn": "ghidra.program.model.mem.MemoryBlockException",
+      "kind": "class",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "fqn": "ghidra.program.model.mem.MemoryBlockListener",
+      "kind": "interface",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "fqn": "ghidra.program.model.mem.MemoryBlockSourceInfo",
+      "kind": "interface",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "fqn": "ghidra.program.model.mem.MemoryBlockStub",
+      "kind": "class",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "fqn": "ghidra.program.model.mem.MemoryBlockType",
+      "kind": "enum",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "fqn": "ghidra.program.model.mem.MemoryBufferImpl",
+      "kind": "class",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "fqn": "ghidra.program.model.mem.MemoryConflictException",
+      "kind": "class",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "fqn": "ghidra.program.model.mem.MemoryConstants",
+      "kind": "interface",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "fqn": "ghidra.program.model.mem.MutableMemBuffer",
+      "kind": "interface",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "fqn": "ghidra.program.model.mem.StubMemory",
+      "kind": "class",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "fqn": "ghidra.program.model.mem.WrappedMemBuffer",
+      "kind": "class",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "fqn": "ghidra.program.database.mem.MemoryMapDB",
+      "mode": "proxy",
+      "base": "ghidra.program.database.mem.MemoryMapDBBase",
+      "helper": "ghidra.program.database.mem.MemoryMapDBWire",
+      "handle": "MemoryMapHandle",
+      "backends": [
+        "java"
+      ],
+      "terminal": "M3 selftest/staging：MemoryMapDB Mode B（静态继承 / 包构造器 / 嵌套类留 Base）",
+      "constructors": [
+        {
+          "descriptor": "(Ldb/DBHandle;Lghidra/program/database/map/AddressMapDB;Lghidra/framework/data/OpenMode;ZLghidra/util/Lock;Lghidra/util/task/TaskMonitor;)V",
+          "access": "public",
+          "route": "delegate",
+          "parameters": [
+            "handle",
+            "addrMap",
+            "openMode",
+            "isBigEndian",
+            "lock",
+            "monitor"
+          ]
+        },
+        {
+          "descriptor": "(Ldb/DBHandle;Lghidra/program/database/map/AddressMapDB;ZLghidra/util/Lock;)V",
+          "access": "package",
+          "route": "delegate",
+          "parameters": [
+            "handle",
+            "addrMap",
+            "isBigEndian",
+            "lock"
+          ]
+        }
+      ]
+    }
+  ],
+  "members": [
+    {
+      "class": "ghidra.program.database.mem.AddressSourceInfo",
+      "method": "<init>",
+      "kind": "constructor",
+      "descriptor": "(Lghidra/program/model/mem/Memory;Lghidra/program/model/address/Address;Lghidra/program/model/mem/MemoryBlock;)V",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.database.mem.AddressSourceInfo",
+      "method": "getAddress",
+      "kind": "method",
+      "descriptor": "()Lghidra/program/model/address/Address;",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.database.mem.AddressSourceInfo",
+      "method": "getFileName",
+      "kind": "method",
+      "descriptor": "()Ljava/lang/String;",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.database.mem.AddressSourceInfo",
+      "method": "getFileOffset",
+      "kind": "method",
+      "descriptor": "()J",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.database.mem.AddressSourceInfo",
+      "method": "getMemoryBlockSourceInfo",
+      "kind": "method",
+      "descriptor": "()Lghidra/program/model/mem/MemoryBlockSourceInfo;",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.database.mem.AddressSourceInfo",
+      "method": "getOriginalValue",
+      "kind": "method",
+      "descriptor": "()B",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.database.mem.ByteMappingScheme",
+      "method": "<init>",
+      "kind": "constructor",
+      "descriptor": "(II)V",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.database.mem.ByteMappingScheme",
+      "method": "<init>",
+      "kind": "constructor",
+      "descriptor": "(Ljava/lang/String;)V",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.database.mem.ByteMappingScheme",
+      "method": "getMappedByteCount",
+      "kind": "method",
+      "descriptor": "()I",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.database.mem.ByteMappingScheme",
+      "method": "getMappedSourceAddress",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;J)Lghidra/program/model/address/Address;",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.database.mem.ByteMappingScheme",
+      "method": "getMappedSourceByteCount",
+      "kind": "method",
+      "descriptor": "()I",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.database.mem.ByteMappingScheme",
+      "method": "isOneToOneMapping",
+      "kind": "method",
+      "descriptor": "()Z",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.database.mem.ByteMappingScheme",
+      "method": "toString",
+      "kind": "method",
+      "descriptor": "()Ljava/lang/String;",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.database.mem.FileBytes",
+      "method": "<init>",
+      "kind": "constructor",
+      "descriptor": "(Lghidra/program/database/mem/FileBytesAdapter;Ldb/DBRecord;)V",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.database.mem.FileBytes",
+      "method": "equals",
+      "kind": "method",
+      "descriptor": "(Ljava/lang/Object;)Z",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.database.mem.FileBytes",
+      "method": "getFileOffset",
+      "kind": "method",
+      "descriptor": "()J",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.database.mem.FileBytes",
+      "method": "getFilename",
+      "kind": "method",
+      "descriptor": "()Ljava/lang/String;",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.database.mem.FileBytes",
+      "method": "getModifiedByte",
+      "kind": "method",
+      "descriptor": "(J)B",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.database.mem.FileBytes",
+      "method": "getModifiedBytes",
+      "kind": "method",
+      "descriptor": "(J[B)I",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.database.mem.FileBytes",
+      "method": "getModifiedBytes",
+      "kind": "method",
+      "descriptor": "(J[BII)I",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.database.mem.FileBytes",
+      "method": "getOriginalByte",
+      "kind": "method",
+      "descriptor": "(J)B",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.database.mem.FileBytes",
+      "method": "getOriginalBytes",
+      "kind": "method",
+      "descriptor": "(J[B)I",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.database.mem.FileBytes",
+      "method": "getOriginalBytes",
+      "kind": "method",
+      "descriptor": "(J[BII)I",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.database.mem.FileBytes",
+      "method": "getSize",
+      "kind": "method",
+      "descriptor": "()J",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.database.mem.FileBytes",
+      "method": "hashCode",
+      "kind": "method",
+      "descriptor": "()I",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.database.mem.FileBytes",
+      "method": "toString",
+      "kind": "method",
+      "descriptor": "()Ljava/lang/String;",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryBlockDB",
+      "method": "memMap",
+      "kind": "field",
+      "descriptor": "Lghidra/program/database/mem/MemoryMapDB;",
+      "mode": "proxy",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
+      "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryBlockDB",
+      "method": "record",
+      "kind": "field",
+      "descriptor": "Ldb/DBRecord;",
+      "mode": "proxy",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
+      "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryBlockDB",
+      "method": "compareTo",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/mem/MemoryBlock;)I",
+      "route": "wire",
+      "mode": "proxy",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
+      "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryBlockDB",
+      "method": "compareTo",
+      "kind": "method",
+      "descriptor": "(Ljava/lang/Object;)I",
+      "route": "wire",
+      "mode": "proxy",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
+      "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryBlockDB",
+      "method": "contains",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;)Z",
+      "route": "wire",
+      "mode": "proxy",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
+      "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryBlockDB",
+      "method": "getAddressRange",
+      "kind": "method",
+      "descriptor": "()Lghidra/program/model/address/AddressRange;",
+      "route": "wire",
+      "mode": "proxy",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
+      "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryBlockDB",
+      "method": "getBlockOffset",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;)J",
+      "route": "wire",
+      "mode": "proxy",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
+      "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryBlockDB",
+      "method": "getByte",
+      "kind": "method",
+      "descriptor": "(J)B",
+      "route": "wire",
+      "mode": "proxy",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
+      "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryBlockDB",
+      "method": "getByte",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;)B",
+      "route": "wire",
+      "mode": "proxy",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
+      "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryBlockDB",
+      "method": "getBytes",
+      "kind": "method",
+      "descriptor": "(J[BII)I",
+      "route": "wire",
+      "mode": "proxy",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
+      "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryBlockDB",
+      "method": "getBytes",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;[B)I",
+      "route": "wire",
+      "mode": "proxy",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
+      "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryBlockDB",
+      "method": "getBytes",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;[BII)I",
+      "route": "wire",
+      "mode": "proxy",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
+      "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryBlockDB",
+      "method": "getComment",
+      "kind": "method",
+      "descriptor": "()Ljava/lang/String;",
+      "route": "wire",
+      "mode": "proxy",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
+      "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryBlockDB",
+      "method": "getData",
+      "kind": "method",
+      "descriptor": "()Ljava/io/InputStream;",
+      "route": "wire",
+      "mode": "proxy",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
+      "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryBlockDB",
+      "method": "getEnd",
+      "kind": "method",
+      "descriptor": "()Lghidra/program/model/address/Address;",
+      "route": "wire",
+      "mode": "proxy",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
+      "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryBlockDB",
+      "method": "getFlags",
+      "kind": "method",
+      "descriptor": "()I",
+      "route": "wire",
+      "mode": "proxy",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
+      "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryBlockDB",
+      "method": "getName",
+      "kind": "method",
+      "descriptor": "()Ljava/lang/String;",
+      "route": "wire",
+      "mode": "proxy",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
+      "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryBlockDB",
+      "method": "getSize",
+      "kind": "method",
+      "descriptor": "()J",
+      "route": "wire",
+      "mode": "proxy",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
+      "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryBlockDB",
+      "method": "getSizeAsBigInteger",
+      "kind": "method",
+      "descriptor": "()Ljava/math/BigInteger;",
+      "route": "wire",
+      "mode": "proxy",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
+      "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryBlockDB",
+      "method": "getSourceInfos",
+      "kind": "method",
+      "descriptor": "()Ljava/util/List;",
+      "route": "wire",
+      "mode": "proxy",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
+      "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryBlockDB",
+      "method": "getSourceName",
+      "kind": "method",
+      "descriptor": "()Ljava/lang/String;",
+      "route": "wire",
+      "mode": "proxy",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
+      "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryBlockDB",
+      "method": "getStart",
+      "kind": "method",
+      "descriptor": "()Lghidra/program/model/address/Address;",
+      "route": "wire",
+      "mode": "proxy",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
+      "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryBlockDB",
+      "method": "getType",
+      "kind": "method",
+      "descriptor": "()Lghidra/program/model/mem/MemoryBlockType;",
+      "route": "wire",
+      "mode": "proxy",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
+      "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryBlockDB",
+      "method": "invalidate",
+      "kind": "method",
+      "descriptor": "()V",
+      "route": "wire",
+      "mode": "proxy",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
+      "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryBlockDB",
+      "method": "isArtificial",
+      "kind": "method",
+      "descriptor": "()Z",
+      "route": "wire",
+      "mode": "proxy",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
+      "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryBlockDB",
+      "method": "isExecute",
+      "kind": "method",
+      "descriptor": "()Z",
+      "route": "wire",
+      "mode": "proxy",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
+      "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryBlockDB",
+      "method": "isInitialized",
+      "kind": "method",
+      "descriptor": "()Z",
+      "route": "wire",
+      "mode": "proxy",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
+      "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryBlockDB",
+      "method": "isLoaded",
+      "kind": "method",
+      "descriptor": "()Z",
+      "route": "wire",
+      "mode": "proxy",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
+      "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryBlockDB",
+      "method": "isMapped",
+      "kind": "method",
+      "descriptor": "()Z",
+      "route": "wire",
+      "mode": "proxy",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
+      "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryBlockDB",
+      "method": "isOverlay",
+      "kind": "method",
+      "descriptor": "()Z",
+      "route": "wire",
+      "mode": "proxy",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
+      "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryBlockDB",
+      "method": "isRead",
+      "kind": "method",
+      "descriptor": "()Z",
+      "route": "wire",
+      "mode": "proxy",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
+      "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryBlockDB",
+      "method": "isVolatile",
+      "kind": "method",
+      "descriptor": "()Z",
+      "route": "wire",
+      "mode": "proxy",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
+      "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryBlockDB",
+      "method": "isWrite",
+      "kind": "method",
+      "descriptor": "()Z",
+      "route": "wire",
+      "mode": "proxy",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
+      "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryBlockDB",
+      "method": "putByte",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;B)V",
+      "route": "wire",
+      "mode": "proxy",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
+      "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryBlockDB",
+      "method": "putBytes",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;[B)I",
+      "route": "wire",
+      "mode": "proxy",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
+      "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryBlockDB",
+      "method": "putBytes",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;[BII)I",
+      "route": "wire",
+      "mode": "proxy",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
+      "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryBlockDB",
+      "method": "setArtificial",
+      "kind": "method",
+      "descriptor": "(Z)V",
+      "route": "wire",
+      "mode": "proxy",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
+      "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryBlockDB",
+      "method": "setComment",
+      "kind": "method",
+      "descriptor": "(Ljava/lang/String;)V",
+      "route": "wire",
+      "mode": "proxy",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
+      "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryBlockDB",
+      "method": "setExecute",
+      "kind": "method",
+      "descriptor": "(Z)V",
+      "route": "wire",
+      "mode": "proxy",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
+      "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryBlockDB",
+      "method": "setName",
+      "kind": "method",
+      "descriptor": "(Ljava/lang/String;)V",
+      "route": "wire",
+      "mode": "proxy",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
+      "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryBlockDB",
+      "method": "setPermissions",
+      "kind": "method",
+      "descriptor": "(ZZZ)V",
+      "route": "wire",
+      "mode": "proxy",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
+      "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryBlockDB",
+      "method": "setRead",
+      "kind": "method",
+      "descriptor": "(Z)V",
+      "route": "wire",
+      "mode": "proxy",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
+      "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryBlockDB",
+      "method": "setSourceName",
+      "kind": "method",
+      "descriptor": "(Ljava/lang/String;)V",
+      "route": "wire",
+      "mode": "proxy",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
+      "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryBlockDB",
+      "method": "setVolatile",
+      "kind": "method",
+      "descriptor": "(Z)V",
+      "route": "wire",
+      "mode": "proxy",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
+      "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryBlockDB",
+      "method": "setWrite",
+      "kind": "method",
+      "descriptor": "(Z)V",
+      "route": "wire",
+      "mode": "proxy",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
+      "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryBlockDB",
+      "method": "toString",
+      "kind": "method",
+      "descriptor": "()Ljava/lang/String;",
+      "route": "wire",
+      "mode": "proxy",
+      "owner": "T1 LS-1 memory implementation (SoftwareModeling)",
+      "terminal": "随所属类：T1 Mode B 目标：本轮不执行，只登记切换条件",
+      "removal": "随所属类：生成类入库且 --verify-classes 绿后，删除手写壳并保留 XxxBase（零 public 成员）"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDBAdapterV3",
+      "method": "createBlock",
+      "descriptor": "(Ljava/lang/String;Lghidra/program/model/address/Address;JILjava/util/List;)Lghidra/program/database/mem/MemoryBlockDB;",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDBAdapterV3",
+      "method": "createFileBytesBlock",
+      "descriptor": "(Ljava/lang/String;Lghidra/program/model/address/Address;JLghidra/program/database/mem/FileBytes;JI)Lghidra/program/database/mem/MemoryBlockDB;",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDBAdapterV3",
+      "method": "updateSubBlockRecord",
+      "descriptor": "(Ldb/DBRecord;)V",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.model.mem.ByteMemBufferImpl",
+      "method": "<init>",
+      "kind": "constructor",
+      "descriptor": "(Lghidra/program/model/address/Address;[BZ)V",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.ByteMemBufferImpl",
+      "method": "<init>",
+      "kind": "constructor",
+      "descriptor": "(Lghidra/program/model/mem/Memory;Lghidra/program/model/address/Address;[BZ)V",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.ByteMemBufferImpl",
+      "method": "getAddress",
+      "kind": "method",
+      "descriptor": "()Lghidra/program/model/address/Address;",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.ByteMemBufferImpl",
+      "method": "getBigInteger",
+      "kind": "method",
+      "descriptor": "(IIZ)Ljava/math/BigInteger;",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.ByteMemBufferImpl",
+      "method": "getByte",
+      "kind": "method",
+      "descriptor": "(I)B",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.ByteMemBufferImpl",
+      "method": "getBytes",
+      "kind": "method",
+      "descriptor": "([BI)I",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.ByteMemBufferImpl",
+      "method": "getInt",
+      "kind": "method",
+      "descriptor": "(I)I",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.ByteMemBufferImpl",
+      "method": "getLength",
+      "kind": "method",
+      "descriptor": "()I",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.ByteMemBufferImpl",
+      "method": "getLong",
+      "kind": "method",
+      "descriptor": "(I)J",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.ByteMemBufferImpl",
+      "method": "getMemory",
+      "kind": "method",
+      "descriptor": "()Lghidra/program/model/mem/Memory;",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.ByteMemBufferImpl",
+      "method": "getShort",
+      "kind": "method",
+      "descriptor": "(I)S",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.ByteMemBufferImpl",
+      "method": "isBigEndian",
+      "kind": "method",
+      "descriptor": "()Z",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.DumbMemBufferImpl",
+      "method": "<init>",
+      "kind": "constructor",
+      "descriptor": "(Lghidra/program/model/mem/Memory;Lghidra/program/model/address/Address;)V",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.InvalidAddressException",
+      "method": "<init>",
+      "kind": "constructor",
+      "descriptor": "()V",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.InvalidAddressException",
+      "method": "<init>",
+      "kind": "constructor",
+      "descriptor": "(Ljava/lang/String;)V",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemBuffer",
+      "method": "getAddress",
+      "kind": "method",
+      "descriptor": "()Lghidra/program/model/address/Address;",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemBuffer",
+      "method": "getBigInteger",
+      "kind": "method",
+      "descriptor": "(IIZ)Ljava/math/BigInteger;",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemBuffer",
+      "method": "getByte",
+      "kind": "method",
+      "descriptor": "(I)B",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemBuffer",
+      "method": "getBytes",
+      "kind": "method",
+      "descriptor": "([BI)I",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemBuffer",
+      "method": "getInputStream",
+      "kind": "method",
+      "descriptor": "()Ljava/io/InputStream;",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemBuffer",
+      "method": "getInputStream",
+      "kind": "method",
+      "descriptor": "(II)Ljava/io/InputStream;",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemBuffer",
+      "method": "getInt",
+      "kind": "method",
+      "descriptor": "(I)I",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemBuffer",
+      "method": "getLanguage",
+      "kind": "method",
+      "descriptor": "()Lghidra/program/model/lang/Language;",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemBuffer",
+      "method": "getLong",
+      "kind": "method",
+      "descriptor": "(I)J",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemBuffer",
+      "method": "getMemory",
+      "kind": "method",
+      "descriptor": "()Lghidra/program/model/mem/Memory;",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemBuffer",
+      "method": "getShort",
+      "kind": "method",
+      "descriptor": "(I)S",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemBuffer",
+      "method": "getUnsignedByte",
+      "kind": "method",
+      "descriptor": "(I)I",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemBuffer",
+      "method": "getUnsignedInt",
+      "kind": "method",
+      "descriptor": "(I)J",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemBuffer",
+      "method": "getUnsignedShort",
+      "kind": "method",
+      "descriptor": "(I)I",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemBuffer",
+      "method": "getVarLengthInt",
+      "kind": "method",
+      "descriptor": "(II)I",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemBuffer",
+      "method": "getVarLengthUnsignedInt",
+      "kind": "method",
+      "descriptor": "(II)J",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemBuffer",
+      "method": "isBigEndian",
+      "kind": "method",
+      "descriptor": "()Z",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemBuffer",
+      "method": "isInitializedMemory",
+      "kind": "method",
+      "descriptor": "()Z",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemBufferInputStream",
+      "method": "<init>",
+      "kind": "constructor",
+      "descriptor": "(Lghidra/program/model/mem/MemBuffer;)V",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemBufferInputStream",
+      "method": "<init>",
+      "kind": "constructor",
+      "descriptor": "(Lghidra/program/model/mem/MemBuffer;II)V",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemBufferInputStream",
+      "method": "available",
+      "kind": "method",
+      "descriptor": "()I",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemBufferInputStream",
+      "method": "close",
+      "kind": "method",
+      "descriptor": "()V",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemBufferInputStream",
+      "method": "read",
+      "kind": "method",
+      "descriptor": "()I",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemBufferMixin",
+      "method": "getBigInteger",
+      "kind": "method",
+      "descriptor": "(IIZ)Ljava/math/BigInteger;",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemBufferMixin",
+      "method": "getByte",
+      "kind": "method",
+      "descriptor": "(I)B",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemBufferMixin",
+      "method": "getBytes",
+      "kind": "method",
+      "descriptor": "(Ljava/nio/ByteBuffer;I)I",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemBufferMixin",
+      "method": "getBytes",
+      "kind": "method",
+      "descriptor": "([BI)I",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemBufferMixin",
+      "method": "getBytesInFull",
+      "kind": "method",
+      "descriptor": "(II)Ljava/nio/ByteBuffer;",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemBufferMixin",
+      "method": "getInt",
+      "kind": "method",
+      "descriptor": "(I)I",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemBufferMixin",
+      "method": "getLong",
+      "kind": "method",
+      "descriptor": "(I)J",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemBufferMixin",
+      "method": "getShort",
+      "kind": "method",
+      "descriptor": "(I)S",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.Memory",
+      "method": "GBYTE",
+      "kind": "field",
+      "descriptor": "J",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.Memory",
+      "method": "GBYTE_SHIFT_FACTOR",
+      "kind": "field",
+      "descriptor": "I",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.Memory",
+      "method": "MAX_BINARY_SIZE",
+      "kind": "field",
+      "descriptor": "J",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.Memory",
+      "method": "MAX_BINARY_SIZE_GB",
+      "kind": "field",
+      "descriptor": "I",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.Memory",
+      "method": "MAX_BLOCK_SIZE",
+      "kind": "field",
+      "descriptor": "J",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.Memory",
+      "method": "MAX_BLOCK_SIZE_GB",
+      "kind": "field",
+      "descriptor": "I",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.Memory",
+      "method": "convertToInitialized",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/mem/MemoryBlock;B)Lghidra/program/model/mem/MemoryBlock;",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.Memory",
+      "method": "convertToUninitialized",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/mem/MemoryBlock;)Lghidra/program/model/mem/MemoryBlock;",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.Memory",
+      "method": "createBitMappedBlock",
+      "kind": "method",
+      "descriptor": "(Ljava/lang/String;Lghidra/program/model/address/Address;Lghidra/program/model/address/Address;JZ)Lghidra/program/model/mem/MemoryBlock;",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.Memory",
+      "method": "createBlock",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/mem/MemoryBlock;Ljava/lang/String;Lghidra/program/model/address/Address;J)Lghidra/program/model/mem/MemoryBlock;",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.Memory",
+      "method": "createByteMappedBlock",
+      "kind": "method",
+      "descriptor": "(Ljava/lang/String;Lghidra/program/model/address/Address;Lghidra/program/model/address/Address;JLghidra/program/database/mem/ByteMappingScheme;Z)Lghidra/program/model/mem/MemoryBlock;",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.Memory",
+      "method": "createByteMappedBlock",
+      "kind": "method",
+      "descriptor": "(Ljava/lang/String;Lghidra/program/model/address/Address;Lghidra/program/model/address/Address;JZ)Lghidra/program/model/mem/MemoryBlock;",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.Memory",
+      "method": "createFileBytes",
+      "kind": "method",
+      "descriptor": "(Ljava/lang/String;JJLjava/io/InputStream;Lghidra/util/task/TaskMonitor;)Lghidra/program/database/mem/FileBytes;",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.Memory",
+      "method": "createInitializedBlock",
+      "kind": "method",
+      "descriptor": "(Ljava/lang/String;Lghidra/program/model/address/Address;JBLghidra/util/task/TaskMonitor;Z)Lghidra/program/model/mem/MemoryBlock;",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.Memory",
+      "method": "createInitializedBlock",
+      "kind": "method",
+      "descriptor": "(Ljava/lang/String;Lghidra/program/model/address/Address;Lghidra/program/database/mem/FileBytes;JJZ)Lghidra/program/model/mem/MemoryBlock;",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.Memory",
+      "method": "createInitializedBlock",
+      "kind": "method",
+      "descriptor": "(Ljava/lang/String;Lghidra/program/model/address/Address;Ljava/io/InputStream;JLghidra/util/task/TaskMonitor;Z)Lghidra/program/model/mem/MemoryBlock;",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.Memory",
+      "method": "createUninitializedBlock",
+      "kind": "method",
+      "descriptor": "(Ljava/lang/String;Lghidra/program/model/address/Address;JZ)Lghidra/program/model/mem/MemoryBlock;",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.Memory",
+      "method": "deleteFileBytes",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/database/mem/FileBytes;)Z",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.Memory",
+      "method": "findBytes",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;Lghidra/program/model/address/Address;[B[BZLghidra/util/task/TaskMonitor;)Lghidra/program/model/address/Address;",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.Memory",
+      "method": "findBytes",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;[B[BZLghidra/util/task/TaskMonitor;)Lghidra/program/model/address/Address;",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.Memory",
+      "method": "getAddressSourceInfo",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;)Lghidra/program/database/mem/AddressSourceInfo;",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.Memory",
+      "method": "getAllFileBytes",
+      "kind": "method",
+      "descriptor": "()Ljava/util/List;",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.Memory",
+      "method": "getAllInitializedAddressSet",
+      "kind": "method",
+      "descriptor": "()Lghidra/program/model/address/AddressSetView;",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.Memory",
+      "method": "getBlock",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;)Lghidra/program/model/mem/MemoryBlock;",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.Memory",
+      "method": "getBlock",
+      "kind": "method",
+      "descriptor": "(Ljava/lang/String;)Lghidra/program/model/mem/MemoryBlock;",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.Memory",
+      "method": "getBlocks",
+      "kind": "method",
+      "descriptor": "()[Lghidra/program/model/mem/MemoryBlock;",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.Memory",
+      "method": "getByte",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;)B",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.Memory",
+      "method": "getBytes",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;[B)I",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.Memory",
+      "method": "getBytes",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;[BII)I",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.Memory",
+      "method": "getExecuteSet",
+      "kind": "method",
+      "descriptor": "()Lghidra/program/model/address/AddressSetView;",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.Memory",
+      "method": "getInt",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;)I",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.Memory",
+      "method": "getInt",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;Z)I",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.Memory",
+      "method": "getInts",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;[I)I",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.Memory",
+      "method": "getInts",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;[III)I",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.Memory",
+      "method": "getInts",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;[IIIZ)I",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.Memory",
+      "method": "getLoadedAndInitializedAddressSet",
+      "kind": "method",
+      "descriptor": "()Lghidra/program/model/address/AddressSetView;",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.Memory",
+      "method": "getLong",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;)J",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.Memory",
+      "method": "getLong",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;Z)J",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.Memory",
+      "method": "getLongs",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;[J)I",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.Memory",
+      "method": "getLongs",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;[JII)I",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.Memory",
+      "method": "getLongs",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;[JIIZ)I",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.Memory",
+      "method": "getProgram",
+      "kind": "method",
+      "descriptor": "()Lghidra/program/model/listing/Program;",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.Memory",
+      "method": "getShort",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;)S",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.Memory",
+      "method": "getShort",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;Z)S",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.Memory",
+      "method": "getShorts",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;[S)I",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.Memory",
+      "method": "getShorts",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;[SII)I",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.Memory",
+      "method": "getShorts",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;[SIIZ)I",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.Memory",
+      "method": "getSize",
+      "kind": "method",
+      "descriptor": "()J",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.Memory",
+      "method": "isBigEndian",
+      "kind": "method",
+      "descriptor": "()Z",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.Memory",
+      "method": "isExternalBlockAddress",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;)Z",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.Memory",
+      "method": "isValidMemoryBlockName",
+      "kind": "method",
+      "descriptor": "(Ljava/lang/String;)Z",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.Memory",
+      "method": "join",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/mem/MemoryBlock;Lghidra/program/model/mem/MemoryBlock;)Lghidra/program/model/mem/MemoryBlock;",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.Memory",
+      "method": "locateAddressesForFileBytesOffset",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/database/mem/FileBytes;J)Ljava/util/List;",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.Memory",
+      "method": "locateAddressesForFileOffset",
+      "kind": "method",
+      "descriptor": "(J)Ljava/util/List;",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.Memory",
+      "method": "moveBlock",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/mem/MemoryBlock;Lghidra/program/model/address/Address;Lghidra/util/task/TaskMonitor;)V",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.Memory",
+      "method": "removeBlock",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/mem/MemoryBlock;Lghidra/util/task/TaskMonitor;)V",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.Memory",
+      "method": "setByte",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;B)V",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.Memory",
+      "method": "setBytes",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;[B)V",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.Memory",
+      "method": "setBytes",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;[BII)V",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.Memory",
+      "method": "setInt",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;I)V",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.Memory",
+      "method": "setInt",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;IZ)V",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.Memory",
+      "method": "setLong",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;J)V",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.Memory",
+      "method": "setLong",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;JZ)V",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.Memory",
+      "method": "setShort",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;S)V",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.Memory",
+      "method": "setShort",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;SZ)V",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.Memory",
+      "method": "split",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/mem/MemoryBlock;Lghidra/program/model/address/Address;)V",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryAccessException",
+      "method": "<init>",
+      "kind": "constructor",
+      "descriptor": "()V",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryAccessException",
+      "method": "<init>",
+      "kind": "constructor",
+      "descriptor": "(Ljava/lang/String;)V",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryAccessException",
+      "method": "<init>",
+      "kind": "constructor",
+      "descriptor": "(Ljava/lang/String;Ljava/lang/Throwable;)V",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlock",
+      "method": "ARTIFICIAL",
+      "kind": "field",
+      "descriptor": "I",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlock",
+      "method": "EXECUTE",
+      "kind": "field",
+      "descriptor": "I",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlock",
+      "method": "EXTERNAL_BLOCK_NAME",
+      "kind": "field",
+      "descriptor": "Ljava/lang/String;",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlock",
+      "method": "READ",
+      "kind": "field",
+      "descriptor": "I",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlock",
+      "method": "VOLATILE",
+      "kind": "field",
+      "descriptor": "I",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlock",
+      "method": "WRITE",
+      "kind": "field",
+      "descriptor": "I",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlock",
+      "method": "contains",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;)Z",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlock",
+      "method": "getAddressRange",
+      "kind": "method",
+      "descriptor": "()Lghidra/program/model/address/AddressRange;",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlock",
+      "method": "getByte",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;)B",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlock",
+      "method": "getBytes",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;[B)I",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlock",
+      "method": "getBytes",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;[BII)I",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlock",
+      "method": "getComment",
+      "kind": "method",
+      "descriptor": "()Ljava/lang/String;",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlock",
+      "method": "getData",
+      "kind": "method",
+      "descriptor": "()Ljava/io/InputStream;",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlock",
+      "method": "getEnd",
+      "kind": "method",
+      "descriptor": "()Lghidra/program/model/address/Address;",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlock",
+      "method": "getFlags",
+      "kind": "method",
+      "descriptor": "()I",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlock",
+      "method": "getName",
+      "kind": "method",
+      "descriptor": "()Ljava/lang/String;",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlock",
+      "method": "getSize",
+      "kind": "method",
+      "descriptor": "()J",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlock",
+      "method": "getSizeAsBigInteger",
+      "kind": "method",
+      "descriptor": "()Ljava/math/BigInteger;",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlock",
+      "method": "getSourceInfos",
+      "kind": "method",
+      "descriptor": "()Ljava/util/List;",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlock",
+      "method": "getSourceName",
+      "kind": "method",
+      "descriptor": "()Ljava/lang/String;",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlock",
+      "method": "getStart",
+      "kind": "method",
+      "descriptor": "()Lghidra/program/model/address/Address;",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlock",
+      "method": "getType",
+      "kind": "method",
+      "descriptor": "()Lghidra/program/model/mem/MemoryBlockType;",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlock",
+      "method": "isArtificial",
+      "kind": "method",
+      "descriptor": "()Z",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlock",
+      "method": "isExecute",
+      "kind": "method",
+      "descriptor": "()Z",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlock",
+      "method": "isExternalBlock",
+      "kind": "method",
+      "descriptor": "()Z",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlock",
+      "method": "isInitialized",
+      "kind": "method",
+      "descriptor": "()Z",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlock",
+      "method": "isLoaded",
+      "kind": "method",
+      "descriptor": "()Z",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlock",
+      "method": "isMapped",
+      "kind": "method",
+      "descriptor": "()Z",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlock",
+      "method": "isOverlay",
+      "kind": "method",
+      "descriptor": "()Z",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlock",
+      "method": "isRead",
+      "kind": "method",
+      "descriptor": "()Z",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlock",
+      "method": "isVolatile",
+      "kind": "method",
+      "descriptor": "()Z",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlock",
+      "method": "isWrite",
+      "kind": "method",
+      "descriptor": "()Z",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlock",
+      "method": "putByte",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;B)V",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlock",
+      "method": "putBytes",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;[B)I",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlock",
+      "method": "putBytes",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;[BII)I",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlock",
+      "method": "setArtificial",
+      "kind": "method",
+      "descriptor": "(Z)V",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlock",
+      "method": "setComment",
+      "kind": "method",
+      "descriptor": "(Ljava/lang/String;)V",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlock",
+      "method": "setExecute",
+      "kind": "method",
+      "descriptor": "(Z)V",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlock",
+      "method": "setName",
+      "kind": "method",
+      "descriptor": "(Ljava/lang/String;)V",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlock",
+      "method": "setPermissions",
+      "kind": "method",
+      "descriptor": "(ZZZ)V",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlock",
+      "method": "setRead",
+      "kind": "method",
+      "descriptor": "(Z)V",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlock",
+      "method": "setSourceName",
+      "kind": "method",
+      "descriptor": "(Ljava/lang/String;)V",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlock",
+      "method": "setVolatile",
+      "kind": "method",
+      "descriptor": "(Z)V",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlock",
+      "method": "setWrite",
+      "kind": "method",
+      "descriptor": "(Z)V",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlockException",
+      "method": "<init>",
+      "kind": "constructor",
+      "descriptor": "()V",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlockException",
+      "method": "<init>",
+      "kind": "constructor",
+      "descriptor": "(Ljava/lang/String;)V",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlockException",
+      "method": "<init>",
+      "kind": "constructor",
+      "descriptor": "(Ljava/lang/String;Ljava/lang/Throwable;)V",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlockListener",
+      "method": "commentChanged",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/mem/MemoryBlock;Ljava/lang/String;Ljava/lang/String;)V",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlockListener",
+      "method": "dataChanged",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/mem/MemoryBlock;Lghidra/program/model/address/Address;[B[B)V",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlockListener",
+      "method": "executeStatusChanged",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/mem/MemoryBlock;Z)V",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlockListener",
+      "method": "nameChanged",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/mem/MemoryBlock;Ljava/lang/String;Ljava/lang/String;)V",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlockListener",
+      "method": "readStatusChanged",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/mem/MemoryBlock;Z)V",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlockListener",
+      "method": "sourceChanged",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/mem/MemoryBlock;Ljava/lang/String;Ljava/lang/String;)V",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlockListener",
+      "method": "sourceOffsetChanged",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/mem/MemoryBlock;JJ)V",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlockListener",
+      "method": "writeStatusChanged",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/mem/MemoryBlock;Z)V",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlockSourceInfo",
+      "method": "contains",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;)Z",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlockSourceInfo",
+      "method": "containsFileOffset",
+      "kind": "method",
+      "descriptor": "(J)Z",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlockSourceInfo",
+      "method": "getByteMappingScheme",
+      "kind": "method",
+      "descriptor": "()Ljava/util/Optional;",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlockSourceInfo",
+      "method": "getDescription",
+      "kind": "method",
+      "descriptor": "()Ljava/lang/String;",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlockSourceInfo",
+      "method": "getFileBytes",
+      "kind": "method",
+      "descriptor": "()Ljava/util/Optional;",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlockSourceInfo",
+      "method": "getFileBytesOffset",
+      "kind": "method",
+      "descriptor": "()J",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlockSourceInfo",
+      "method": "getFileBytesOffset",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;)J",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlockSourceInfo",
+      "method": "getLength",
+      "kind": "method",
+      "descriptor": "()J",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlockSourceInfo",
+      "method": "getMappedRange",
+      "kind": "method",
+      "descriptor": "()Ljava/util/Optional;",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlockSourceInfo",
+      "method": "getMaxAddress",
+      "kind": "method",
+      "descriptor": "()Lghidra/program/model/address/Address;",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlockSourceInfo",
+      "method": "getMemoryBlock",
+      "kind": "method",
+      "descriptor": "()Lghidra/program/model/mem/MemoryBlock;",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlockSourceInfo",
+      "method": "getMinAddress",
+      "kind": "method",
+      "descriptor": "()Lghidra/program/model/address/Address;",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlockSourceInfo",
+      "method": "locateAddressForFileOffset",
+      "kind": "method",
+      "descriptor": "(J)Lghidra/program/model/address/Address;",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlockStub",
+      "method": "<init>",
+      "kind": "constructor",
+      "descriptor": "()V",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlockStub",
+      "method": "<init>",
+      "kind": "constructor",
+      "descriptor": "(Lghidra/program/model/address/Address;Lghidra/program/model/address/Address;)V",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlockStub",
+      "method": "compareTo",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/mem/MemoryBlock;)I",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlockStub",
+      "method": "compareTo",
+      "kind": "method",
+      "descriptor": "(Ljava/lang/Object;)I",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlockStub",
+      "method": "contains",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;)Z",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlockStub",
+      "method": "getAddressRange",
+      "kind": "method",
+      "descriptor": "()Lghidra/program/model/address/AddressRange;",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlockStub",
+      "method": "getByte",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;)B",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlockStub",
+      "method": "getBytes",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;[B)I",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlockStub",
+      "method": "getBytes",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;[BII)I",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlockStub",
+      "method": "getComment",
+      "kind": "method",
+      "descriptor": "()Ljava/lang/String;",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlockStub",
+      "method": "getData",
+      "kind": "method",
+      "descriptor": "()Ljava/io/InputStream;",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlockStub",
+      "method": "getEnd",
+      "kind": "method",
+      "descriptor": "()Lghidra/program/model/address/Address;",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlockStub",
+      "method": "getFlags",
+      "kind": "method",
+      "descriptor": "()I",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlockStub",
+      "method": "getName",
+      "kind": "method",
+      "descriptor": "()Ljava/lang/String;",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlockStub",
+      "method": "getSize",
+      "kind": "method",
+      "descriptor": "()J",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlockStub",
+      "method": "getSizeAsBigInteger",
+      "kind": "method",
+      "descriptor": "()Ljava/math/BigInteger;",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlockStub",
+      "method": "getSourceInfos",
+      "kind": "method",
+      "descriptor": "()Ljava/util/List;",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlockStub",
+      "method": "getSourceName",
+      "kind": "method",
+      "descriptor": "()Ljava/lang/String;",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlockStub",
+      "method": "getStart",
+      "kind": "method",
+      "descriptor": "()Lghidra/program/model/address/Address;",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlockStub",
+      "method": "getType",
+      "kind": "method",
+      "descriptor": "()Lghidra/program/model/mem/MemoryBlockType;",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlockStub",
+      "method": "isArtificial",
+      "kind": "method",
+      "descriptor": "()Z",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlockStub",
+      "method": "isExecute",
+      "kind": "method",
+      "descriptor": "()Z",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlockStub",
+      "method": "isInitialized",
+      "kind": "method",
+      "descriptor": "()Z",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlockStub",
+      "method": "isLoaded",
+      "kind": "method",
+      "descriptor": "()Z",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlockStub",
+      "method": "isMapped",
+      "kind": "method",
+      "descriptor": "()Z",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlockStub",
+      "method": "isOverlay",
+      "kind": "method",
+      "descriptor": "()Z",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlockStub",
+      "method": "isRead",
+      "kind": "method",
+      "descriptor": "()Z",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlockStub",
+      "method": "isVolatile",
+      "kind": "method",
+      "descriptor": "()Z",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlockStub",
+      "method": "isWrite",
+      "kind": "method",
+      "descriptor": "()Z",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlockStub",
+      "method": "putByte",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;B)V",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlockStub",
+      "method": "putBytes",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;[B)I",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlockStub",
+      "method": "putBytes",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;[BII)I",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlockStub",
+      "method": "setArtificial",
+      "kind": "method",
+      "descriptor": "(Z)V",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlockStub",
+      "method": "setComment",
+      "kind": "method",
+      "descriptor": "(Ljava/lang/String;)V",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlockStub",
+      "method": "setExecute",
+      "kind": "method",
+      "descriptor": "(Z)V",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlockStub",
+      "method": "setName",
+      "kind": "method",
+      "descriptor": "(Ljava/lang/String;)V",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlockStub",
+      "method": "setPermissions",
+      "kind": "method",
+      "descriptor": "(ZZZ)V",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlockStub",
+      "method": "setRead",
+      "kind": "method",
+      "descriptor": "(Z)V",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlockStub",
+      "method": "setSourceName",
+      "kind": "method",
+      "descriptor": "(Ljava/lang/String;)V",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlockStub",
+      "method": "setVolatile",
+      "kind": "method",
+      "descriptor": "(Z)V",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlockStub",
+      "method": "setWrite",
+      "kind": "method",
+      "descriptor": "(Z)V",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlockType",
+      "method": "BIT_MAPPED",
+      "kind": "field",
+      "descriptor": "Lghidra/program/model/mem/MemoryBlockType;",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlockType",
+      "method": "BYTE_MAPPED",
+      "kind": "field",
+      "descriptor": "Lghidra/program/model/mem/MemoryBlockType;",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlockType",
+      "method": "DEFAULT",
+      "kind": "field",
+      "descriptor": "Lghidra/program/model/mem/MemoryBlockType;",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlockType",
+      "method": "toString",
+      "kind": "method",
+      "descriptor": "()Ljava/lang/String;",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlockType",
+      "method": "valueOf",
+      "kind": "method",
+      "descriptor": "(Ljava/lang/String;)Lghidra/program/model/mem/MemoryBlockType;",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBlockType",
+      "method": "values",
+      "kind": "method",
+      "descriptor": "()[Lghidra/program/model/mem/MemoryBlockType;",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBufferImpl",
+      "method": "<init>",
+      "kind": "constructor",
+      "descriptor": "(Lghidra/program/model/mem/Memory;Lghidra/program/model/address/Address;)V",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBufferImpl",
+      "method": "<init>",
+      "kind": "constructor",
+      "descriptor": "(Lghidra/program/model/mem/Memory;Lghidra/program/model/address/Address;I)V",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBufferImpl",
+      "method": "advance",
+      "kind": "method",
+      "descriptor": "(I)V",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBufferImpl",
+      "method": "clone",
+      "kind": "method",
+      "descriptor": "()Lghidra/program/model/mem/MemoryBufferImpl;",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBufferImpl",
+      "method": "clone",
+      "kind": "method",
+      "descriptor": "()Lghidra/program/model/mem/MutableMemBuffer;",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBufferImpl",
+      "method": "clone",
+      "kind": "method",
+      "descriptor": "()Ljava/lang/Object;",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBufferImpl",
+      "method": "getAddress",
+      "kind": "method",
+      "descriptor": "()Lghidra/program/model/address/Address;",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBufferImpl",
+      "method": "getBigInteger",
+      "kind": "method",
+      "descriptor": "(IIZ)Ljava/math/BigInteger;",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBufferImpl",
+      "method": "getByte",
+      "kind": "method",
+      "descriptor": "(I)B",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBufferImpl",
+      "method": "getBytes",
+      "kind": "method",
+      "descriptor": "([BI)I",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBufferImpl",
+      "method": "getInt",
+      "kind": "method",
+      "descriptor": "(I)I",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBufferImpl",
+      "method": "getLong",
+      "kind": "method",
+      "descriptor": "(I)J",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBufferImpl",
+      "method": "getMemory",
+      "kind": "method",
+      "descriptor": "()Lghidra/program/model/mem/Memory;",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBufferImpl",
+      "method": "getShort",
+      "kind": "method",
+      "descriptor": "(I)S",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBufferImpl",
+      "method": "isBigEndian",
+      "kind": "method",
+      "descriptor": "()Z",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryBufferImpl",
+      "method": "setPosition",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;)V",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryConflictException",
+      "method": "<init>",
+      "kind": "constructor",
+      "descriptor": "()V",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryConflictException",
+      "method": "<init>",
+      "kind": "constructor",
+      "descriptor": "(Ljava/lang/String;)V",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.MemoryConstants",
+      "method": "HEAP_BLOCK_NAME",
+      "kind": "field",
+      "descriptor": "Ljava/lang/String;",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MutableMemBuffer",
+      "method": "advance",
+      "kind": "method",
+      "descriptor": "(I)V",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MutableMemBuffer",
+      "method": "clone",
+      "kind": "method",
+      "descriptor": "()Lghidra/program/model/mem/MutableMemBuffer;",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.MutableMemBuffer",
+      "method": "setPosition",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;)V",
+      "mode": "mirror",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：接口签名镜像：只冻结与校验，不生成（T2 形态下仍须同形）",
+      "removal": "随所属类：仅当清单升级（format /1 升版）或该接口被 T2 形态替换时变更"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "<init>",
+      "kind": "constructor",
+      "descriptor": "()V",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "<init>",
+      "kind": "constructor",
+      "descriptor": "([B)V",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "convertToInitialized",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/mem/MemoryBlock;B)Lghidra/program/model/mem/MemoryBlock;",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "convertToUninitialized",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/mem/MemoryBlock;)Lghidra/program/model/mem/MemoryBlock;",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "createBitMappedBlock",
+      "kind": "method",
+      "descriptor": "(Ljava/lang/String;Lghidra/program/model/address/Address;Lghidra/program/model/address/Address;JZ)Lghidra/program/model/mem/MemoryBlock;",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "createBlock",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/mem/MemoryBlock;Ljava/lang/String;Lghidra/program/model/address/Address;J)Lghidra/program/model/mem/MemoryBlock;",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "createByteMappedBlock",
+      "kind": "method",
+      "descriptor": "(Ljava/lang/String;Lghidra/program/model/address/Address;Lghidra/program/model/address/Address;JLghidra/program/database/mem/ByteMappingScheme;Z)Lghidra/program/model/mem/MemoryBlock;",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "createFileBytes",
+      "kind": "method",
+      "descriptor": "(Ljava/lang/String;JJLjava/io/InputStream;Lghidra/util/task/TaskMonitor;)Lghidra/program/database/mem/FileBytes;",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "createInitializedBlock",
+      "kind": "method",
+      "descriptor": "(Ljava/lang/String;Lghidra/program/model/address/Address;JBLghidra/util/task/TaskMonitor;Z)Lghidra/program/model/mem/MemoryBlock;",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "createInitializedBlock",
+      "kind": "method",
+      "descriptor": "(Ljava/lang/String;Lghidra/program/model/address/Address;Lghidra/program/database/mem/FileBytes;JJZ)Lghidra/program/model/mem/MemoryBlock;",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "createInitializedBlock",
+      "kind": "method",
+      "descriptor": "(Ljava/lang/String;Lghidra/program/model/address/Address;Ljava/io/InputStream;JLghidra/util/task/TaskMonitor;Z)Lghidra/program/model/mem/MemoryBlock;",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "createUninitializedBlock",
+      "kind": "method",
+      "descriptor": "(Ljava/lang/String;Lghidra/program/model/address/Address;JZ)Lghidra/program/model/mem/MemoryBlock;",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "deleteFileBytes",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/database/mem/FileBytes;)Z",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "findBytes",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;Lghidra/program/model/address/Address;[B[BZLghidra/util/task/TaskMonitor;)Lghidra/program/model/address/Address;",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "findBytes",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;[B[BZLghidra/util/task/TaskMonitor;)Lghidra/program/model/address/Address;",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "findFirstAddressInCommon",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/AddressSetView;)Lghidra/program/model/address/Address;",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "getAddressRanges",
+      "kind": "method",
+      "descriptor": "()Lghidra/program/model/address/AddressRangeIterator;",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "getAddressRanges",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;Z)Lghidra/program/model/address/AddressRangeIterator;",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "getAddressRanges",
+      "kind": "method",
+      "descriptor": "(Z)Lghidra/program/model/address/AddressRangeIterator;",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "getAddressSourceInfo",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;)Lghidra/program/database/mem/AddressSourceInfo;",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "getAddresses",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;Z)Lghidra/program/model/address/AddressIterator;",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "getAddresses",
+      "kind": "method",
+      "descriptor": "(Z)Lghidra/program/model/address/AddressIterator;",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "getAllFileBytes",
+      "kind": "method",
+      "descriptor": "()Ljava/util/List;",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "getAllInitializedAddressSet",
+      "kind": "method",
+      "descriptor": "()Lghidra/program/model/address/AddressSetView;",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "getBlock",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;)Lghidra/program/model/mem/MemoryBlock;",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "getBlock",
+      "kind": "method",
+      "descriptor": "(Ljava/lang/String;)Lghidra/program/model/mem/MemoryBlock;",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "getBlocks",
+      "kind": "method",
+      "descriptor": "()[Lghidra/program/model/mem/MemoryBlock;",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "getByte",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;)B",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "getBytes",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;[B)I",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "getBytes",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;[BII)I",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "getExecuteSet",
+      "kind": "method",
+      "descriptor": "()Lghidra/program/model/address/AddressSetView;",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "getFirstRange",
+      "kind": "method",
+      "descriptor": "()Lghidra/program/model/address/AddressRange;",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "getInt",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;)I",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "getInt",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;Z)I",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "getInts",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;[I)I",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "getInts",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;[III)I",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "getInts",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;[IIIZ)I",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "getLastRange",
+      "kind": "method",
+      "descriptor": "()Lghidra/program/model/address/AddressRange;",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "getLoadedAndInitializedAddressSet",
+      "kind": "method",
+      "descriptor": "()Lghidra/program/model/address/AddressSetView;",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "getLong",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;)J",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "getLong",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;Z)J",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "getLongs",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;[J)I",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "getLongs",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;[JII)I",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "getLongs",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;[JIIZ)I",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "getMaxAddress",
+      "kind": "method",
+      "descriptor": "()Lghidra/program/model/address/Address;",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "getMinAddress",
+      "kind": "method",
+      "descriptor": "()Lghidra/program/model/address/Address;",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "getNumAddressRanges",
+      "kind": "method",
+      "descriptor": "()I",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "getNumAddresses",
+      "kind": "method",
+      "descriptor": "()J",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "getProgram",
+      "kind": "method",
+      "descriptor": "()Lghidra/program/model/listing/Program;",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "getRangeContaining",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;)Lghidra/program/model/address/AddressRange;",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "getShort",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;)S",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "getShort",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;Z)S",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "getShorts",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;[S)I",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "getShorts",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;[SII)I",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "getShorts",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;[SIIZ)I",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "getSize",
+      "kind": "method",
+      "descriptor": "()J",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "intersects",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;Lghidra/program/model/address/Address;)Z",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "intersects",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/AddressSetView;)Z",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "isBigEndian",
+      "kind": "method",
+      "descriptor": "()Z",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "isEmpty",
+      "kind": "method",
+      "descriptor": "()Z",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "iterator",
+      "kind": "method",
+      "descriptor": "()Ljava/util/Iterator;",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "iterator",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;Z)Ljava/util/Iterator;",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "iterator",
+      "kind": "method",
+      "descriptor": "(Z)Ljava/util/Iterator;",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "join",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/mem/MemoryBlock;Lghidra/program/model/mem/MemoryBlock;)Lghidra/program/model/mem/MemoryBlock;",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "moveBlock",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/mem/MemoryBlock;Lghidra/program/model/address/Address;Lghidra/util/task/TaskMonitor;)V",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "removeBlock",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/mem/MemoryBlock;Lghidra/util/task/TaskMonitor;)V",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "setByte",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;B)V",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "setBytes",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;[B)V",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "setBytes",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;[BII)V",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "setInt",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;I)V",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "setInt",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;IZ)V",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "setLong",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;J)V",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "setLong",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;JZ)V",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "setShort",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;S)V",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "setShort",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/Address;SZ)V",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "split",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/mem/MemoryBlock;Lghidra/program/model/address/Address;)V",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.StubMemory",
+      "method": "xor",
+      "kind": "method",
+      "descriptor": "(Lghidra/program/model/address/AddressSetView;)Lghidra/program/model/address/AddressSet;",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.WrappedMemBuffer",
+      "method": "<init>",
+      "kind": "constructor",
+      "descriptor": "(Lghidra/program/model/mem/MemBuffer;I)V",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.WrappedMemBuffer",
+      "method": "<init>",
+      "kind": "constructor",
+      "descriptor": "(Lghidra/program/model/mem/MemBuffer;II)V",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.WrappedMemBuffer",
+      "method": "getAddress",
+      "kind": "method",
+      "descriptor": "()Lghidra/program/model/address/Address;",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.WrappedMemBuffer",
+      "method": "getBigInteger",
+      "kind": "method",
+      "descriptor": "(IIZ)Ljava/math/BigInteger;",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.WrappedMemBuffer",
+      "method": "getByte",
+      "kind": "method",
+      "descriptor": "(I)B",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.WrappedMemBuffer",
+      "method": "getBytes",
+      "kind": "method",
+      "descriptor": "([BI)I",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.WrappedMemBuffer",
+      "method": "getInt",
+      "kind": "method",
+      "descriptor": "(I)I",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.WrappedMemBuffer",
+      "method": "getLong",
+      "kind": "method",
+      "descriptor": "(I)J",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.WrappedMemBuffer",
+      "method": "getMemory",
+      "kind": "method",
+      "descriptor": "()Lghidra/program/model/mem/Memory;",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.WrappedMemBuffer",
+      "method": "getShort",
+      "kind": "method",
+      "descriptor": "(I)S",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.model.mem.WrappedMemBuffer",
+      "method": "isBigEndian",
+      "kind": "method",
+      "descriptor": "()Z",
+      "mode": "conform",
+      "owner": "T1 LS-1 memory interfaces",
+      "terminal": "随所属类：存量手写壳：语义仍在 Java，本轮只 conform，不切 Mode B",
+      "removal": "随所属类：按 R2 顺序切 proxy 后，public 面由生成类接管，手写实现移入 XxxBase"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "contains",
+      "descriptor": "(Lghidra/program/model/address/Address;)Z",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "contains",
+      "descriptor": "(Lghidra/program/model/address/Address;Lghidra/program/model/address/Address;)Z",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "contains",
+      "descriptor": "(Lghidra/program/model/address/AddressSetView;)Z",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "convertToInitialized",
+      "descriptor": "(Lghidra/program/model/mem/MemoryBlock;B)Lghidra/program/model/mem/MemoryBlock;",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "convertToUninitialized",
+      "descriptor": "(Lghidra/program/model/mem/MemoryBlock;)Lghidra/program/model/mem/MemoryBlock;",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "createBitMappedBlock",
+      "descriptor": "(Ljava/lang/String;Lghidra/program/model/address/Address;Lghidra/program/model/address/Address;JZ)Lghidra/program/model/mem/MemoryBlock;",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "createBlock",
+      "descriptor": "(Lghidra/program/model/mem/MemoryBlock;Ljava/lang/String;Lghidra/program/model/address/Address;J)Lghidra/program/model/mem/MemoryBlock;",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "createByteMappedBlock",
+      "descriptor": "(Ljava/lang/String;Lghidra/program/model/address/Address;Lghidra/program/model/address/Address;JLghidra/program/database/mem/ByteMappingScheme;Z)Lghidra/program/model/mem/MemoryBlock;",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "createFileBytes",
+      "descriptor": "(Ljava/lang/String;JJLjava/io/InputStream;Lghidra/util/task/TaskMonitor;)Lghidra/program/database/mem/FileBytes;",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "createInitializedBlock",
+      "descriptor": "(Ljava/lang/String;Lghidra/program/model/address/Address;JBLghidra/util/task/TaskMonitor;Z)Lghidra/program/model/mem/MemoryBlock;",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "createInitializedBlock",
+      "descriptor": "(Ljava/lang/String;Lghidra/program/model/address/Address;Lghidra/program/database/mem/FileBytes;JJZ)Lghidra/program/model/mem/MemoryBlock;",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "createInitializedBlock",
+      "descriptor": "(Ljava/lang/String;Lghidra/program/model/address/Address;Ljava/io/InputStream;JLghidra/util/task/TaskMonitor;Z)Lghidra/program/model/mem/MemoryBlock;",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "createUninitializedBlock",
+      "descriptor": "(Ljava/lang/String;Lghidra/program/model/address/Address;JZ)Lghidra/program/model/mem/MemoryBlock;",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "deleteAddressRange",
+      "descriptor": "(Lghidra/program/model/address/Address;Lghidra/program/model/address/Address;Lghidra/util/task/TaskMonitor;)V",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "deleteFileBytes",
+      "descriptor": "(Lghidra/program/database/mem/FileBytes;)Z",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "domainObjectReady",
+      "descriptor": "(Lghidra/framework/data/OpenMode;ILghidra/util/task/TaskMonitor;)V",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "equals",
+      "descriptor": "(Ljava/lang/Object;)Z",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "findBytes",
+      "descriptor": "(Lghidra/program/model/address/Address;Lghidra/program/model/address/Address;[B[BZLghidra/util/task/TaskMonitor;)Lghidra/program/model/address/Address;",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "findBytes",
+      "descriptor": "(Lghidra/program/model/address/Address;[B[BZLghidra/util/task/TaskMonitor;)Lghidra/program/model/address/Address;",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "findFirstAddressInCommon",
+      "descriptor": "(Lghidra/program/model/address/AddressSetView;)Lghidra/program/model/address/Address;",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "getAddressRanges",
+      "descriptor": "()Lghidra/program/model/address/AddressRangeIterator;",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "getAddressRanges",
+      "descriptor": "(Lghidra/program/model/address/Address;Z)Lghidra/program/model/address/AddressRangeIterator;",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "getAddressRanges",
+      "descriptor": "(Z)Lghidra/program/model/address/AddressRangeIterator;",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "getAddressSourceInfo",
+      "descriptor": "(Lghidra/program/model/address/Address;)Lghidra/program/database/mem/AddressSourceInfo;",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "getAddresses",
+      "descriptor": "(Lghidra/program/model/address/Address;Z)Lghidra/program/model/address/AddressIterator;",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "getAddresses",
+      "descriptor": "(Z)Lghidra/program/model/address/AddressIterator;",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "getAllFileBytes",
+      "descriptor": "()Ljava/util/List;",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "getAllInitializedAddressSet",
+      "descriptor": "()Lghidra/program/model/address/AddressSetView;",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "getBlock",
+      "descriptor": "(Lghidra/program/model/address/Address;)Lghidra/program/model/mem/MemoryBlock;",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "getBlock",
+      "descriptor": "(Ljava/lang/String;)Lghidra/program/model/mem/MemoryBlock;",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "getBlocks",
+      "descriptor": "()[Lghidra/program/model/mem/MemoryBlock;",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "getByte",
+      "descriptor": "(Lghidra/program/model/address/Address;)B",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "getBytes",
+      "descriptor": "(Lghidra/program/model/address/Address;[B)I",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "getBytes",
+      "descriptor": "(Lghidra/program/model/address/Address;[BII)I",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "getExecuteSet",
+      "descriptor": "()Lghidra/program/model/address/AddressSetView;",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "getFirstRange",
+      "descriptor": "()Lghidra/program/model/address/AddressRange;",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "getInt",
+      "descriptor": "(Lghidra/program/model/address/Address;)I",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "getInt",
+      "descriptor": "(Lghidra/program/model/address/Address;Z)I",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "getInts",
+      "descriptor": "(Lghidra/program/model/address/Address;[I)I",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "getInts",
+      "descriptor": "(Lghidra/program/model/address/Address;[III)I",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "getInts",
+      "descriptor": "(Lghidra/program/model/address/Address;[IIIZ)I",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "getLastRange",
+      "descriptor": "()Lghidra/program/model/address/AddressRange;",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "getLoadedAndInitializedAddressSet",
+      "descriptor": "()Lghidra/program/model/address/AddressSetView;",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "getLong",
+      "descriptor": "(Lghidra/program/model/address/Address;)J",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "getLong",
+      "descriptor": "(Lghidra/program/model/address/Address;Z)J",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "getLongs",
+      "descriptor": "(Lghidra/program/model/address/Address;[J)I",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "getLongs",
+      "descriptor": "(Lghidra/program/model/address/Address;[JII)I",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "getLongs",
+      "descriptor": "(Lghidra/program/model/address/Address;[JIIZ)I",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "getMaxAddress",
+      "descriptor": "()Lghidra/program/model/address/Address;",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "getMinAddress",
+      "descriptor": "()Lghidra/program/model/address/Address;",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "getNumAddressRanges",
+      "descriptor": "()I",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "getNumAddresses",
+      "descriptor": "()J",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "getProgram",
+      "descriptor": "()Lghidra/program/model/listing/Program;",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "getRangeContaining",
+      "descriptor": "(Lghidra/program/model/address/Address;)Lghidra/program/model/address/AddressRange;",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "getShort",
+      "descriptor": "(Lghidra/program/model/address/Address;)S",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "getShort",
+      "descriptor": "(Lghidra/program/model/address/Address;Z)S",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "getShorts",
+      "descriptor": "(Lghidra/program/model/address/Address;[S)I",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "getShorts",
+      "descriptor": "(Lghidra/program/model/address/Address;[SII)I",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "getShorts",
+      "descriptor": "(Lghidra/program/model/address/Address;[SIIZ)I",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "getSize",
+      "descriptor": "()J",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "hasSameAddresses",
+      "descriptor": "(Lghidra/program/model/address/AddressSetView;)Z",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "hashCode",
+      "descriptor": "()I",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "intersect",
+      "descriptor": "(Lghidra/program/model/address/AddressSetView;)Lghidra/program/model/address/AddressSet;",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "intersectRange",
+      "descriptor": "(Lghidra/program/model/address/Address;Lghidra/program/model/address/Address;)Lghidra/program/model/address/AddressSet;",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "intersects",
+      "descriptor": "(Lghidra/program/model/address/Address;Lghidra/program/model/address/Address;)Z",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "intersects",
+      "descriptor": "(Lghidra/program/model/address/AddressSetView;)Z",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "invalidateCache",
+      "descriptor": "(Z)V",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "isBigEndian",
+      "descriptor": "()Z",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "isEmpty",
+      "descriptor": "()Z",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "isExternalBlockAddress",
+      "descriptor": "(Lghidra/program/model/address/Address;)Z",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "iterator",
+      "descriptor": "()Ljava/util/Iterator;",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "iterator",
+      "descriptor": "(Lghidra/program/model/address/Address;Z)Ljava/util/Iterator;",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "iterator",
+      "descriptor": "(Z)Ljava/util/Iterator;",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "join",
+      "descriptor": "(Lghidra/program/model/mem/MemoryBlock;Lghidra/program/model/mem/MemoryBlock;)Lghidra/program/model/mem/MemoryBlock;",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "moveAddressRange",
+      "descriptor": "(Lghidra/program/model/address/Address;Lghidra/program/model/address/Address;JLghidra/util/task/TaskMonitor;)V",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "moveBlock",
+      "descriptor": "(Lghidra/program/model/mem/MemoryBlock;Lghidra/program/model/address/Address;Lghidra/util/task/TaskMonitor;)V",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "removeBlock",
+      "descriptor": "(Lghidra/program/model/mem/MemoryBlock;Lghidra/util/task/TaskMonitor;)V",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "setByte",
+      "descriptor": "(Lghidra/program/model/address/Address;B)V",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "setBytes",
+      "descriptor": "(Lghidra/program/model/address/Address;[B)V",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "setBytes",
+      "descriptor": "(Lghidra/program/model/address/Address;[BII)V",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "setDomainObject",
+      "descriptor": "(Lghidra/program/database/ProgramDB;)V",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "setInt",
+      "descriptor": "(Lghidra/program/model/address/Address;I)V",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "setInt",
+      "descriptor": "(Lghidra/program/model/address/Address;IZ)V",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "setLanguage",
+      "descriptor": "(Lghidra/program/model/lang/Language;)V",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "setLong",
+      "descriptor": "(Lghidra/program/model/address/Address;J)V",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "setLong",
+      "descriptor": "(Lghidra/program/model/address/Address;JZ)V",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "setShort",
+      "descriptor": "(Lghidra/program/model/address/Address;S)V",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "setShort",
+      "descriptor": "(Lghidra/program/model/address/Address;SZ)V",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "split",
+      "descriptor": "(Lghidra/program/model/mem/MemoryBlock;Lghidra/program/model/address/Address;)V",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "subtract",
+      "descriptor": "(Lghidra/program/model/address/AddressSetView;)Lghidra/program/model/address/AddressSet;",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "toString",
+      "descriptor": "()Ljava/lang/String;",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "union",
+      "descriptor": "(Lghidra/program/model/address/AddressSetView;)Lghidra/program/model/address/AddressSet;",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "xor",
+      "descriptor": "(Lghidra/program/model/address/AddressSetView;)Lghidra/program/model/address/AddressSet;",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "getMemFallbackWarnings",
+      "descriptor": "()J",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "resetMemFallbackWarnings",
+      "descriptor": "()V",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "getNativeViewHandle",
+      "descriptor": "()Ldb/NativeMemoryView;",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "getNativeBufferMgrHandle",
+      "descriptor": "()J",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "isNativeMemoryRuntimeActive",
+      "descriptor": "()Z",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "decodeNativeEventAddressForDispatch",
+      "descriptor": "(J)Lghidra/program/model/address/Address;",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "findBlockByIdForDispatch",
+      "descriptor": "(J)Lghidra/program/model/mem/MemoryBlock;",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "fireBlockChangedFromNative",
+      "descriptor": "(Lghidra/program/model/mem/MemoryBlock;)V",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "fireBlockRemovedFromNative",
+      "descriptor": "(Lghidra/program/model/address/Address;)V",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "fireBlockSplitFromNative",
+      "descriptor": "(Lghidra/program/model/mem/MemoryBlock;Lghidra/program/model/mem/MemoryBlock;)V",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "fireBlocksJoinedFromNative",
+      "descriptor": "(Lghidra/program/model/mem/MemoryBlock;Lghidra/program/model/address/Address;)V",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "getCodeUnitCacheModificationCount",
+      "descriptor": "()I",
+      "route": "wire"
+    },
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "method": "fireBytesChangedAndReport",
+      "descriptor": "(Lghidra/program/model/address/Address;I)Z",
+      "route": "wire"
+    }
+  ],
+  "packageMembers": [
+    {
+      "class": "ghidra.program.database.mem.MemoryMapDB",
+      "name": "setMappedOracleForTests",
+      "descriptor": "(Z)V",
+      "static": true
+    }
+  ]
+}

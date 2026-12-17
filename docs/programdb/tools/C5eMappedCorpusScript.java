@@ -3,9 +3,9 @@
 //
 // Creates the mapped corpus required by design t1-ls1-c5-mapped-sink-design.md §4.2 in the
 // currently open program (an imported raw binary) and writes a schema.json describing the
-// block and sub-block rows it produced.  The script flips the test-only mapped oracle bit so
-// that the per-block mapping (hidden inside MemoryMapDBAdapterV3) is accepted; the product
-// switch (ghidra.db.nativeMem.enabled) is left at its default (off) in the headless JVM.
+// block and sub-block rows it produced.  Mapped creation is the product path since C8, so the
+// script flips no test bit; the product switch (ghidra.db.nativeMem.enabled) is left at its
+// default (off) in the headless JVM.
 //
 // The DB tables are read through reflection only: this script lives outside the DB bundle's
 // ghidra_scripts directory, so db.* is not on its bundle classpath.
@@ -20,7 +20,6 @@ import java.util.List;
 
 import ghidra.app.script.GhidraScript;
 import ghidra.program.database.mem.ByteMappingScheme;
-import ghidra.program.database.mem.MemoryMapDB;
 import ghidra.program.model.address.Address;
 import ghidra.program.model.address.AddressSpace;
 import ghidra.program.model.mem.Memory;
@@ -38,7 +37,6 @@ public class C5eMappedCorpusScript extends GhidraScript {
 		StringBuilder sb = new StringBuilder();
 		sb.append("{\n");
 
-		MemoryMapDB.setMappedOracleForTests(true);
 		int tx = currentProgram.startTransaction("C5e mapped corpus");
 		int patched = 0;
 		try {
@@ -106,7 +104,6 @@ public class C5eMappedCorpusScript extends GhidraScript {
 		}
 		finally {
 			currentProgram.endTransaction(tx, true);
-			MemoryMapDB.setMappedOracleForTests(false);
 		}
 		sb.append("  \"patchedEnc129Rows\": ").append(patched).append(",\n");
 

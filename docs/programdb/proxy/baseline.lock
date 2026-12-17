@@ -1,0 +1,37 @@
+{
+  "format": "ghidra.proxy.baseline.lock/1",
+  "upstream_version": "12.3-DEV",
+  "upstream_commit": "3fb3eec6a05442c901e9ead8620ca21eae830b18",
+  "root_tree": "4c7da9d660fff025287bdf198d57129f316c7c67",
+  "commit_time": "2026-11-20T16:58:38-05:00",
+  "commit_time_epoch": 1795211918,
+  "archive_url": "https://github.com/NationalSecurityAgency/ghidra/archive/3fb3eec6a05442c901e9ead8620ca21eae830b18.tar.gz",
+  "archive_url_mirror": "https://codeload.github.com/StandonJoyner/ghidra/tar.gz/3fb3eec6a05442c901e9ead8620ca21eae830b18",
+  "archive_format": "tar.gz",
+  "archive_size": 81136773,
+  "archive_sha256": "c285b86f2ec52690d20e7bf908e5bc1e8e263fbe1054c1cc7607c2d402302b22",
+  "jdk": "25",
+  "confirmed_by_owner": true,
+  "confirmed_on": "2026-12-17",
+  "authority": "root_tree_sha",
+  "parameter_names": {
+    "policy": "empty",
+    "why": "上游 12.3 DEV 构建未启用 javac -parameters，字节码里没有 MethodParameters 名字；清单按空表记录（不伪造参数名）。owner 已裁决保持现状。",
+    "consequence": "--verify-classes 不比对参数名；若日后要求逐字参数名，必须先给上游构建加 -parameters 并重冻清单（属口径变更，需重裁）。"
+  },
+  "note": "口径＝根 tree SHA 权威 + 归档 hash 存证：清单来源以 root_tree 为准；archive_sha256（即 R0 的 source_archive_sha256）只证明本次取到的归档与 root_tree 同源。GitHub 生成的 tar.gz 不保证跨时间逐字节可复现，若日后重下不一致，以 root_tree 重新取源，不以归档 hash 否定基线。参数名口径见 parameter_names：空（上游未启用 -parameters）。",
+  "verified": {
+    "git": "git fetch --depth=1 origin 3fb3eec6a05442c901e9ead8620ca21eae830b18; git rev-parse <commit>^{tree}",
+    "root_tree_match": true,
+    "archive_from_official_url_sha256": "c285b86f2ec52690d20e7bf908e5bc1e8e263fbe1054c1cc7607c2d402302b22",
+    "archive_mirror_sha256_identical": true,
+    "archive_content": {
+      "files_in_tree": 20705,
+      "files_in_archive": 20705,
+      "byte_identical": 20671,
+      "eol_only_differences": 34,
+      "other_differences": 0,
+      "eol_note": "34 个 .bat/.sln/.vcxproj 由 .gitattributes 做 CRLF 归一，去掉 CR 后与 tree blob 逐字节相同"
+    }
+  }
+}

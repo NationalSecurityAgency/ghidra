@@ -422,11 +422,12 @@ public final class MemSliceOracle {
 		return NO_SUB_TYPE;
 	}
 
+	/**
+	 * C7 retired the Java memory switch: native is the only runtime, so the evidence JSON always
+	 * records {@code nativeMem=true}.
+	 */
 	private static boolean isNativeSwitchOn(Memory memory) {
-		if (memory instanceof MemoryMapDB dbMemory) {
-			return dbMemory.isNativeMemSwitchOn();
-		}
-		return Boolean.parseBoolean(System.getProperty(MemoryMapDB.NATIVE_MEM_PROPERTY, "false"));
+		return true;
 	}
 
 	private static MessageDigest sha256() {

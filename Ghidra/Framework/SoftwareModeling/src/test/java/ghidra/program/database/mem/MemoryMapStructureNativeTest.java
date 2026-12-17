@@ -33,6 +33,7 @@ import ghidra.program.model.address.Address;
 import ghidra.program.model.address.AddressFactory;
 import ghidra.program.model.lang.*;
 import ghidra.program.model.mem.MemoryBlock;
+import ghidra.program.model.mem.MemoryBlockType;
 import ghidra.program.util.DefaultLanguageService;
 import ghidra.util.Lock;
 import ghidra.util.task.TaskMonitor;
@@ -85,18 +86,12 @@ public class MemoryMapStructureNativeTest extends AbstractGenericTest {
 		ambientTableSwitch = System.getProperty(TABLE_SWITCH);
 	}
 
-	@Before
-	public void setUp() {
-		MemoryMapDB.setMappedOracleForTests(true);
-	}
-
 	@After
 	public void tearDown() throws Exception {
 		for (Env env : envs) {
 			env.close();
 		}
 		envs.clear();
-		MemoryMapDB.setMappedOracleForTests(false);
 		if (ambientSwitch == null) {
 			System.clearProperty(SWITCH);
 		}
@@ -111,28 +106,27 @@ public class MemoryMapStructureNativeTest extends AbstractGenericTest {
 		}
 	}
 
-	private Env open(boolean nativeOn) throws Exception {
-		return open(nativeOn, nativeOn);
-	}
-
-	private Env open(boolean nativeOn, boolean nativeTablesOn) throws Exception {
-		System.setProperty(SWITCH, Boolean.toString(nativeOn));
+	private Env open(boolean nativeTablesOn) throws Exception {
+		// C7: native memory is the only runtime, so the environment never selects a Java leg by
+		// property. A comparison environment is a second native map whose structure operation is
+		// applied by JavaMemBlockStructureOracle directly (see splitJava/joinJava).
+		System.setProperty(SWITCH, "true");
 		// The kernel planner reads the two memory tables through the native table
 		// projection. The LS-1 gate script keeps that engine off, so the structure
-		// tests select it locally: the oracle environment keeps both engines off.
+		// tests select it locally.
 		System.setProperty(TABLE_SWITCH, Boolean.toString(nativeTablesOn));
-		Env env = buildEnv(nativeOn);
+		Env env = buildEnv();
 		assumeTrue("native buffer manager is not active in this JVM",
 			env.handle.getNativeBufferMgrHandle() != 0);
 		return env;
 	}
 
-	private Env buildEnv(boolean nativeOn) throws Exception {
+	private Env buildEnv() throws Exception {
 		Language language = getLanguage("Toy:BE:64:default");
 		CompilerSpec compilerSpec = language.getDefaultCompilerSpec();
 		Env env = new Env();
 		env.owner = this;
-		env.program = new ProgramDB(nativeOn ? "Native" : "Oracle", language, compilerSpec, this);
+		env.program = new ProgramDB("Env" + envs.size(), language, compilerSpec, this);
 		env.ptxID = env.program.startTransaction("test");
 		env.addressFactory = language.getAddressFactory();
 
@@ -140,15 +134,28 @@ public class MemoryMapStructureNativeTest extends AbstractGenericTest {
 		env.txID = env.handle.startTransaction();
 
 		env.mem = new MemoryMapDB(env.handle, env.program.getAddressMap(), true, new Lock("Test"));
-		if (!nativeOn) {
-			env.mem.setStructureOracleForTests(MemBlockStructureOracle.INSTANCE);
-		}
 		MemoryMapDBAdapter adapter =
 			new MemoryMapDBAdapterV3(env.handle, env.mem, 16, true);
 		env.mem.init(adapter, new FileBytesAdapterV0(env.handle, true));
 		env.mem.setDomainObject(env.program);
 		envs.add(env);
 		return env;
+	}
+
+	/**
+	 * C7: applies the original Java split to {@code block} and reloads the Java block list from
+	 * the rows the algorithm committed, so {@link #structureState(Env)} sees the same shape a
+	 * kernel split would produce.
+	 */
+	private static void splitJava(Env env, MemoryBlock block, Address addr) throws Exception {
+		JavaMemBlockStructureOracle.INSTANCE.split((MemoryBlockDB) block, addr);
+		env.mem.invalidateCache(true);
+	}
+
+	/** C7: the same for join. */
+	private static void joinJava(Env env, MemoryBlock block, MemoryBlock other) throws Exception {
+		JavaMemBlockStructureOracle.INSTANCE.join((MemoryBlockDB) block, (MemoryBlockDB) other);
+		env.mem.invalidateCache(true);
 	}
 
 	private static Language getLanguage(String languageName) throws LanguageNotFoundException {
@@ -270,7 +277,7 @@ public class MemoryMapStructureNativeTest extends AbstractGenericTest {
 	@Test
 	public void testSplitPlanCommitRebuildMatchesOracle() throws Exception {
 		Env nativeEnv = open(true);
-		Env oracleEnv = open(false);
+		Env oracleEnv = open(true);
 		MemoryBlock[] nativeBlocks = createSplitBlocks(nativeEnv);
 		MemoryBlock[] oracleBlocks = createSplitBlocks(oracleEnv);
 
@@ -286,7 +293,7 @@ public class MemoryMapStructureNativeTest extends AbstractGenericTest {
 		long generationBefore = view.addrIndexGeneration(manager);
 
 		nativeEnv.mem.split(nativeBlocks[0], nativeEnv.addr(0x1020));
-		oracleEnv.mem.split(oracleBlocks[0], oracleEnv.addr(0x1020));
+		splitJava(oracleEnv, oracleBlocks[0], oracleEnv.addr(0x1020));
 
 		assertEquals("the native structure result must match the Java oracle",
 			structureState(oracleEnv), structureState(nativeEnv));
@@ -312,7 +319,7 @@ public class MemoryMapStructureNativeTest extends AbstractGenericTest {
 	@Test
 	public void testJoinDoesNotRebuild() throws Exception {
 		Env nativeEnv = open(true);
-		Env oracleEnv = open(false);
+		Env oracleEnv = open(true);
 		MemoryBlock[] nativeBlocks = createJoinBlocks(nativeEnv);
 		MemoryBlock[] oracleBlocks = createJoinBlocks(oracleEnv);
 
@@ -325,7 +332,7 @@ public class MemoryMapStructureNativeTest extends AbstractGenericTest {
 		assertTrue(view.detach(manager, detachedId));
 
 		nativeEnv.mem.join(nativeBlocks[0], nativeBlocks[1]);
-		oracleEnv.mem.join(oracleBlocks[0], oracleBlocks[1]);
+		joinJava(oracleEnv, oracleBlocks[0], oracleBlocks[1]);
 
 		int secondId = blockId(nativeBlocks[1]);
 		assertNull("join detaches the second block image",
@@ -400,14 +407,15 @@ public class MemoryMapStructureNativeTest extends AbstractGenericTest {
 	}
 
 	/**
-	 * DA186 Q2=a (C4): a 1:1 byte-mapped block splits like the Java oracle (the kernel
-	 * accepts it and advances the tail overlay encoding); a non-1:1 byte mapping is still
+	 * DA186 Q2=a (C4), re-baselined by C8: a 1:1 byte-mapped block is created through the
+	 * product API (no test-only creation bit) and splits like the Java oracle — the kernel
+	 * accepts it and advances the tail overlay encoding. A non-1:1 byte mapping is still
 	 * refused with the Java precondition error and leaves the rows untouched.
 	 */
 	@Test
 	public void testByteMappedOneToOneSplitMatchesOracle() throws Exception {
 		Env nativeEnv = open(true);
-		Env oracleEnv = open(false);
+		Env oracleEnv = open(true);
 		MemoryBlock nativeSource =
 			nativeEnv.mem.createInitializedBlock("src", nativeEnv.addr(0x1000), 32, (byte) 0x55,
 				TaskMonitor.DUMMY, false);
@@ -418,12 +426,24 @@ public class MemoryMapStructureNativeTest extends AbstractGenericTest {
 			nativeEnv.addr(0x2000), nativeSource.getStart(), 32, null, false);
 		MemoryBlock oracleMapped = oracleEnv.mem.createByteMappedBlock("mapped",
 			oracleEnv.addr(0x2000), oracleSource.getStart(), 32, null, false);
+		assertEquals("C8: the mapped block must be created by the product path",
+			MemoryBlockType.BYTE_MAPPED, nativeMapped.getType());
+		assertTrue(nativeMapped.isMapped());
 
 		nativeEnv.mem.split(nativeMapped, nativeEnv.addr(0x2010));
-		oracleEnv.mem.split(oracleMapped, oracleEnv.addr(0x2010));
+		splitJava(oracleEnv, oracleMapped, oracleEnv.addr(0x2010));
 
 		assertEquals("the C4 1:1 byte-mapped split must match the Java oracle",
 			structureState(oracleEnv), structureState(nativeEnv));
+
+		// C8: both halves stay mapped and read their source bytes through the kernel.
+		MemoryBlock tail = nativeEnv.mem.getBlock(nativeEnv.addr(0x2010));
+		assertNotNull(tail);
+		assertTrue(tail.isMapped());
+		assertEquals(MemoryBlockType.BYTE_MAPPED, tail.getType());
+		byte[] tailBytes = new byte[8];
+		assertEquals(8, tail.getBytes(nativeEnv.addr(0x2010), tailBytes, 0, 8));
+		assertArrayEquals(bytes(8, (byte) 0x55), tailBytes);
 	}
 
 	@Test
@@ -457,14 +477,15 @@ public class MemoryMapStructureNativeTest extends AbstractGenericTest {
 	}
 
 	/**
-	 * DA187 D-5/O3: a structure request whose native runtime is unavailable must fail
-	 * explicitly and leave both tables untouched; the old paths quietly returned false and
-	 * ran the Java algorithm (the switch being off is the only remaining Java route).
+	 * DA187 D-5/O3, re-baselined by C7: a structure request whose native runtime is unavailable
+	 * must fail explicitly and leave both tables untouched. The old paths quietly returned false
+	 * and ran the Java algorithm; C7 deleted that route, and a handle without the native buffer
+	 * manager cannot build a memory map at all.
 	 */
 	@Test
 	public void testUnavailableStructureFailsExplicitly() throws Exception {
-		// (a) switch on, native buffer manager present, but the table projection is off
-		Env missingTables = open(true, false);
+		// (a) native buffer manager present, but the table projection is off
+		Env missingTables = open(false);
 		MemoryBlock block = missingTables.mem.createInitializedBlock("a",
 			missingTables.addr(0x1000), 32, (byte) 0x11, TaskMonitor.DUMMY, false);
 		List<String> before = tableState(missingTables);
@@ -479,18 +500,36 @@ public class MemoryMapStructureNativeTest extends AbstractGenericTest {
 		assertEquals("the explicit failure must leave the rows untouched", before,
 			tableState(missingTables));
 
-		// (b) switch on but the handle has no native buffer manager
+		// (b) C7: the handle has no native buffer manager, so a program (whose memory map is
+		// created inside the constructor) fails at construction instead of opening a Java-only map.
 		String ambientBuffer = System.getProperty(BUFFER_SWITCH);
 		String ambientManaged = System.getProperty(MANAGED_SWITCH);
 		String ambientSwitch = System.getProperty(SWITCH);
 		String ambientTable = System.getProperty(TABLE_SWITCH);
-		Env bare;
 		try {
 			System.setProperty(BUFFER_SWITCH, "false");
 			System.setProperty(MANAGED_SWITCH, "false");
 			System.setProperty(SWITCH, "true");
 			System.setProperty(TABLE_SWITCH, "false");
-			bare = buildEnv(true);
+			Language language = getLanguage("Toy:BE:64:default");
+			DBHandle bareHandle = new DBHandle();
+			long bareTx = bareHandle.startTransaction();
+			try {
+				assertEquals("the handle must really have no native buffer manager", 0,
+					bareHandle.getNativeBufferMgrHandle());
+				try {
+					new ProgramDB("Bare", language, language.getDefaultCompilerSpec(), this);
+					fail("a program without the native buffer manager must fail at construction");
+				}
+				catch (UnsupportedOperationException expected) {
+					assertTrue("unexpected message: " + expected.getMessage(),
+						expected.getMessage().contains("native memory runtime unavailable"));
+				}
+			}
+			finally {
+				bareHandle.endTransaction(bareTx, true);
+				bareHandle.close();
+			}
 		}
 		finally {
 			restoreProperty(SWITCH, ambientSwitch);
@@ -498,20 +537,5 @@ public class MemoryMapStructureNativeTest extends AbstractGenericTest {
 			restoreProperty(BUFFER_SWITCH, ambientBuffer);
 			restoreProperty(MANAGED_SWITCH, ambientManaged);
 		}
-		assertEquals("the handle must really have no native buffer manager",
-			0, bare.handle.getNativeBufferMgrHandle());
-		MemoryBlock bareBlock = bare.mem.createInitializedBlock("bare",
-			bare.addr(0x1000), 32, (byte) 0x22, TaskMonitor.DUMMY, false);
-		List<String> bareBefore = tableState(bare);
-		try {
-			bare.mem.split(bareBlock, bare.addr(0x1010));
-			fail("a structure operation without a native buffer manager must fail explicitly");
-		}
-		catch (UnsupportedOperationException expected) {
-			assertTrue("unexpected message: " + expected.getMessage(),
-				expected.getMessage().contains("no native buffer manager"));
-		}
-		assertEquals("the explicit failure must leave the rows untouched", bareBefore,
-			tableState(bare));
 	}
 }

@@ -362,6 +362,7 @@ Java 引擎是 oracle，但自 DA172 起**只存在于测试树**、不进产品
 | A17 增量字节镜像 | DA117/DA118：40.3% 命中率无提速，`GHIDRA_MIRROR_DEDUPE` 默认关 | **拆条**；不属约束 5 冲突（证据错配已订正）；**不登记、不阻塞** | 不适用（非语义项）：镜像语义由 A04/A12 覆盖；增量镜像留作性能优化，解冻另立单 |
 | A18 `rebuild` | DA116：真实周期 0 调用，内核未实现 rebuild | **不能登记「终态留 Java」**；判 **产品内显式失败** | 产品内 `DBHandle.rebuild` / `Table.rebuild` 抛 `UnsupportedOperationException`（不降级到 Java 引擎）；`ConsistencyCheck` 脚本的 `isConsistent` 仍走内核 `gn_table_is_consistent`，不一致时报告「本构建不支持 rebuild」并停止、不提供 rebuild 分支；Java 引擎的 rebuild 只保留在测试树 oracle |
 | A19 字段键表（`key_type≠3`） | DA115：收益 0.035%，点查 ABI 未实现 | **移出 LS-1 计数 → `UC-C2`**（能力已在 Rust，缺的是点查 ABI + 接线） | 终态归 `UC-C2`；残余「点查 ABI + 接线」与 G7 同片收口 |
+| A02 建块行写（V3 `Memory Blocks` / `Sub Memory Blocks` 行编码与写入） | C8 恢复 mapped 子块创建后，建块行（`createMemoryBlockRecord` / `createSubBlockRecord` / `memBlockTable.putRecord`）仍由 Java 壳侧写入；内核只做 `decodeBlockRowV3` / `encodeBlockRowV3` 编解码对拍 | **登记为终态 Rust**（不判「终态留 Java」）：C8 只恢复产品行为与上游逐字节对齐，不改写路径归属 | 终态＝内核 `gn_mem_struct_add_block` 承接建块行写（含 mapped 子块行与块自身 Address Map 注册）；解除条件＝该导出落地并逐字节对拍通过；后续单元 **C11** |
 
 > 口径：进入本登记的是「T1 阶段先留 Java、后补 Rust」的语义项；被判「T1 必迁」的语义项不入本表（A11 按 DA176 改判「T1 必迁」，归属 `t1-ls1-memory-spec.md` U6；A13 由 G1 解除、壳侧尾巴为 `t1-ls1-memory-spec.md` U0）。对照口径与逐项说明见该规格 §1.3 与 DA176。
 
@@ -382,6 +383,17 @@ owner 对 `design/t1-ls1-closeout-spec.md` §5 三问及 D4 对拍口径的裁�
 - **O7（分析产出）**：终态归属＝分析调度/内置分析器片（T1 分析流水线）；解除条件＝该片落地 O7 判据并取证。LS-1 收口不依赖。
 - **事件 11（`BLOCK_ADDED` 无生产者）**：终态归属＝`addBlock` 内核路径（C6 后续或事件模型片）；解除条件＝addBlock 接内核并产生事件 11、补齐树投影与对象型 old/new 还原。
 - **事件 14（`MOVED` 永不发，现网实发 `JOINED`）**：现网保真项，改判须单独定调；登记为后续事件模型片依赖，解除条件＝owner 单独定调。
+
+#### 9.2.3 LS-1 收口实施裁决（DA194–DA197，2026-12-17）
+
+owner 对 `t1-ls1-closeout-spec.md` 的实施单元 C7–C10 逐条裁决并落地，本文只登记口径：
+
+| 单元 | 裁决 | 落地要点 |
+|---|---|---|
+| **C10** 测试旁路降为包内可见 | 三个测试钩子（`Table.setRebuildOracleForTests`、`MemoryMapDB.setMappedOracleForTests`、`setStructureOracleForTests`）一律去掉 `public`，只允许测试树同包调用；门禁新增 R8（`public static void set\w*Oracle` / `public void setStructureOracle` 命中即 FAIL，不可豁免） | 产品 `src/main` 调用点为零（原跨包测试调用已删除）；反射 `setAccessible(true)` 仍可绕过，本裁决只保证**源码级不可达**，作为残余风险登记 |
+| **C8** 恢复 mapped 子块创建 | mapped 建块回到上游形态：删掉 `MemoryMapDBAdapterV3.createBlock/createMappedBlock` 两处 `isMappedOracleForTests()` 守卫，恢复 `updateAddressMapForAllAddresses(startAddress, length)` 与 `createBitMappedBlock`/`createByteMappedBlock` 委托 | `mappedOracleForTests` 不再控制创建，只保留「强制 Java 读」（C7 后写 Java 路径已删）；建块行写仍由 Java，登记 §9.2.1 A02（终态 `gn_mem_struct_add_block`，后续 C11） |
+| **C7** 产品默认切原生、删除 switch-on Java 回退 | 开关退休：`ghidra.db.nativeMem.enabled` 常量名保留，显式 `false` 在构造期抛 `UnsupportedOperationException`（compatibility mode removed）；`manager==0 \|\| view==null` 抛 `UnsupportedOperationException`（native memory runtime unavailable） | `getBytesJava` / `setBytesJava` / `tryNativeStructure` / `getBlockDBNative` / `putByteJava` / `putBytesJava` / `nativeMemEnabled` 采样在产品源码中为 0；`tryNativeStructure` → `runStructure(op)`（void，成功返回/失败抛）；Java 结构算法与读写 Java 语义移入测试树（`JavaMemBlockStructureOracle` / `JavaMemoryWalk`）；读路径同样不得静默回退 |
+| **C9** 双层门禁 + CI | 扫描集合目录级（`mem/**/*.java` + 3 个 DB 桥类，另加 `db.Table` 仅供 R8/Scope-A）；角色 proxy/marshalling/value/evidence/l0-guard，未分类新文件直接 FAIL；Scope-A 符号白名单恒 0，Scope-B 用 `thin-shell-baseline.json` 棘轮（新命中/同键增长/条目失效均 FAIL） | `.github/workflows/thin-shell-gate.yml` 串起 `cargo fmt --check` → `cargo test --offline` → `check-header-exports.ps1` → `check-thin-shell.ps1 -Mode Ratchet` → C10 R8 扫描，并设为 required check；跨平台路径改为正斜杠，避免 Linux 下扫描集合为空假 PASS |
 
 ---
 

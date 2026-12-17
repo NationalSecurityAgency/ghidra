@@ -30,16 +30,16 @@
 
 **A 类：产品壳内仍有 Java 语义回退（归属未裁，Q1）**
 
-| 落点 | 现状 | 与 T1 口径的冲突 |
-|---|---|---|
-| `Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem/MemoryMapDB.java:1821`、`:1840` | `GN_CROSS_READ_NOT_SERVED` 时从 `end_addr` 恢复 `getBytesJava(...)`；`getBytesJava` 是完整的 Java 逐块循环，**在产品源码内** | §4.5 门禁 2（禁语义分支/循环）；DA172「回退只指测试树对拍」 |
-| `MemoryMapDB.java:499-551` | `tryNativeStructure` 在开关关、`nativeStructureUnusable` latch、`manager==0`、`view==null`、表句柄为 0、`-1`、`-12`（`GN_MEM_NOT_IN_BLOCK`）、`-13`（`GN_MEM_UNAVAILABLE`）时 `return false`，调用方继续走 Java oracle | §4.6 第 4 条「后端不可用只能显式失败、不得静默回退」；契约 §10.6 不变量 4 |
-| `MemoryMapDB.java:809`、`:843` | `getBlockDBNative` 代际不等 / `found==0` / 代际移动 → 返回 null，交回 Java 二分查找 | 地址→块命中集是 A03 的语义面（U2 已交付内核能力） |
-| `MemoryBlockDB.java:1273`、`:1309`、`:1354`、`:1389`、`:1425` | `split`/`join`/`initializeBlock`/`convertToInitialized`/`uninitializeBlock` 在 `tryNativeStructure` 返回 false 后按原有 Java 逻辑执行 | A12 语义在 Java 仍可达 |
-| `MemoryBlockDB.java:1187`、`:1216`、`:835` | `canRouteWriteToNative` 只路由 Buffer 段；FileBytes/Uninitialized/mapped/unrouted 段仍由 Java 分发写 layered 链 | A09 分层写与 `maxBufferSize` 跨链切分的算法仍在 Java |
-| `MemoryMapDB.java:278` | `ghidra.db.nativeMem.enabled` 默认 `"false"` | 默认关 ⇒ 发行物里上述 Java 路径就是**实际产品路径**（DA172 口径下归属未定） |
+| 落点 | 原现状（收口前） | 改判（DA194–DA197，2026-12-17） | 落地状态 |
+|---|---|---|---|
+| `MemoryMapDB.getBytes`/`getBytesJava` | `GN_CROSS_READ_NOT_SERVED` 时从 `end_addr` 恢复 `getBytesJava(...)`；`getBytesJava` 是完整的 Java 逐块循环，**在产品源码内** | **已下沉**：跨块读全由内核 `gn_mem_get_bytes_at` 承载，`getBytesJava` 删除；Java 循环迁测试树 `JavaMemoryWalk` | 已落地（C7） |
+| `MemoryMapDB.tryNativeStructure` false 分支 | 开关关、latch、`manager==0`、`view==null`、表句柄 0、`-1`、`-12`、`-13` 时 `return false`，调用方继续走 Java oracle | **已显式失败**：改 `runStructure(op)`（void，成功返回/失败抛），`return false` 与 Java oracle 分支删除 | 已落地（C7） |
+| `MemoryMapDB.getBlockDBNative` 交回 Java | 代际不等 / `found==0` / 代际移动 → null 或 `USE_JAVA`，交回 Java 二分查找 | **已显式失败**：`resolveBlockNative` 明确定义 HIT/MISS/INCONSISTENT，索引缺失抛 `IllegalStateException`，Java 二分查找删除 | 已落地（C7） |
+| `MemoryBlockDB` 五个结构入口 | `split`/`join`/`initializeBlock`/`uninitializeBlock`/`delete` 在 `tryNativeStructure` 返回 false 后按原有 Java 逻辑执行 | **已下沉**：五个入口只组 `StructOp` 调 `runStructure`；Java 算法移测试树 `JavaMemBlockStructureOracle` | 已落地（C7） |
+| `MemoryBlockDB` 写路由 Java 分发 | `canRouteWriteToNative` 只路由 Buffer 段；FileBytes/Uninitialized/mapped/unrouted 段仍由 Java 分发写 layered 链 | **已显式失败**：`putByte/putBytes` 只走内核单块写，`-12` 是显式拒绝；`putByteJava/putBytesJava` 删除，Java 写语义迁测试树 `JavaMemoryWalk` | 已落地（C7） |
+| `MemoryMapDB.java:278` `ghidra.db.nativeMem.enabled` 默认 `"false"` | 默认关 ⇒ 上述 Java 路径就是**实际产品路径** | **已裁并落地**：开关退休、产品默认原生；显式 `false` 在构造期抛 `UnsupportedOperationException`（compatibility mode removed），`manager==0 \|\| view==null` 抛 native memory runtime unavailable | 已落地（C7） |
 
-> 口径说明：上表不是「D1 做错了」——D1 的任务是把 ABI 接到壳上，回退是它按设计稿保留的 oracle 通道（`ls1/D1-shell-wiring/CONTRACT.md` §2 偏差记录）。问题在于**这些通道位于产品源码而非测试树**，与 DA172 之后的 T1 口径冲突，且从未被登记为约束 5 的例外。故列为收口前置裁决项，而非缺陷返工。
+> 口径说明：上表不是「D1 做错了」——D1 的任务是把 ABI 接到壳上，回退是它按设计稿保留的 oracle 通道（`ls1/D1-shell-wiring/CONTRACT.md` §2 偏差记录）。问题在于**这些通道位于产品源码而非测试树**，与 DA172 之后的 T1 口径冲突，且从未被登记为约束 5 的例外。DA194–DA197 逐条改判后，六行全部转为「已下沉」或「已显式失败」，无一行登记为 T1 例外。
 
 **B 类：已裁未做 / 产品与 oracle 语义分叉**
 
@@ -79,8 +79,12 @@
 | **C4 D2 语义分叉处置** | D2 | 按 Q2：补 overlay 链编码使内核接受 1:1 split，**或**裁「产品拒绝」为终态并同步改 oracle 判据与用例 | C0、C2 | O1/O2/O3；产品与 oracle 不再分叉（或分叉经裁定并登记）；ABI append-only | **是（Q2）** |
 | **C5 A11 mapped 终态下沉** | D3 | `ByteMappingScheme` 比例编码 + 地址重入 + bit-mapped 逐位路径；`-20..-23` 错误码 + `gn_mem_mapped_*`（append-only，需 minor bump 裁决）；解除壳侧显式失败守卫与 `mapped=0` 闸门的「现在一步」口径 | C3（证据工具）、C2 | `ByteMappedMemoryBlockTest`（`test.slow`）+ 构造语料对拍；O1/O2/O3/O5；mapped 闸门改判须 owner 裁定（不得自行放宽） | 否（DA176 已裁两步） |
 | **C6 边界残余收口** | D5、D7 | 事件 11 生产者（addBlock 接内核）、14 的现网定调、`fireBlockAdded` 树投影、对象型 old/new 还原、O7；U5 写原子性与旧记录 refs 生命周期 | C2、C5 | O4/O6/O7；事件序列与 oracle 逐条一致；不新增第二写者/WAL | **部分（Q3）** |
+| **C7 产品默认切原生、删除 switch-on Java 回退** | §1.2 A 类、默认开关 | 先补显式失败再删回退：`pushNativeAddrIndex` 构造/init 末尾强制、`manager==0 \|\| view==null` 构造期抛；`getBlockDB` 删 `USE_JAVA`、索引缺失抛 `IllegalStateException`；参数窗口错误改 proxy 内同型检查；`getBytes` 删 mapped-oracle 与 setup-only 回退；`readNative` push 失败改抛；`canRouteToNative` 无链窗显式失败；Java 结构/读写语义迁测试树（`JavaMemBlockStructureOracle`/`JavaMemoryWalk`）；`tryNativeStructure`→`runStructure(op)`；开关退休 | C2、C5 | 产品源码 `getBytesJava\|setBytesJava\|JavaMemBlockStructureOracle` = 0；默认启动可开库→读→写→存盘→重开；`-Dghidra.db.nativeMem.enabled=false` 构造期显式失败；掩码对拍 MASKED-IDENTICAL；`dbdump --verify` + `verify-nojvm-read.ps1` PASS；`getMemFallbackWarnings()==0` 且 `getFileBytesSkipped()==0` | 是（DA196，已裁） |
+| **C8 恢复 mapped 子块创建** | A11 产品路径 | 删 `MemoryMapDBAdapterV3.createBlock/createMappedBlock` 两处 `isMappedOracleForTests()` 守卫；恢复 `updateAddressMapForAllAddresses` 与 bit/byte 委托（与上游逐字节对齐）；`mappedOracleForTests` 只保留强制 Java 读；重写 `MappedBlockExplicitFailureTest` ≥7 例 | C5 | 无 ABI、无 `.gbf` 布局变更；新建 mapped 块写入后可重开、可读写；缺源块读/写抛 -13/-23 且不计 served；A02 建块行写登记 §9.2.1 | 是（DA195，已裁） |
+| **C9 双层门禁 + CI** | §4.5 门禁 | 扫描集合目录级（`mem/**/*.java` + 3 个 DB 桥类，另加 `db.Table` 仅供 R8/Scope-A）；角色 proxy/marshalling/value/evidence/l0-guard，未分类直接 FAIL；Scope-A 符号白名单恒 0；Scope-B 棘轮 `-Mode Ratchet -Baseline thin-shell-baseline.json`；`thin-shell-gate.yml` 串 fmt/test/header/Ratchet/R8 并设 required check；跨平台路径改正斜杠 | C7、C10 | Scope-A `unexempted_A=0`；Scope-B `new=0 stale=0 unexempted≤baseline`；合成用例（插语义 if → exit 1，删 → exit 0；新增未分类 .java → exit 1）；PR 上 required 实际运行 | 是（DA197，已裁） |
+| **C10 测试旁路降为包内可见** | A18/D8 测试位 | 三个 oracle setter 去 `public` 改包内可见并注明 test-tree only；产品 `src/main` 调用点清零（跨包测试调用删除）；新增 `db/RebuildOracleVisibilityTest`、`mem/MemoryOracleVisibilityTest`；门禁新增 R8 | 无 | `getDeclaredMethod` 存在且非 public，`getMethod` 抛 `NoSuchMethodException`；R8 命中即 FAIL；残余风险（反射 `setAccessible(true)`）登记 | 是（DA194，已裁） |
 
-**建议顺序（依赖序，不排期）**：C0 → C1 → C2 → C3 → C4 → C5 → C6。
+**建议顺序（依赖序，不排期）**：C0 → C1 → C2 → C3 → C4 → C5 → C6；**收口实施序（2026-12-17）**：C10 → C8 → C7 → C9。
 理由：C1 已裁且实施在制（工作树未提交），只剩复核与取证，最便宜；C2 决定后续所有对拍的对象；C3 在处置后一次跑齐比边改边补便宜；C4 是小分叉、须在 C5 之前定形（两者都碰 mapped/overlay 编码）；C5 最贵，留到边界清楚之后；C6 的事件 11 生产者依赖 addBlock 路径，与 C5 同批更省。
 
 ## 4 出口判据
@@ -99,16 +103,18 @@
 
 ### 4.3 片收口 ≠ T1 发行
 
-`ghidra.db.nativeMem.enabled` 默认仍 `false`（`MemoryMapDB.java:278`）。**翻默认与开关去留是发行门槛，另立单**（DA172 连带待办、`../inventory/2026-12-14-SUMMARY.md` §3 第 5 项），不在本单范围内；本单不得以「翻默认」作为收口判据，也不得在收口记录里把两件事混成一个阻塞。
+~~`ghidra.db.nativeMem.enabled` 默认仍 `false`（`MemoryMapDB.java:278`），翻默认另立单。~~ **2026-12-17 订正（C7/DA196）**：开关已按 owner 裁决退休，产品默认原生；`ghidra.db.nativeMem.enabled` 只保留常量名，显式 `false` 在 `MemoryMapDB` 构造期抛 `UnsupportedOperationException`（compatibility mode removed）。「翻默认」不再是待办，而是本单已落地的产品事实；片收口与 T1 发行的其余区别（证据面、O7）不变。
 
 ## 5 需 owner 先裁决（本文不代裁）
 
 | # | 问题 | 阻塞单元 | 选项与代价 |
 |---|---|---|---|
-| **Q1** | 产品壳内 Java 回退通道（§1.2 A 类六处）的终态归属 | C2（并影响 C3/C4/C6 的对拍对象） | **(a) 下沉内核**：语义彻底归 Rust，最符合 T1，但要把 `getBytesJava` 循环、结构操作 Java 算法、写分发全部补进内核（工作量最大，可能需扩 ABI）；**(b) 改显式失败**：不可服务即抛（与 U6 mapped 同款），最便宜、立即满足 §4.6 第 4 条，但产品会拒绝真实存在的负载（FileBytes 段写、mapped 读、`NOT_SERVED` 跨块读），须先量测这些路径在目标语料的触达频次；**(c) 登记 T1 例外**：按约束 5 在 §9.2 逐条登记终态归属与解除条件，收口可推进但 T1「语义一次性到位」被打了折扣，须明确例外清单与到期片 |
+| **Q1**（**已裁并落地，DA186/DA194–DA197**：选 (a) 下沉内核 + (b) 显式失败组合，六行见 §1.2 改判表；C7 已把 switch-on Java 回退全部删除） | 产品壳内 Java 回退通道（§1.2 A 类六处）的终态归属 | C2（并影响 C3/C4/C6 的对拍对象） | **(a) 下沉内核**：语义彻底归 Rust，最符合 T1，但要把 `getBytesJava` 循环、结构操作 Java 算法、写分发全部补进内核（工作量最大，可能需扩 ABI）；**(b) 改显式失败**：不可服务即抛（与 U6 mapped 同款），最便宜、立即满足 §4.6 第 4 条，但产品会拒绝真实存在的负载（FileBytes 段写、mapped 读、`NOT_SERVED` 跨块读），须先量测这些路径在目标语料的触达频次；**(c) 登记 T1 例外**：按约束 5 在 §9.2 逐条登记终态归属与解除条件，收口可推进但 T1「语义一次性到位」被打了折扣，须明确例外清单与到期片 |
 | **Q2** | D2 ByteMapped 1:1 split 的终态 | C4 | **(a) 补 overlay 链编码**使内核接受（与 C5 的 mapped 下沉共用编码面，宜同批）；**(b) 裁「产品拒绝」为终态**并同步改 oracle 判据与 `MemoryMapStructureNativeTest` 的 1:1 拒绝用例口径（便宜，但改变现网可观察行为，须确认无真实消费者） |
 | **Q3** | O7 与事件 11/14 是否必须在 LS-1 内覆盖 | C6 | **(a) 本单覆盖**（addBlock 接内核 + 树投影 + 对象型还原 + 分析产出对拍）；**(b) 按 DA184 同型口径登记为后续片依赖、不阻断 LS-1 收口**（须指明依赖片与解除条件）。注：14（MOVED）现网实发 `JOINED`，属现网保真项，改判须单独定调 |
 
+> **状态（2026-12-17）**：Q1–Q4 均已裁并由 C0/C4/C5/C7–C9 落地（`t1-target-spec.md` §9.2.2/§9.2.3）；本节的「裁决前」约束对后续单元不再生效，保留为过程记录。
+>
 > 三项裁决前 C0 不得落字为「已裁」，C2/C4/C6 不得开工；C1/C3/C5 的开工不受 Q1–Q3 阻塞（C1 依 DA176、C5 依 DA176 两步裁定），但 C3 的对拍须在 C2 定形后跑，否则结论含回退路径。
 
 ## 6 不动的东西

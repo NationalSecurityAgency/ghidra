@@ -41,7 +41,7 @@ public class MemD4ReducedWorkload extends GhidraScript {
 		boolean switchProp = Boolean.parseBoolean(
 			System.getProperty("ghidra.db.nativeMem.enabled", "false"));
 		boolean onMap = (mem instanceof MemoryMapDB) &&
-			((MemoryMapDB) mem).isNativeMemEnabled();
+			((MemoryMapDB) mem).isNativeMemoryRuntimeActive();
 		println("MEMD4_SWITCH nativeMem=" + switchProp + " onMap=" + onMap);
 
 		// First initialized, writable, non-overlay block with >= 0x2000 bytes.

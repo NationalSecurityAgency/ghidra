@@ -666,8 +666,8 @@ Java 引擎保留，但**只存在于测试树，不进产品发行物**：
 5. **A09 `FileBytes` 分层写**：双链镜像（`original`/`layered`）ABI、`FileBytes` 分层写与 `maxBufferSize` 跨链切分；内核 `plan_write` 对 FileBytes 段的 `-12` 拒写语义保持。
 6. **A13 记录号**：壳侧 `bind_master`/`alloc_key` 接线 + master 第 7 列（`maxKey`）双写定序（G1 ABI 已备，壳侧不得再有 `getKey()` 唯一实现）；回滚后 key 复用语义以 G2/G3 为准。
 7. **A14/A15 事件与字节变更**：`MEMORY_BLOCK_*` 类型/顺序/参数、`fireBytesChanged`/`MEMORY_BYTES_CHANGED` 时机归 Rust；Java 只派发（§10 共同不变量 2 的 DA174 订正）。
-8. **A11 mapped 子块**：现在——壳侧对 mapped 创建/读写**显式失败**（不留 Java 语义），并把「语料 mapped=0」固化成回归闸门；T1 收口前——下沉 `ByteMappingScheme` 比例编码 + 地址重入 + bit-mapped 逐位路径（需 append-only 扩 ABI）；依赖 A03 与 A05。
-9. **终态归属登记**（§10 约束 5 的落点）：A18 `rebuild` 产品内显式失败（不登记「终态留 Java」）；A19 字段键表移出 LS-1 归 `UC-C2`；A17 拆条、不登记。**实施状态（2026-12-16，DA185）**：A18 的三处产品行为（`Table.rebuild`、`DBHandle.rebuild` 抛 `UnsupportedOperationException`；`ConsistencyCheck` 不一致时报告「本构建不支持 rebuild」并停止、不提供 rebuild 分支）**截至 HEAD `feae61c345` 未实施**，登记为残余债务 **D8**（`evidence/rust-core/ls1/CONTRACT.md` §4）；终态裁定不变，实施另立单元。
+8. **A11 mapped 子块**：**产品路径（C8 恢复，DA195）**——mapped 建块回到上游形态（`createMemoryBlockRecord` / `createSubBlockRecord` / `memBlockTable.putRecord` 行写 + `updateAddressMapForAllAddresses` 注册 + `createBitMappedBlock`/`createByteMappedBlock` 委托），读写由内核经「Mapped Records」派生与源块镜像服务；`-13`/`-23` 等显式码继续是终端答案。终态仍归 Rust：建块行写本身由 `gn_mem_struct_add_block` 承接（A02 登记 §9.2.1，后续 C11），比例编码下沉 `ByteMappingScheme` 属 U6 续项。
+9. **终态归属登记**（§10 约束 5 的落点）：A18 `rebuild` 产品内显式失败（不登记「终态留 Java」）；A19 字段键表移出 LS-1 归 `UC-C2`；A17 拆条、不登记；A02 建块行写登记为**终态 Rust**（解除条件 `gn_mem_struct_add_block`，后续 C11）。**实施状态（2026-12-16，DA185）**：A18 的三处产品行为（`Table.rebuild`、`DBHandle.rebuild` 抛 `UnsupportedOperationException`；`ConsistencyCheck` 不一致时报告「本构建不支持 rebuild」并停止、不提供 rebuild 分支）**截至 HEAD `feae61c345` 未实施**，登记为残余债务 **D8**（`evidence/rust-core/ls1/CONTRACT.md` §4）；终态裁定不变，实施另立单元。
 
 **回退处置与后续片登记（DA186，2026-12-16）**
 
@@ -681,9 +681,10 @@ Java 引擎保留，但**只存在于测试树，不进产品发行物**：
 1. 不改 `.gbf` 字节布局（§10 共同不变量 1）；需扩 ABI 一律 append-only。
 2. 不引入第二写者、不引入 WAL（G4 口径，DA174/DA175）。
 3. 事件产生、类型、顺序、参数归 Rust；Java 只派发（§10 共同不变量 2）。
-4. 产品内不可用一律**显式失败**，不降级到 Java 引擎（§10 共同不变量 4 注记，DA172）。
-5. 「语料 mapped=0」是闸门不是许可：A11 已改判 T1 必迁，不得以语料为据保留 Java 语义。
-6. 不翻任何开关默认；开关去留与翻默认另立单。
+4. 产品内不可用一律**显式失败**，不降级到 Java 引擎（§10 共同不变量 4 注记，DA172）。**读路径同样不得静默回退**（C7/DA196）：跨块读、块内读、mapped 读、结构操作只要内核给不出答案就抛异常，不得二次进 Java 重读；`-12`（uninitialized span）是 Java 子块走读拥有的**定义域分工**，不是回退。
+5. 「语料 mapped=0」是闸门不是许可：A11 已改判 T1 必迁，C8 起 mapped 建块走产品路径，不得以语料为据保留 Java 语义。
+6. 不翻任何开关默认；开关去留与翻默认另立单。**产品无 switch-off 路径**（C7/DA196）：`ghidra.db.nativeMem.enabled` 仅保留常量名，显式 `false` 在 `MemoryMapDB` 构造期抛 `UnsupportedOperationException`（compatibility mode removed）；`manager==0 || view==null` 同样构造期显式失败。
+7. **测试 hook 包内可见**（C10/DA194）：`Table.setRebuildOracleForTests`、`MemoryMapDB.setMappedOracleForTests` 及（C7 前存在的）`setStructureOracleForTests` 只能包内可见并注明 test-tree only；门禁 R8 对 `public static void set*Oracle` / `public void setStructureOracle` 命中即 FAIL。残余风险：反射 `setAccessible(true)` 仍可绕过，源码级不可达是裁决边界。
 
 **证据口径**
 
