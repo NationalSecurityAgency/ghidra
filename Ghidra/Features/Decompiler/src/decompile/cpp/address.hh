@@ -635,6 +635,7 @@ extern int4 count_leading_zeros(uintb val);		///< Return the number of leading z
 
 extern uintb coveringmask(uintb val);			///< Return a mask that \e covers the given value
 extern int4 bit_transitions(uintb val,int4 sz);		///< Calculate the number of bit transitions in the sized value
+extern uint8 calc_gcd(uint8 a,uint8 b);			///< Calculate greatest common divisor
 
 } // End namespace ghidra
 #endif

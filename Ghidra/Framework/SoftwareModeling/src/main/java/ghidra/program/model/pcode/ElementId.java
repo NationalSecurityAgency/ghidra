@@ -314,6 +314,7 @@ public record ElementId(String name, int id) {
 	public static final ElementId ELEM_PROTOEVAL = new ElementId("protoeval", 205);
 	public static final ElementId ELEM_SETACTION = new ElementId("setaction", 206);
 	public static final ElementId ELEM_SETLANGUAGE = new ElementId("setlanguage", 207);
+	public static final ElementId ELEM_STRENGTHREDUCE = new ElementId("strengthreduce", 292);
 	public static final ElementId ELEM_STRUCTALIGN = new ElementId("structalign", 208);
 	public static final ElementId ELEM_TOGGLERULE = new ElementId("togglerule", 209);
 	public static final ElementId ELEM_WARNING = new ElementId("warning", 210);
@@ -462,5 +463,5 @@ public record ElementId(String name, int id) {
 	public static final ElementId ELEM_EXTRA_STACK = new ElementId("extra_stack", 287);
 	public static final ElementId ELEM_CONSUME_REMAINING = new ElementId("consume_remaining", 288);
 
-	public static final ElementId ELEM_UNKNOWN = new ElementId("XMLunknown", 292);
+	public static final ElementId ELEM_UNKNOWN = new ElementId("XMLunknown", 293);
 }

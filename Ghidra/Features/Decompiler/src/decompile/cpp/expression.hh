@@ -172,6 +172,48 @@ public:
   bool isEquivalent(const AddExpression &op2) const;	///< Determine if 2 expressions are equivalent
 };
 
+/// \brief A container for the data-flow cycles of an array index multiplied by a fixed size
+///
+/// Starting at a MULTIEQUAL, collect operations on valid paths, possibly looping, from its output back to inputs.
+/// All input nodes to the expression must be constants.
+/// Operations must be MULTIEQUALs, COPYs, INT_ADDs with a constant input.
+class ArrayIndexExpression {
+  vector<Varnode *> vars;		///< Variables in the expression
+  uint8 gcd;				///< Greatest common divisor of all constants
+  static bool pushOp(PcodeOp *op,vector<PcodeOpNode> &stack);	///< Push next operation on stack
+  bool checkVarnode(Varnode *vn);	///< Check restrictions on an input Varnode
+public:
+  ArrayIndexExpression(void) { gcd = 0; }	///< Construct an empty expression
+  bool traceIndex(PcodeOp *rootMulti);	///< Collect valid data-flow paths through a MULTIEQUAL
+  uint8 getGCD(void) const { return gcd; }	///< Get greatest common divisor of all possible values
+  bool pullOutSize(uint8 size,Funcdata &data);	///< Factor given constant via INT_MULT from expression
+};
+
+/// \brief A container for PTRSUB output used as an iterator
+///
+/// Starting at a MULTIEQUAL, collect operations on looping paths from its output back to its inputs.
+/// Operations must be MULTIEQUAL or INT_ADD/PTRSUB/PTRADD with a constant input.
+class PtrsubIteratorExpression {
+  vector<Varnode *> vars;		///< Variables in the expression
+  vector<uint8> loopgcd;		///< Additive gcd for each loop
+  uint8 finalGcd;			///< GCD across all loops
+  uint8 offsetAmount;			///< Number of bytes to subtract from initializers
+  mutable uint8 currentGcd;		///< GCD for loop currently being explored
+  int4 pointerSize;			///< Number of bytes in a pointer
+  bool updateCurrentGcd(uintb val) const;	///< Recalculate current GCD given new value
+  bool checkOp(PcodeOp *op) const;	///< Check restrictions on a collected operation
+  bool traceLoops(PcodeOp *rootMulti);	///< Trace any loops for MULTIEQUAL output back to its inputs
+  void calcFinalGcd(void);		///< Calculate GCD over entire expression
+  bool checkValidPtrsub(PcodeOp *rootMulti);	/// Check for PTRSUB off of MULTIEQUAL that matches GCD
+  void buildCompanionLoop(Funcdata &data);	///< Build companion loop offset from original
+  void subtractInitializers(PcodeOp *rootMulti,Funcdata &data);	///< Subtract offset from all initializers
+public:
+  PtrsubIteratorExpression(void) { finalGcd=0; pointerSize=0; currentGcd=0; offsetAmount=0; }	///< Construct an empty expression
+  bool test(PcodeOp *rootMulti);		///< Construct a valid expression from the given root
+  void subtractOffset(PcodeOp *rootMulti,Funcdata &data);	///< Transform expression by discovered offset
+  static PcodeOp *findRoot(PcodeOp *opAdd);	///< Find suitable root MULTIEQUAL given initial INT_ADD/PTRSUB/PTRADD
+};
+
 /// \brief A container for an expression manipulating a bitfield
 ///
 /// The expression centers around either a CPUI_INSERT or a CPUI_EXTRACT op but encompasses multiple p-code ops

@@ -60,6 +60,12 @@ public class DecompileOptions {
 	private final static boolean READONLY_OPTIONDEFAULT = true;
 	private boolean readOnly;
 
+	private final static String STRENGTHREDUCE_OPTIONSTRING = "Analysis.Undo strength reduction";
+	private final static String STRENGTHREDUCE_OPTIONDESCRIPTION =
+		"Recover array indices in loops where the compiler applied strength reduction.";
+	private final static boolean STRENGTHREDUCE_OPTIONDEFAULT = true;
+	private boolean undoStrengthReduction;
+
 	private final static String ELIMINATE_UNREACHABLE_OPTIONSTRING =
 		"Analysis.Eliminate unreachable code";
 	private final static String ELIMINATE_UNREACHABLE_OPTIONDESCRIPTION =
@@ -497,6 +503,7 @@ public class DecompileOptions {
 	public DecompileOptions() {
 		predicate = PREDICATE_OPTIONDEFAULT;
 		readOnly = READONLY_OPTIONDEFAULT; // This flipped values
+		undoStrengthReduction = STRENGTHREDUCE_OPTIONDEFAULT;
 		eliminateUnreachable = ELIMINATE_UNREACHABLE_OPTIONDEFAULT;
 		simplifyDoublePrecision = SIMPLIFY_DOUBLEPRECISION_OPTIONDEFAULT;
 		splitStructures = SPLITSTRUCTURES_OPTIONDEFAULT;
@@ -558,6 +565,8 @@ public class DecompileOptions {
 
 		predicate = opt.getBoolean(PREDICATE_OPTIONSTRING, PREDICATE_OPTIONDEFAULT);
 		readOnly = opt.getBoolean(READONLY_OPTIONSTRING, READONLY_OPTIONDEFAULT);
+		undoStrengthReduction =
+			opt.getBoolean(STRENGTHREDUCE_OPTIONSTRING, STRENGTHREDUCE_OPTIONDEFAULT);
 		eliminateUnreachable =
 			opt.getBoolean(ELIMINATE_UNREACHABLE_OPTIONSTRING, ELIMINATE_UNREACHABLE_OPTIONDEFAULT);
 		simplifyDoublePrecision = opt.getBoolean(SIMPLIFY_DOUBLEPRECISION_OPTIONSTRING,
@@ -670,6 +679,9 @@ public class DecompileOptions {
 		opt.registerOption(READONLY_OPTIONSTRING, READONLY_OPTIONDEFAULT,
 			new HelpLocation(HelpTopics.DECOMPILER, "AnalysisReadOnly"),
 			READONLY_OPTIONDESCRIPTION);
+		opt.registerOption(STRENGTHREDUCE_OPTIONSTRING, STRENGTHREDUCE_OPTIONDEFAULT,
+			new HelpLocation(HelpTopics.DECOMPILER, "AnalysisStrengthReduce"),
+			STRENGTHREDUCE_OPTIONDESCRIPTION);
 		opt.registerOption(ELIMINATE_UNREACHABLE_OPTIONSTRING, ELIMINATE_UNREACHABLE_OPTIONDEFAULT,
 			new HelpLocation(HelpTopics.DECOMPILER, "AnalysisUnreachable"),
 			ELIMINATE_UNREACHABLE_OPTIONDESCRIPTION);
@@ -887,6 +899,10 @@ public class DecompileOptions {
 		}
 
 		appendOption(encoder, ELEM_READONLY, readOnly ? "on" : "off", "", "");
+		if (undoStrengthReduction != STRENGTHREDUCE_OPTIONDEFAULT) {
+			appendOption(encoder, ELEM_STRENGTHREDUCE, undoStrengthReduction ? "on" : "off", "",
+				"");
+		}
 		// Must set language early so that the object is in place before other option changes
 		appendOption(encoder, ELEM_SETLANGUAGE, displayLanguage.toString(), "", "");
 
@@ -1298,6 +1314,21 @@ public class DecompileOptions {
 	 */
 	public void setRespectReadOnly(boolean readOnly) {
 		this.readOnly = readOnly;
+	}
+
+	/**
+	 * {@return true if the decompiler should undo strength reduction on array indices}
+	 */
+	public boolean isUndoStrengthReduction() {
+		return undoStrengthReduction;
+	}
+
+	/**
+	 * Set whether the decompiler should undo strength reduction on array indices.
+	 * @param undoStrengthReduction true to recover array indices
+	 */
+	public void setUndoStrengthReduction(boolean undoStrengthReduction) {
+		this.undoStrengthReduction = undoStrengthReduction;
 	}
 
 	/**

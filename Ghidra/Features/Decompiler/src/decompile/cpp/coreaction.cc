@@ -5789,7 +5789,6 @@ int4 ActionInferTypes::apply(Funcdata &data)
   if (localcount >= 7) {       // This constant arrived at empirically
     if (localcount == 7) {
       data.warningHeader("Type propagation algorithm not settling");
-      data.setTypeRecoveryExceeded();
       localcount += 1;
     }
     return 0;
@@ -5810,6 +5809,8 @@ int4 ActionInferTypes::apply(Funcdata &data)
   if (writeBack(data)) {
     // count += 1;			// Do not consider this a data-flow change
     localcount += 1;
+    if (localcount == 7)
+      data.setTypeRecoveryExceeded();	// No additional passes will be performed
   }
   return 0;
 }
@@ -6063,6 +6064,7 @@ void ActionDatabase::universalAction(Architecture *conf)
 	actprop2->addRule( new RulePushPtr("typerecovery") );
 	actprop2->addRule( new RuleStructOffset0("typerecovery") );
 	actprop2->addRule( new RulePtrArith("typerecovery") );
+	actprop2->addRule( new RulePtrsubIterate("typerecovery") );
 	//	actprop2->addRule( new RuleIndirectConcat("analysis") );
 	actprop2->addRule( new RuleLoadVarnode("stackvars") );
 	actprop2->addRule( new RuleStoreVarnode("stackvars") );
