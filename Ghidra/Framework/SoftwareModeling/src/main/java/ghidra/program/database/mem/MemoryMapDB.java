@@ -55,7 +55,7 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 	private List<MemoryBlockDB> blocks;// sorted list of blocks
 	private AddressSetView allAddrSet = new AddressSetViewAdapter(); // replaced on update
 
-	private MemoryAddressSetViews addrSetViews;
+	private volatile MemoryAddressSetViews addrSetViews;
 
 	private MemoryBlock lastBlock;// the last accessed block
 
@@ -154,7 +154,8 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 			return localAddrSetViews;
 		}
 
-		return new MemoryAddressSetViews();
+		addrSetViews = new MemoryAddressSetViews();
+		return addrSetViews;
 
 	}
 
