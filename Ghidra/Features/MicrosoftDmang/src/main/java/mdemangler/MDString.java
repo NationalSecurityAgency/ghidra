@@ -256,8 +256,8 @@ public class MDString extends MDParsableItem {
 			throw new MDException("MDString parse error: invalid length: " + lenVal);
 		}
 		// The mangled name carries at most the first 32 characters of the string, regardless of
-		// the declared length, so do not size the array from untrusted input.
-		byteArray = new byte[Math.min(lenVal, 32 * typeSize)];
+		// the declared length. Allow one more character for the implicit null terminator.
+		byteArray = new byte[Math.min(lenVal, (32 + 1) * typeSize)];
 		int index = 0;
 		while ((dmang.peek() != '@') && (index < lenVal)) {
 			byte b = parseByte();
