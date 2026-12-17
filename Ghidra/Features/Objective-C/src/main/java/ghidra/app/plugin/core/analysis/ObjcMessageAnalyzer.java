@@ -438,7 +438,8 @@ public class ObjcMessageAnalyzer extends AbstractAnalyzer {
 			}
 		}
 
-		if (!mem.getBlock(objcClassSymbols.getFirst().getAddress()).isExternalBlock()) {
+		MemoryBlock block = mem.getBlock(objcClassSymbols.getFirst().getAddress());
+		if (block == null || !block.isExternalBlock()) {
 			return;
 		}
 
