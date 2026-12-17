@@ -26,8 +26,7 @@
 //
 // from the Ghidra Project Manager.
 //@category Source Mapping
-import java.io.File;
-import java.io.FileNotFoundException;
+import java.io.*;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -61,16 +60,28 @@ public class OpenSourceFileAtLineInEclipseScript extends OpenSourceFileAtLineInV
 		// transformedPath is a file uri path so it uses forward slashes 
 		// File constructor on windows can accept such paths
 		File localSourceFile = new File(transformedPath);
-		if (!localSourceFile.exists()) {
-			popup(transformedPath + " does not exist");
+		if (!localSourceFile.isFile()) {
+			popup("File '%s' does not exist".formatted(transformedPath));
 			return;
 		}
+
+		// The path may come from an untrusted source. Work with the canonical form to avoid any
+		// badness from making its way to the command line.
+		try {
+			localSourceFile = localSourceFile.getCanonicalFile();
+		}
+		catch (IOException e) {
+			popup("Unable to resolve " + localSourceFile);
+			return;
+		}
+
+		final File f = localSourceFile;
 
 		MonitoredRunnable r = m -> {
 			try {
 				List<String> args = new ArrayList<>();
 				args.add(ideExecutableFile.getAbsolutePath());
-				args.add(localSourceFile.getAbsolutePath() + ":" + lineNumber);
+				args.add(f.getAbsolutePath() + ":" + lineNumber);
 				new ProcessBuilder(args).redirectErrorStream(true).start();
 			}
 			catch (Exception e) {
