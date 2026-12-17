@@ -106,8 +106,11 @@ public class DefaultPcodeThread<T> implements PcodeThread<T> {
 		@PcodeUserop
 		public void emu_skip_decoded() {
 			PcodeFrame saved = thread.frame;
+			// The instruction field identifies which kind of frame is being resumed.
+			Instruction savedInstruction = thread.instruction;
 			thread.dropInstruction();
 			thread.skipInstruction();
+			thread.instruction = savedInstruction;
 			thread.frame = saved;
 		}
 
