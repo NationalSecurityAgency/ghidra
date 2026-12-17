@@ -1,0 +1,16 @@
+<decompilertest>
+<binaryimage arch="AARCH64:LE:64:v8A:default">
+<!-- Regression test for 2-byte IEEE 754 binary16 FloatFormat and RuleCollapseConstants -->
+  <bytechunk space="ram" offset="0x100000" readonly="true">
+    0000a8520000271e00c0231e0040e21ec0035fd6
+  </bytechunk>
+  <symbol space="ram" offset="0x100000" name="f16_const_cvt"/>
+</binaryimage>
+<script>
+  <com>lo fu f16_const_cvt</com>
+  <com>decompile</com>
+  <com>print C</com>
+  <com>quit</com>
+</script>
+<stringmatch name="Float2Float16 #1" min="1" max="1">return 0x40000000;</stringmatch>
+</decompilertest>

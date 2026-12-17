@@ -516,5 +516,33 @@ TEST(float_opSub) {
     }
 }
 
+
+TEST(float16_encoding_and_convert) {
+  FloatFormat format2(2);
+  FloatFormat format4(4);
+  FloatFormat format8(8);
+
+  // IEEE 754 binary16 encodings
+  ASSERT_EQUALS((uintb)0x3c00, format4.opFloat2Float(floatToRawBits(1.0f), format2));
+  ASSERT_EQUALS((uintb)0x4000, format4.opFloat2Float(floatToRawBits(2.0f), format2));
+  ASSERT_EQUALS((uintb)0xc000, format4.opFloat2Float(floatToRawBits(-2.0f), format2));
+  ASSERT_EQUALS((uintb)0x3800, format4.opFloat2Float(floatToRawBits(0.5f), format2));
+  ASSERT_EQUALS((uintb)0xb800, format8.opFloat2Float(doubleToRawBits(-0.5), format2));
+
+  // Convert binary16 -> binary32 and binary64
+  ASSERT_EQUALS((uintb)floatToRawBits(2.0f), format2.opFloat2Float(0x4000, format4));
+  ASSERT_EQUALS((uintb)floatToRawBits(-2.0f), format2.opFloat2Float(0xc000, format4));
+  ASSERT_EQUALS((uintb)doubleToRawBits(2.0), format2.opFloat2Float(0x4000, format8));
+  ASSERT_EQUALS((uintb)doubleToRawBits(-0.5), format2.opFloat2Float(0xb800, format8));
+
+  // Subnormal and NaN / Inf in binary16
+  ASSERT_EQUALS((uintb)0x7c00, format4.opFloat2Float(floatToRawBits(std::numeric_limits<float>::infinity()), format2));
+  ASSERT_EQUALS((uintb)0xfc00, format4.opFloat2Float(floatToRawBits(-std::numeric_limits<float>::infinity()), format2));
+  uintb f4_inf = format2.opFloat2Float(0x7c00, format4);
+  ASSERT_EQUALS((uintb)floatToRawBits(std::numeric_limits<float>::infinity()), f4_inf);
+  uintb f4_nan = format2.opFloat2Float(0x7e00, format4);
+  ASSERT_EQUALS((uintb)1, format4.opNan(f4_nan));
+}
+
 } // End namespace ghidra
 // end generated 
