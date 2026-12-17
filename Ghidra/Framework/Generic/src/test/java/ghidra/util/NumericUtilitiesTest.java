@@ -263,6 +263,15 @@ public class NumericUtilitiesTest {
 	}
 
 	@Test
+	public void testUnsignedLongToDouble() {
+		// At this magnitude, adjacent doubles are 2048 apart.
+		long base = 0xc000000000000000L;
+		double lower = 0x1.8p63;
+		assertEquals(lower, NumericUtilities.unsignedLongToDouble(base + 1024), 0.0);
+		assertEquals(Math.nextUp(lower), NumericUtilities.unsignedLongToDouble(base + 1025), 0.0);
+	}
+
+	@Test
 	public void testGetUnsignedAlignedValue() {
 
 		assertEquals(0, NumericUtilities.getUnsignedAlignedValue(0xffffffffffffffffL, 8));

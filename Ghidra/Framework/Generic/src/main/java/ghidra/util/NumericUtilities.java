@@ -409,11 +409,13 @@ public final class NumericUtilities {
 	 * @return the double
 	 */
 	public static double unsignedLongToDouble(long val) {
-		double dVal = val & 0x7FFF_FFFF_FFFF_FFFFL;
-		if (val < 0) {
-			dVal += 0x1.0p63;
+		if (val >= 0) {
+			return val;
 		}
-		return dVal;
+		// Halve the unsigned value to fit in a signed long. Preserve a discarded 1 in
+		// the low bit so a value just above a rounding midpoint cannot become a tie.
+		long half = (val >>> 1) | (val & 1);
+		return (double) half * 2;
 	}
 
 	/**
