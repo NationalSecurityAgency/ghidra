@@ -137,10 +137,15 @@ jobs:
       - name: Fetch dependencies
         run: ./gradlew -I gradle/support/fetchDependencies.gradle -DhideDownloadProgress -DnoEclipse
 
+      # Both init scripts are required: native-mem.init.gradle turns the LS-1 memory switches on,
+      # native-table-module.init.gradle turns ghidra.db.nativeTable.enabled on over the same
+      # module copy. Without the table engine the split/join/delete structure operations fail with
+      # "native structure runtime is not available (table projection missing)".
       - name: Java mem regression (21 classes)
         run: >-
           ./gradlew :SoftwareModeling:test
           -I docs/programdb/tools/native-mem.init.gradle
+          -I docs/programdb/tools/native-table-module.init.gradle
           --tests 'ghidra.program.database.mem.*'
 
       - name: Assert 147 tests with zero failures, errors and skips
