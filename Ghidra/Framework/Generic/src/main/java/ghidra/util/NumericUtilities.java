@@ -251,17 +251,26 @@ public final class NumericUtilities {
 		if (s.length() == p + 1 && s.charAt(p) == '0') {
 			return BigInteger.ZERO;
 		}
+		int radix = 10;
 		if (s.regionMatches(true, p, HEX_PREFIX_X, 0, HEX_PREFIX_X.length())) {
-			return new BigInteger(s.substring(p + HEX_PREFIX_X.length()), 16);
+			p += HEX_PREFIX_X.length();
+			radix = 16;
 		}
-		if (s.regionMatches(true, p, BIN_PREFIX, 0, BIN_PREFIX.length())) {
-			return new BigInteger(s.substring(p + BIN_PREFIX.length()), 2);
+		else if (s.regionMatches(true, p, BIN_PREFIX, 0, BIN_PREFIX.length())) {
+			p += BIN_PREFIX.length();
+			radix = 2;
 		}
 		// Check last, because prefix is shortest.
-		if (s.regionMatches(true, p, OCT_PREFIX, 0, OCT_PREFIX.length())) {
-			return new BigInteger(s.substring(p + OCT_PREFIX.length()), 8);
+		else if (s.regionMatches(true, p, OCT_PREFIX, 0, OCT_PREFIX.length())) {
+			p += OCT_PREFIX.length();
+			radix = 8;
 		}
-		return new BigInteger(s.substring(p), 10);
+
+		// The optional sign was already consumed before the radix prefix.
+		if (s.startsWith("+", p) || s.startsWith("-", p)) {
+			throw new NumberFormatException("Misplaced sign in " + s);
+		}
+		return new BigInteger(s.substring(p), radix);
 	}
 
 	/**

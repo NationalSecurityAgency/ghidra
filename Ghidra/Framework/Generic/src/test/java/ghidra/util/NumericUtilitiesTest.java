@@ -313,6 +313,14 @@ public class NumericUtilitiesTest {
 	}
 
 	@Test
+	public void testDecodeBigIntegerRejectsMisplacedSigns() {
+		for (String input : List.of("--1", "+-1", "0x-1", "-0X+1", "0b+1", "0-7")) {
+			assertThrows(input, NumberFormatException.class,
+				() -> NumericUtilities.decodeBigInteger(input));
+		}
+	}
+
+	@Test
 	public void testDecodeBigInteger() {
 		// Zero special cases
 		assertEquals(BigInteger.ZERO, NumericUtilities.decodeBigInteger("0"));
