@@ -353,7 +353,7 @@ EXT_CODE4B: val					is mic_code4	 [ ext_off16_s = mic_code4; val = ext_off16_s; 
 
 EXT_CODE4C: val					is mic_code4 [ val = mic_code4 << 1; ] { export *[const]:2 val; }
 
-EXT_CODE4D: val					is mic_code4s [ val = mic_code4s << 2; ] { export *[const]:2 val; }
+EXT_CODE4D: val					is mic_code4 [ val = mic_code4 << 2; ] { export *[const]:2 val; }
 
 EXT_CODE4E: val					is mic_code4 & REL6=0 [ val = mic_code4 << 2; ] { export *[const]:2 val; }
 EXT_CODE4E: val					is mic_off4r6 & REL6=1 [ val = mic_off4r6 << 2; ] { export *[const]:2 val; }
