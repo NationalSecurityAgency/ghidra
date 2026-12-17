@@ -2199,7 +2199,10 @@ class XmlExporter(IdaXml):
             return
         if (len(name) == 0) or (len(value) == 0):
             return
-        attr = " " + name + '="' + self.check_for_entities(value) + '"'
+        # XML parsers normalize literal tabs and line breaks in attributes to spaces.
+        escaped = self.check_for_entities(value)
+        escaped = escaped.replace('\t', '&#9;').replace('\n', '&#10;').replace('\r', '&#13;')
+        attr = " " + name + '="' + escaped + '"'
         self.write_to_xmlfile(attr)
         
 
