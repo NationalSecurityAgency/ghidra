@@ -863,3 +863,41 @@ W3 单测发现的三处产品缺陷**只登记、本轮不修**，全部归 `LS
 ### 三、未决
 
 - 缺陷 2/3 的真实影响面无证据（需 native 运行时或真库 oracle）。
+
+---
+
+## DA205 LS-2 code 表范围收口 + 沙箱回滚与重建（2026-12-18）
+
+### 一、决定
+
+- **LS-2 的 code 表范围判定完成**：`Comments` / `Comment History` / `Instructions` / `Protos` / `Data` 五表 + 历史表的行编解码、迭代/归并导出、事件事实面均已落地并有证据；本片不再扩表。
+- 全量 `:DB:test` 仍有 **46 条既有失败**，**登记为残项，不阻塞 LS-2，本轮不修**：
+
+| 失败类 | 条数 | 归属 |
+|---|---|---|
+| `DBFixedKeyIndexedTableTest` | 22 | 表引擎（固定键索引） |
+| `DBIndexedTableTest` | 22 | 表引擎（索引键，含 DBK 后续 lane） |
+| `DBFixedKeySparseIndexedTableTest` | 1 | 表引擎（稀疏索引） |
+| `NativeCodeRowCodecTest` | 1 | code 行编解码与 oracle 口径 |
+
+- **口径**：与重建起点快照 `827c7dcc` 逐行名单一致（0 added / 0 removed）；基线 619/46/0/19 → 收口分支 626/46/0/19，新增 7 例全部通过。
+- **名单落盘**：`evidence/rust-core/m5/db-full/failures-baseline-827c7dcc.txt`、`failures-r2-final.txt`、`comparison.txt`。
+- **归属**：表引擎 / DBK 后续 lane；不属 `LS-2` 交付面，故不阻塞。
+
+### 二、证据
+
+- 全量 `:DB:test`（真 native `.so`）：基线 619/46/0/19（50 suites），收口分支 626/46/0/19（51 suites），失败名单逐行 diff 为空。
+- 同批门禁：`cargo test` 971/0/0/0；mem 22 suites 151/0/0/0；DB 定向 78/0/0/0；header 308=308 PASS；proxygen `drift=0`；棘轮刷新后 `new=0 grown=0 stale=0 unexempted=927 baseline=572` PASS。
+
+### 三、未决
+
+- 46 条失败**未逐条归类到具体缺口**（仅按测试类归组）；DBK 后续 lane 需先做「失败形态 → 缺口」映射再开修。
+- `NativeCodeRowCodecTest` 的 1 条可能压在 code 表口径上；若最终判为 LS-2 范围，需回滚本收口结论。
+
+### 四、沙箱回滚与重建事实（必须留痕）
+
+- **事实**：2026-12-18 收口过程中，任务沙箱被重置并重新 clone 仓库；回滚点＝`refs/heads/trae/agent-e7ccc44e5f97a0b8` 的 squash 快照 `827c7dcc`。此前本地产生的 `f07b9a52` 及其之前 12 个提交、8 个 worktree、`/tmp` 证据链、以及已安装工具链（GCC/JDK/Gradle/pwsh/native `.so`）全部丢失。
+- **残留搜索**：`/trae/shared`、`/workspace`、`/tmp`、`git stash`、`refs`、worktree 目录均无 `f07b9a52` 或丢失提交的 patch/bundle；`.git` 仅 2 个 root commit、无 dangling 对象。故只能按对话记录重建。
+- **重建分支**：`ls2/closeout-r2`（从 `827c7dcc` 建，不覆盖远端 `trae/…`，未 force）。重建提交：DA203/DA204 台账、`recordCount` 采纳 + 镜像夹 0 + 7 例、C11 建块行写切内核、E0 drain 空 poll 修复 + 生产形状 5/5 回归 + drain 上限、门禁与证据。
+- **历史形状损失**：快照 `827c7dcc` 本身是 squash root，且**已包含** W2 的 `FieldkeyTxn::abort` 修复与 0x35 键序代码（`engine.rs:1168-1193`、`tests/binary_indexed_key_ffi.rs`）。因此“把 W2 拆成 abort 独立提交 + 键序提交”在不制造回退-重放假提交、或不重写已发布 ref 的前提下**无法重建**；按“不硬凑”原则不做人工回退提交。语义与用例在快照中保留，此处登记为**历史形状损失**。
+- **影响**：重建版本与原版本不保证逐字节一致；语义、断言与门禁口径保持一致（重建后四元组见 §二）。

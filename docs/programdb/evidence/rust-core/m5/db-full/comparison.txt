@@ -1,0 +1,14 @@
+全量 :DB:test 前后对照（2026-12-18 收口重建）
+环境：JDK 25.0.5.1 / Gradle 9.1.0（--configure-on-demand）/ native .so（-I /tmp/native-linux.init.gradle）
+命令：gradle --configure-on-demand -I <init> :DB:test
+
+基线（快照 827c7dcc，重建起点）:
+  tests=619 failures=46 errors=0 skipped=19 suites=50
+  DBFixedKeyIndexedTableTest=22 DBIndexedTableTest=22 DBFixedKeySparseIndexedTableTest=1 NativeCodeRowCodecTest=1
+
+收口分支 ls2/closeout-r2 最终:
+  tests=626 failures=46 errors=0 skipped=19 suites=51
+  DBFixedKeyIndexedTableTest=22 DBIndexedTableTest=22 DBFixedKeySparseIndexedTableTest=1 NativeCodeRowCodecTest=1
+
+失败用例名单逐行 diff：完全一致（0 added / 0 removed）；新增 7 例全部通过（NativeTableRecordCountTest 7 例）。
+结论：46 条为既有失败，重建与收口过程未新增任何失败；登记为残项（DA205），不阻塞 LS-2。

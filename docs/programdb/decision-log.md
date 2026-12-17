@@ -187,6 +187,7 @@
 | DA202 | LS-1 C2 剩余 577 与 owner 6 项处置：接受为登记债务，逐项给 owner/终态/解除条件（2026-12-17） | [decision-log-da153-slices](decision-log-da153-slices.md) | #4 新导出由 DA199 解除；#1/#3 门禁口径未校准，阻断「零债务」声明；A 桶剩余归 C2i–C2m/C11/A3；LS-1 片级可收口、T1 语义未全到位 |
 | DA203 | C11/A02 建块行写：行/子块归内核，`Address Map` base 行创建留壳（2026-12-18，重建版） | [decision-log-da153-slices](decision-log-da153-slices.md) | 不改签名/不加 `space_name`；base 行需 `Space Name`、地址键归 Java（#9/DA123）；adopt-existing-sub-row 留 Java；登记残项，不阻塞 LS-2 |
 | DA204 | LS-2b 三缺陷登记：`createDelete` 起点、历史删除键型、历史全量键型存疑（2026-12-18，重建版） | [decision-log-da153-slices](decision-log-da153-slices.md) | 只登记不修；W3 `70/0/0/18` 的 18 skip＝沙箱无 native runtime，非失败 |
+| DA205 | LS-2 code 表范围收口；46 条既有 `:DB:test` 失败登记为残项；沙箱回滚与重建留痕（2026-12-18） | [decision-log-da153-slices](decision-log-da153-slices.md) | 与 `827c7dcc` 逐行一致、0 新增；归属表引擎/DBK；W2 拆分属历史形状损失；重建分支 `ls2/closeout-r2` |
 
 > **索引漂移登记（2026-12-14）**：本表缺 `DA161`–`DA170` 十行（正文已在 `decision-log-da120-152-slices.md`）。本轮只补 `DA171`–`DA173`，未代为回填前十条；回填由 owner 决定是否另立单。
 

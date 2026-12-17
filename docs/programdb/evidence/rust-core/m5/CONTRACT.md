@@ -104,3 +104,22 @@
 
 基线变更：**无**。生成物本就不在产品扫描集合（`mem/**/*.java` + 3 个 DB 桥类 + `db.Table`）内，故 `thin-shell-baseline.json` 的 561 条中 0 条来自生成物；本次只是把「排除」从隐含改为显式（前缀过滤 + 独立模式），未重生成基线，`entryCount` 保持 561。
 
+
+## 2026-12-18 收口重建（沙箱回滚后）门禁读数
+
+沙箱于本轮收口期间回滚到 `827c7dcc` 快照并重新 clone，前序本地提交与证据丢失；以下为重建分支 `ls2/closeout-r2` 的实跑读数（工具链已重装：GCC 14.2 / JDK 25.0.5.1 / Gradle 9.1.0 / pwsh 7.4.6 / 重编 native `.so`）。
+
+| 项 | 读数 |
+|---|---|
+| `cargo test` | 971 / 0 / 0 / 0 |
+| mem 套件 | 22 suites / **151** / 0 / 0 / 0（含 `NativeBlockAddedDispatchTest` 4 例：5/5 内核、scratch 回退、drain 上限） |
+| `:DB:test` 定向 | 78 / 0 / 0 / 0（`NativeTableRecordCountTest` 7 例） |
+| 全量 `:DB:test` | 626 / 46 / 0 / 19；与基线 `827c7dcc`（619 / 46 / 0 / 19）**失败名单逐行一致**，见 `db-full/` |
+| header | PASS（308 = 308） |
+| proxygen `--check` | `files=3 manifest=f09cedaf… determinism=identical drift=0` |
+| 棘轮 | 首次 `new=11 grown=2` → 刷新 561→**572** → `new=0 grown=0 stale=0 unexempted=927 baseline=572` **PASS** |
+
+棘轮变化原因：C11 建块行写切内核后的壳侧编组面（`NativeMemoryView.addBlockNative`、`MemoryMapDBAdapterV3Base` 的 `bindNativeSources`/`createBlockRowsThroughKernel`/`lastCreateWentThroughKernel`/`ADDRESS_MAP_TABLE_NAME`、`MemoryMapDBBase.fireBlockAddedAfterCreate`）与 E0 drain 修复面（kind 11 handler、`resolveMaxDrainBatches`、`queuedEventCount`、构造器注册、`createInitializedBlock` 内核分支 R2 2→3）。均为同包/包内成员，无 public/protected 新增、不进 manifest/ABI。
+
+红/绿：把 drain 的 `batch.size() < EVENT_POLL_CAP` 断点临时恢复后，`NativeBlockAddedDispatchTest` 报
+`creation 1 (buffered): the drain must consume every fact (the pre-fix short-batch break left 13 queued) expected:<0> but was:<13>`；恢复后 151/0/0/0。

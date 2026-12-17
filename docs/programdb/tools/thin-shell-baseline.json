@@ -1,10 +1,10 @@
 {
   "schema": "t1-thin-shell-baseline/1",
   "unit": "LS-1 C9/M5",
-  "generatedAt": "2026-12-17",
+  "generatedAt": "2026-12-18",
   "sourceCommand": "pwsh -File docs/programdb/tools/check-thin-shell.ps1 -Mode Ratchet -RefreshBaseline",
-  "note": "M5 基线重生成：owner=owner（M5=C9 门禁收口裁定）；reason=M2/M3/M4 Mode B 迁移新增 Base/Wire/Handle 9 文件：补角色并把当前未豁免命中纳入基线；旧壳键随语义迁入 Base 失效；Scope-A=0/unclassified=0/R8=0；键为 file|owner|rule，计数为该键的未豁免命中数。",
-  "entryCount": 561,
+  "note": "M5 基线重生成：owner=LS-2 收口重建（沙箱回滚后）；reason=重建 C11 建块行写切内核与 E0 drain 修复后新增的壳侧编组面：NativeMemoryView.addBlockNative(R7 x4)；MemoryMapDBAdapterV3Base 的 bindNativeSources/createBlockRowsThroughKernel(R1/R2)/field:lastCreateWentThroughKernel(R5)/field:ADDRESS_MAP_TABLE_NAME(R4)；MemoryMapDBBase.fireBlockAddedAfterCreate(R1)；NativeEventDispatcher 的 kind11 handler(R3 x2)、resolveMaxDrainBatches(R1)、queuedEventCount(R1/R3) 与构造器注册(grown 5→6)；createInitializedBlock R2 由 2 增至 3（内核分支）。均为同包/包内成员，无 public/protected 新增、不进 manifest/ABI。；Scope-A=0/unclassified=0/R8=0；键为 file|owner|rule，计数为该键的未豁免命中数；生成物（docs/programdb/proxy/generated）由 -Mode Generated 零容忍扫描，不入基线。",
+  "entryCount": 572,
   "entries": [
     {
       "file": "AddressSourceInfo.java",
@@ -2192,6 +2192,14 @@
     },
     {
       "file": "MemoryMapDBAdapterV3Base.java",
+      "owner": "bindNativeSources",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBAdapterV3Base.java",
       "owner": "createBlock",
       "rule": "R1",
       "count": 1,
@@ -2208,9 +2216,25 @@
     },
     {
       "file": "MemoryMapDBAdapterV3Base.java",
+      "owner": "createBlockRowsThroughKernel",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBAdapterV3Base.java",
+      "owner": "createBlockRowsThroughKernel",
+      "rule": "R2",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBAdapterV3Base.java",
       "owner": "createInitializedBlock",
       "rule": "R2",
-      "count": 2,
+      "count": 3,
       "terminal": "",
       "releaseCondition": ""
     },
@@ -2240,6 +2264,14 @@
     },
     {
       "file": "MemoryMapDBAdapterV3Base.java",
+      "owner": "field:ADDRESS_MAP_TABLE_NAME",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBAdapterV3Base.java",
       "owner": "field:addrMap",
       "rule": "R5",
       "count": 1,
@@ -2249,6 +2281,14 @@
     {
       "file": "MemoryMapDBAdapterV3Base.java",
       "owner": "field:dbHandle",
+      "rule": "R5",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBAdapterV3Base.java",
+      "owner": "field:lastCreateWentThroughKernel",
       "rule": "R5",
       "count": 1,
       "terminal": "",
@@ -2936,6 +2976,14 @@
     },
     {
       "file": "MemoryMapDBBase.java",
+      "owner": "fireBlockAddedAfterCreate",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
       "owner": "fixupOverlaySpaceName",
       "rule": "R1",
       "count": 1,
@@ -3546,7 +3594,7 @@
       "file": "NativeEventDispatcher.java",
       "owner": "dispatchAll",
       "rule": "R1",
-      "count": 5,
+      "count": 4,
       "terminal": "Rust 内核（语义分支随语义下沉，LS-2 收口）",
       "releaseCondition": "内核覆盖该方法语义并逐字节对拍通过后删除本行（C11 及以后）"
     },
@@ -3605,6 +3653,14 @@
       "count": 1,
       "terminal": "Rust 内核（镜像/句柄/代际状态下沉）",
       "releaseCondition": "状态字段移入内核后删除本行（C11 及以后）"
+    },
+    {
+      "file": "NativeEventDispatcher.java",
+      "owner": "handleBlockAdded",
+      "rule": "R3",
+      "count": 2,
+      "terminal": "",
+      "releaseCondition": ""
     },
     {
       "file": "NativeEventDispatcher.java",
@@ -3714,9 +3770,33 @@
       "file": "NativeEventDispatcher.java",
       "owner": "NativeEventDispatcher",
       "rule": "R3",
-      "count": 5,
+      "count": 6,
       "terminal": "Rust DB 桥（db.* 引用随薄壳收敛清除）",
       "releaseCondition": "该方法不再直接触碰 db.* 内部类型后删除本行（C11 及以后）"
+    },
+    {
+      "file": "NativeEventDispatcher.java",
+      "owner": "queuedEventCount",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "NativeEventDispatcher.java",
+      "owner": "queuedEventCount",
+      "rule": "R3",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "NativeEventDispatcher.java",
+      "owner": "resolveMaxDrainBatches",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
     },
     {
       "file": "NativeEventDispatcher.java",
@@ -3765,6 +3845,14 @@
       "count": 1,
       "terminal": "Rust 表结构（表名/列号常量归内核）",
       "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "addBlockNative",
+      "rule": "R7",
+      "count": 4,
+      "terminal": "",
+      "releaseCondition": ""
     },
     {
       "file": "NativeMemoryView.java",
