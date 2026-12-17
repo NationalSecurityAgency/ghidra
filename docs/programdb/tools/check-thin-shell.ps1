@@ -14,6 +14,8 @@
 #   powershell -NoProfile -ExecutionPolicy Bypass -File docs/programdb/tools/check-thin-shell.ps1 `
 #       -ReportPath docs/programdb/evidence/rust-core/c2/logs/thin-shell-scan.log
 #   powershell -NoProfile -ExecutionPolicy Bypass -File docs/programdb/tools/check-thin-shell.ps1 -ListRules
+#   powershell -NoProfile -ExecutionPolicy Bypass -File docs/programdb/tools/check-thin-shell.ps1 `
+#       -Mode Ratchet -RefreshBaseline -BaselineOwner <owner> -BaselineReason <why the baseline moves>
 #
 # Exit codes: 0 = PASS (no unexempted hits);
 #             1 = FAIL (unexempted thin-shell hit, i.e. baseline still open);
@@ -27,24 +29,100 @@
 [CmdletBinding()]
 param(
     [string]$Root = '',
-    [string]$Exemptions = 'docs\programdb\tools\thin-shell-exemptions.md',
+    [string]$Exemptions = 'docs/programdb/tools/thin-shell-exemptions.md',
     [string]$ReportPath = '',
+    # C9: two-layer gate. Full = scan + register (default); ScopeA = symbol whitelist must be
+    # zero; Ratchet = compare the unexempted hits with the checked-in baseline (new/stale fail).
+    [ValidateSet('Full', 'ScopeA', 'Ratchet')]
+    [string]$Mode = 'Full',
+    [string]$Baseline = 'docs/programdb/tools/thin-shell-baseline.json',
+    [string]$JsonOut = '',
+    # C9/M5: regenerate the ratchet baseline from the current unexempted hits. Only valid with
+    # -Mode Ratchet; refuses to run while Scope-A hits, unclassified files or R8 hooks exist, so a
+    # bad state can never be baked into the baseline. Owner/Reason are recorded in the file.
+    [switch]$RefreshBaseline,
+    [string]$BaselineOwner = '',
+    [string]$BaselineReason = '',
     [switch]$ListRules
 )
 
 $ErrorActionPreference = 'Stop'
 
-if (-not $Root) {
-    $here = Split-Path -Parent $MyInvocation.MyCommand.Path
-    $Root = (Resolve-Path (Join-Path $here '..\..\..')).Path
+if ($RefreshBaseline -and $Mode -ne 'Ratchet') {
+    throw " -RefreshBaseline requires -Mode Ratchet (it rewrites the ratchet baseline)"
+}
+if ($RefreshBaseline -and (-not $BaselineOwner -or -not $BaselineReason)) {
+    throw " -RefreshBaseline requires -BaselineOwner and -BaselineReason so the baseline records why it moved"
 }
 
-$DefaultSources = @(
-    'Ghidra\Framework\SoftwareModeling\src\main\java\ghidra\program\database\mem\MemoryMapDB.java',
-    'Ghidra\Framework\SoftwareModeling\src\main\java\ghidra\program\database\mem\MemoryBlockDB.java',
-    'Ghidra\Framework\SoftwareModeling\src\main\java\ghidra\program\database\mem\MemoryMapDBAdapterV3.java',
-    'Ghidra\Framework\SoftwareModeling\src\main\java\ghidra\program\database\mem\JavaMemBlockStructureOracle.java',
-    'Ghidra\Framework\DB\src\main\java\db\NativeMemoryView.java'
+if (-not $Root) {
+    $here = Split-Path -Parent $MyInvocation.MyCommand.Path
+    $Root = (Resolve-Path (Join-Path $here '../../..')).Path
+}
+
+# C9: the scan set is directory level. Every Java file of the mem package is scanned, plus the
+# two DB bridge classes. A new file in the package is therefore scanned automatically, and an
+# unclassified file fails the gate instead of being skipped.
+$MemSourceDir = 'Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/mem'
+$BridgeSources = @(
+    'Ghidra/Framework/DB/src/main/java/db/NativeMemoryView.java',
+    'Ghidra/Framework/DB/src/main/java/db/NativeMemBindings.java',
+    'Ghidra/Framework/SoftwareModeling/src/main/java/ghidra/program/database/NativeEventDispatcher.java'
+)
+
+# C10: the rebuild-oracle hook lives in db.Table, which is neither a mem source nor a native
+# bridge. It is scanned for the R8 rule (and the Scope-A symbols) only, so the hook cannot come
+# back as a public method without dragging the whole DB core into the thin-shell baseline.
+$R8OnlySources = @(
+    'Ghidra/Framework/DB/src/main/java/db/Table.java'
+)
+
+# C9 role table. proxy/marshalling/value/evidence/l0-guard only; anything else is unclassified.
+$RoleByFile = @{
+    'NativeMemoryView.java'         = 'marshalling'
+    'NativeMemBindings.java'        = 'marshalling'
+    'MemSliceOracle.java'           = 'evidence'
+    'ByteMappingScheme.java'        = 'value'
+    'AddressSourceInfo.java'        = 'value'
+    'MemoryBlockSourceInfoDB.java'  = 'value'
+    'MemoryMapDB.java'              = 'l0-guard'
+    'MemoryBlockDB.java'            = 'l0-guard'
+    'MemoryMapDBAdapter.java'       = 'l0-guard'
+    'MemoryMapDBAdapterV0.java'     = 'l0-guard'
+    'MemoryMapDBAdapterV1.java'     = 'l0-guard'
+    'MemoryMapDBAdapterV2.java'     = 'l0-guard'
+    'MemoryMapDBAdapterV3.java'     = 'l0-guard'
+    'FileBytes.java'                = 'l0-guard'
+    'FileBytesAdapter.java'         = 'l0-guard'
+    'FileBytesAdapterNoTable.java'  = 'l0-guard'
+    'FileBytesAdapterV0.java'       = 'l0-guard'
+    'NativeImageSources.java'       = 'l0-guard'
+    'MemoryBlockInputStream.java'   = 'proxy'
+    'NativeEventDispatcher.java'    = 'proxy'
+    'SubMemoryBlock.java'           = 'proxy'
+    'BitMappedSubMemoryBlock.java'  = 'proxy'
+    'BufferSubMemoryBlock.java'     = 'proxy'
+    'ByteMappedSubMemoryBlock.java' = 'proxy'
+    'FileBytesSubMemoryBlock.java'  = 'proxy'
+    'UninitializedSubMemoryBlock.java' = 'proxy'
+    # Mode B 迁移（M2/M3/M4）新增的 Base/Wire/Handle：M5 登记时补齐，扫描集合不再有未分类文件。
+    # Base 承接原壳的 l0-guard 语义体，Wire/Handle 只做转交与句柄记账。
+    'MemoryBlockDBBase.java'        = 'l0-guard'
+    'MemoryBlockDBWire.java'        = 'marshalling'
+    'MemoryBlockHandle.java'        = 'marshalling'
+    'MemoryMapDBBase.java'          = 'l0-guard'
+    'MemoryMapDBWire.java'          = 'marshalling'
+    'MemoryMapHandle.java'          = 'marshalling'
+    'MemoryMapDBAdapterV3Base.java' = 'l0-guard'
+    'MemoryMapDBAdapterV3Wire.java' = 'marshalling'
+    'MemoryMapAdapterHandle.java'   = 'marshalling'
+}
+
+# C9 Scope-A symbol whitelist: these symbols must not exist in product source at all.
+$ScopeASymbols = @(
+    'getBytesJava', 'setBytesJava', 'tryNativeStructure', 'getBlockDBNative',
+    'putByteJava', 'putBytesJava', 'nativeMemEnabled',
+    'requireStructureOracle', 'JavaMemBlockStructureOracle'
 )
 
 $Rules = @(
@@ -54,7 +132,8 @@ $Rules = @(
     @{ Id = 'R4'; Text = '表名/字段名/列号常量（*_COL、*_TABLE、*_SCHEMA、表名字符串）' },
     @{ Id = 'R5'; Text = '跨方法可变状态：非 final 实例/静态字段' },
     @{ Id = 'R6'; Text = '缓存/策略类：class/interface/enum/record 名含 Cache/Policy/Strategy' },
-    @{ Id = 'R7'; Text = 'Java 回退：*Java 方法、原生路由/失效标志、原生方法内 return false/null/-1' }
+    @{ Id = 'R7'; Text = 'Java 回退：*Java 方法、原生路由/失效标志、原生方法内 return false/null/-1' },
+    @{ Id = 'R8'; Text = '测试旁路公开：public static void set*Oracle / public void setStructureOracle（包内可见才合格；命中即 FAIL，不可豁免）' }
 )
 
 if ($ListRules) {
@@ -255,16 +334,38 @@ try {
     $exEntries = @(Read-ExemptionRegister $Exemptions)
     $allHits = @()
     $fileStats = @()
+    $scopeAHits = @()
+    $sources = @()
 
-    foreach ($rel in $DefaultSources) {
+    $memFull = Resolve-RepoPath $MemSourceDir
+    if (-not (Test-Path -LiteralPath $memFull -PathType Container)) {
+        throw " mem source directory not found: $MemSourceDir"
+    }
+    foreach ($f in @(Get-ChildItem -LiteralPath $memFull -Recurse -Filter '*.java' -File |
+            Sort-Object FullName)) {
+        $sources += $f.FullName
+    }
+    foreach ($rel in $BridgeSources) {
         $full = Resolve-RepoPath $rel
         if (-not (Test-Path -LiteralPath $full -PathType Leaf)) { throw " source file not found: $rel" }
+        $sources += $full
+    }
+    if ($sources.Count -eq 0) { throw " the scan set is empty; refusing to report a green gate" }
+
+    foreach ($full in $sources) {
+        $rel = [System.IO.Path]::GetFullPath($full).Substring($Root.Length).TrimStart('\', '/') -replace '\\', '/'
         $raw = [System.IO.File]::ReadAllText($full)
         $mask = Get-MaskedSource $raw
         $codeLines = @($mask.Code -split "`r?`n")
         $noCommentLines = @($mask.NoComment -split "`r?`n")
-        $fileName = [System.IO.Path]::GetFileName($rel)
-        $role = if ($fileName -eq 'NativeMemoryView.java') { 'marshalling-tool' } else { 'shell-proxy' }
+        $fileName = [System.IO.Path]::GetFileName($full)
+        $role = if ($RoleByFile.ContainsKey($fileName)) { $RoleByFile[$fileName] } else { 'unclassified' }
+        if ($role -eq 'unclassified') {
+            $allHits += [pscustomobject]@{
+                File = $rel; FileName = $fileName; Line = 0; Rule = 'ROLE'; Owner = '<file>'
+                Role = $role; Evidence = 'unclassified file'; ExemptId = ''; Text = ''
+            }
+        }
 
         # Method ranges + class-level fields.
         $methods = @()
@@ -406,6 +507,36 @@ try {
                 $evidence += 'R7 ' + (($fb | Select-Object -First 3) -join ',')
             }
 
+            # R8 public test-bypass hook (C10): a public oracle setter would make the test-tree
+            # bypass reachable from product source, so the hit is a hard FAIL and is never
+            # matched against the exemption register.
+            if ($code -match 'public\s+static\s+void\s+set\w*Oracle|public\s+void\s+setStructureOracle') {
+                $lineRules += 'R8'
+                $evidence += 'R8 public oracle hook'
+            }
+
+            foreach ($sym in $ScopeASymbols) {
+                if ($code -like "*$sym*") {
+                    $scopeAHits += [pscustomobject]@{
+                        File = $rel; FileName = $fileName; Line = $lineNo; Symbol = $sym
+                        Owner = $owner; Text = $code.Trim()
+                    }
+                }
+            }
+
+            # C9 role allowances: marshalling may keep error-code branches, wire offsets, pure
+            # marshalling loops and handle-generation fields; value objects may keep
+            # equals/hashCode/compare branches and their fields.
+            if ($role -eq 'marshalling') {
+                $lineRules = @($lineRules | Where-Object { @('R1', 'R2', 'R5') -notcontains $_ })
+            }
+            elseif ($role -eq 'value') {
+                $lineRules = @($lineRules | Where-Object { $_ -ne 'R5' })
+                if ($owner -match '^(equals|hashCode|compareTo|compare)$') {
+                    $lineRules = @($lineRules | Where-Object { $_ -ne 'R1' })
+                }
+            }
+
             $lineRules = @($lineRules | Select-Object -Unique)
             foreach ($rule in $lineRules) {
                 $allHits += [pscustomobject]@{
@@ -424,8 +555,37 @@ try {
         $fileStats += [pscustomobject]@{ File = $rel; Role = $role; Lines = $codeLines.Count }
     }
 
+    foreach ($rel in $R8OnlySources) {
+        $full = Resolve-RepoPath $rel
+        if (-not (Test-Path -LiteralPath $full -PathType Leaf)) { throw " source file not found: $rel" }
+        $mask = Get-MaskedSource ([System.IO.File]::ReadAllText($full))
+        $fileName = [System.IO.Path]::GetFileName($full)
+        $lines = @($mask.Code -split "`r?`n")
+        for ($i = 0; $i -lt $lines.Count; $i++) {
+            $code = $lines[$i]
+            if ([string]::IsNullOrWhiteSpace($code)) { continue }
+            if ($code -match 'public\s+static\s+void\s+set\w*Oracle|public\s+void\s+setStructureOracle') {
+                $allHits += [pscustomobject]@{
+                    File = $rel; FileName = $fileName; Line = $i + 1; Rule = 'R8'; Owner = '<r8-only>'
+                    Role = 'db-bridge'; Evidence = 'R8 public oracle hook'; ExemptId = ''; Text = $code.Trim()
+                }
+            }
+            foreach ($sym in $ScopeASymbols) {
+                if ($code -like "*$sym*") {
+                    $scopeAHits += [pscustomobject]@{
+                        File = $rel; FileName = $fileName; Line = $i + 1; Symbol = $sym
+                        Owner = '<r8-only>'; Text = $code.Trim()
+                    }
+                }
+            }
+        }
+        $fileStats += [pscustomobject]@{ File = $rel; Role = 'db-bridge(r8-only)'; Lines = $lines.Count }
+    }
+
     # Match hits to register entries; first matching row wins (one exemption per hit).
-    foreach ($hit in $allHits) {
+    # R8 (public test-bypass hook) is a hard FAIL: it is never matched, so no register row can
+    # silence it.
+    foreach ($hit in @($allHits | Where-Object { $_.Rule -ne 'R8' })) {
         foreach ($e in $exEntries) {
             $fileMatch = ($e.File -eq '*' -or $e.File -eq $hit.FileName)
             if (-not $fileMatch) { continue }
@@ -446,22 +606,155 @@ try {
 
     $exempted = @($allHits | Where-Object { $_.ExemptId })
     $unexempted = @($allHits | Where-Object { -not $_.ExemptId })
+    $r8Hits = @($allHits | Where-Object { $_.Rule -eq 'R8' })
+    $roleHits = @($allHits | Where-Object { $_.Rule -eq 'ROLE' })
     $stale = @($exEntries | Where-Object { $_.Used -eq 0 })
-    if ($unexempted.Count -gt 0) { $exitCode = 1 }
+
+    # C9 layer A: the symbol whitelist must be empty in every mode. Any hit is a product Java
+    # path or a test hook reachable from product source -> FAIL.
+    $scopeACount = $scopeAHits.Count
+    if ($scopeACount -gt 0) { $exitCode = 1 }
+
+    # C9 layer B: ratchet against the checked-in baseline. Only Ratchet mode enforces it; Full
+    # mode reports the same numbers and keeps the historical "unexempted means FAIL" rule.
+    $ratchetNew = @()
+    $ratchetGrown = @()
+    $ratchetStale = @()
+    $baselineCount = 0
+    if ($Mode -eq 'Ratchet') {
+        $baselinePath = Resolve-RepoPath $Baseline
+        $currentMap = @{}
+        # R8 is a hard fail of its own; keeping it out of the ratchet map avoids a phantom
+        # "new key" and keeps the baseline keyed on the thin-shell rules only.
+        foreach ($h in @($unexempted | Where-Object { $_.Rule -ne 'R8' })) {
+            $key = '{0}|{1}|{2}' -f $h.FileName, $h.Owner, $h.Rule
+            if (-not $currentMap.ContainsKey($key)) { $currentMap[$key] = 0 }
+            $currentMap[$key] = [int]$currentMap[$key] + 1
+        }
+        if ($RefreshBaseline) {
+            # Never bake a broken state: the refresh is only allowed once the hard fails are gone.
+            if ($scopeACount -gt 0 -or $roleHits.Count -gt 0 -or $r8Hits.Count -gt 0) {
+                throw (" refusing to refresh the baseline: scopeA={0} unclassified={1} r8={2}; fix them first" -f `
+                    $scopeACount, $roleHits.Count, $r8Hits.Count)
+            }
+            $priorByKey = @{}
+            if (Test-Path -LiteralPath $baselinePath -PathType Leaf) {
+                $priorObj = Get-Content -LiteralPath $baselinePath -Raw -Encoding UTF8 | ConvertFrom-Json
+                foreach ($b in @($priorObj.entries)) {
+                    $priorByKey[('{0}|{1}|{2}' -f $b.file, $b.owner, $b.rule)] = $b
+                }
+            }
+            $entries = @()
+            foreach ($key in @($currentMap.Keys | Sort-Object)) {
+                $parts = $key -split '\|', 3
+                $prior = $priorByKey[$key]
+                $terminal = ''
+                $release = ''
+                if ($prior) {
+                    $terminal = $prior.terminal
+                    $release = $prior.releaseCondition
+                }
+                $entries += [pscustomobject]@{
+                    file = $parts[0]; owner = $parts[1]; rule = $parts[2]
+                    count = [int]$currentMap[$key]
+                    terminal = $terminal; releaseCondition = $release
+                }
+            }
+            $payload = [pscustomobject]@{
+                schema = 't1-thin-shell-baseline/1'
+                unit = 'LS-1 C9/M5'
+                generatedAt = (Get-Date -Format 'yyyy-MM-dd')
+                sourceCommand = 'pwsh -File docs/programdb/tools/check-thin-shell.ps1 -Mode Ratchet -RefreshBaseline'
+                note = ('M5 基线重生成：owner={0}；reason={1}；Scope-A=0/unclassified=0/R8=0；键为 file|owner|rule，计数为该键的未豁免命中数。' -f $BaselineOwner, $BaselineReason)
+                entryCount = $entries.Count
+                entries = $entries
+            }
+            $enc = New-Object System.Text.UTF8Encoding -ArgumentList $false
+            [System.IO.File]::WriteAllText($baselinePath, ($payload | ConvertTo-Json -Depth 8), $enc)
+            $baselineCount = $entries.Count
+            Add-Report ("BASELINE REFRESHED: {0} ({1} entries) owner={2}" -f $baselinePath, $entries.Count, $BaselineOwner)
+        }
+        else {
+            if (-not (Test-Path -LiteralPath $baselinePath -PathType Leaf)) {
+                throw " baseline not found: $Baseline (-Mode Ratchet needs the checked-in baseline)"
+            }
+            $baselineObj = Get-Content -LiteralPath $baselinePath -Raw -Encoding UTF8 | ConvertFrom-Json
+            $baselineMap = @{}
+            foreach ($b in @($baselineObj.entries)) {
+                $key = '{0}|{1}|{2}' -f $b.file, $b.owner, $b.rule
+                $baselineMap[$key] = [int]$b.count
+            }
+            $baselineCount = $baselineMap.Count
+            foreach ($key in $currentMap.Keys) {
+                if (-not $baselineMap.ContainsKey($key)) {
+                    $ratchetNew += [pscustomobject]@{ Key = $key; Count = $currentMap[$key] }
+                }
+                elseif ($currentMap[$key] -gt $baselineMap[$key]) {
+                    $ratchetGrown += [pscustomobject]@{ Key = $key; Count = $currentMap[$key]; Baseline = $baselineMap[$key] }
+                }
+            }
+            foreach ($key in $baselineMap.Keys) {
+                if (-not $currentMap.ContainsKey($key)) {
+                    $ratchetStale += [pscustomobject]@{ Key = $key; Baseline = $baselineMap[$key] }
+                }
+            }
+            if ($ratchetNew.Count -gt 0 -or $ratchetGrown.Count -gt 0 -or $ratchetStale.Count -gt 0) {
+                $exitCode = 1
+            }
+        }
+    }
+    elseif ($Mode -eq 'Full' -and $unexempted.Count -gt 0) {
+        # Full mode keeps the historical strict rule; ScopeA mode fails only on its own rule.
+        $exitCode = 1
+    }
+    if ($r8Hits.Count -gt 0 -or $roleHits.Count -gt 0) { $exitCode = 1 }
 
     Add-Report 'THIN-SHELL STATIC SCAN (C2 / LS-1 closeout)'
+    Add-Report ("Mode: {0}" -f $Mode)
     Add-Report ("Root: {0}" -f $Root)
-    Add-Report ("Sources: {0} files" -f $fileStats.Count)
+    Add-Report ("Sources: {0} files (mem/**/*.java + NativeMemoryView.java + NativeMemBindings.java)" -f $fileStats.Count)
     foreach ($f in $fileStats) { Add-Report ("  [{0}] {1} ({2} lines)" -f $f.Role, $f.File, $f.Lines) }
     Add-Report ("Register: {0} ({1} entries)" -f $Exemptions, $exEntries.Count)
-    Add-Report 'Rules: R1 semantic-branch  R2 loop  R3 db.*  R4 schema-constant  R5 mutable-state  R6 cache-policy-class  R7 java-fallback'
+    Add-Report 'Rules: R1 semantic-branch  R2 loop  R3 db.*  R4 schema-constant  R5 mutable-state  R6 cache-policy-class  R7 java-fallback  R8 public-oracle-hook'
     Add-Report ''
-    Add-Report ("SUMMARY total={0} exempted={1} unexempted={2} files={3} registerEntries={4} staleEntries={5}" -f `
-        $allHits.Count, $exempted.Count, $unexempted.Count, $fileStats.Count, $exEntries.Count, $stale.Count)
+    Add-Report ("SCOPE-A symbols={0} unexempted_A={1}" -f $ScopeASymbols.Count, $scopeACount)
+    foreach ($h in @($scopeAHits | Select-Object -First 50)) {
+        Add-Report ("  [A] {0}:{1} owner={2} symbol={3} :: {4}" -f $h.FileName, $h.Line, $h.Owner, $h.Symbol, $h.Text)
+    }
+    Add-Report ''
+    Add-Report ("SUMMARY total={0} exempted={1} unexempted={2} r8PublicOracle={3} unclassified={4} files={5} registerEntries={6} staleEntries={7}" -f `
+        $allHits.Count, $exempted.Count, $unexempted.Count, $r8Hits.Count, $roleHits.Count, $fileStats.Count, $exEntries.Count, $stale.Count)
+    if ($Mode -eq 'Ratchet') {
+        Add-Report ("RATCHET new={0} grown={1} stale={2} unexempted={3} baseline={4}" -f `
+            $ratchetNew.Count, $ratchetGrown.Count, $ratchetStale.Count, $unexempted.Count, $baselineCount)
+        foreach ($x in $ratchetNew) { Add-Report ("  [new] {0} x{1}" -f $x.Key, $x.Count) }
+        foreach ($x in $ratchetGrown) { Add-Report ("  [grown] {0} x{1} > baseline {2}" -f $x.Key, $x.Count, $x.Baseline) }
+        foreach ($x in $ratchetStale) { Add-Report ("  [stale] {0} baseline {1} has no current hit" -f $x.Key, $x.Baseline) }
+    }
     $byRule = @($allHits | Group-Object Rule | Sort-Object Name)
     Add-Report ('BY_RULE ' + (($byRule | ForEach-Object { "$($_.Name)=$($_.Count)" }) -join ' '))
     $byFile = @($allHits | Group-Object FileName | Sort-Object Name)
     Add-Report ('BY_FILE ' + (($byFile | ForEach-Object { "$($_.Name)=$($_.Count)" }) -join ' '))
+
+    if ($JsonOut) {
+        $jsonPath = Resolve-RepoPath $JsonOut
+        $jsonDir = Split-Path -Parent $jsonPath
+        if (-not (Test-Path -LiteralPath $jsonDir)) { [void](New-Item -ItemType Directory -Path $jsonDir -Force) }
+        $jsonHits = @($unexempted | ForEach-Object {
+            [pscustomobject]@{ file = $_.FileName; owner = $_.Owner; rule = $_.Rule; line = $_.Line; role = $_.Role; text = $_.Text }
+        })
+        $payload = [pscustomobject]@{
+            mode = $Mode
+            root = $Root
+            files = $fileStats.Count
+            scopeA = @($scopeAHits | ForEach-Object { [pscustomobject]@{ file = $_.FileName; line = $_.Line; symbol = $_.Symbol } })
+            unexempted = $jsonHits
+            summary = [pscustomobject]@{ total = $allHits.Count; exempted = $exempted.Count; unexempted = $unexempted.Count; r8 = $r8Hits.Count; unclassified = $roleHits.Count; stale = $stale.Count }
+        }
+        $enc = New-Object System.Text.UTF8Encoding -ArgumentList $false
+        [System.IO.File]::WriteAllText($jsonPath, ($payload | ConvertTo-Json -Depth 8), $enc)
+        Add-Report ("JSON: {0}" -f $jsonPath)
+    }
 
     Add-Report ''
     Add-Report 'EXEMPTIONS USED (id x hits):'
@@ -471,6 +764,16 @@ try {
     if ($stale.Count -gt 0) {
         Add-Report 'STALE EXEMPTIONS (no matching hit; review register drift):'
         foreach ($e in $stale) { Add-Report ("  {0}  {1}  {2}" -f $e.Id, ($e.Symbols -join ','), ($e.RegisteredAt)) }
+    }
+
+    Add-Report ''
+    Add-Report ("UNCLASSIFIED FILES ({0}) - hard fail, the role table must learn the file:" -f $roleHits.Count)
+    foreach ($h in $roleHits) { Add-Report ("  [ROLE] {0}" -f $h.File) }
+
+    Add-Report ''
+    Add-Report ("R8 PUBLIC ORACLE HOOKS ({0}) - hard fail, never exemptible:" -f $r8Hits.Count)
+    foreach ($h in $r8Hits) {
+        Add-Report ("  [R8] {0}:{1} owner={2} :: {3}" -f $h.FileName, $h.Line, $h.Owner, $h.Text)
     }
 
     Add-Report ''
@@ -488,11 +791,16 @@ try {
     }
 
     Add-Report ''
+    if ($Mode -eq 'Ratchet') {
+        Add-Report ("RESULT RATCHET: new={0} grown={1} stale={2} unexempted={3} (baseline {4}) scopeA={5}" -f `
+            $ratchetNew.Count, $ratchetGrown.Count, $ratchetStale.Count, $unexempted.Count, $baselineCount, $scopeACount)
+    }
     if ($exitCode -eq 0) {
-        Add-Report 'RESULT PASS: no unexempted thin-shell hit; §4.5 gate closed for the scanned set.'
+        Add-Report 'RESULT PASS: scope-A symbol whitelist empty, every role classified, no public oracle hook; no unexempted hit beyond the ratchet baseline.'
     }
     else {
-        Add-Report ("RESULT FAIL: {0} unexempted thin-shell hit(s); C2 baseline remains open (no silent exemption)." -f $unexempted.Count)
+        Add-Report ("RESULT FAIL: scopeA={0} unexempted={1} r8={2} unclassified={3}; no silent exemption." -f `
+            $scopeACount, $unexempted.Count, $r8Hits.Count, $roleHits.Count)
     }
 }
 catch {

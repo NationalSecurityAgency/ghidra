@@ -1,0 +1,70 @@
+# M5（C9 门禁收口）实施证据
+
+日期：2026-12-17　状态：**执行中→本地可跑部分全绿；CI 与 required 设置待远端**
+范围：登记 `M5`（Mode B 迁移里程碑，非 `LS-1-M1/M2/M3` 片内阶段），收口 C9 双层门禁。
+边界：不改产品代码、不改内核、不提交；A02 建块行写仍归 `C11`，本单不改其登记。
+
+## 1. 环境
+
+| 项 | 值 |
+|---|---|
+| JDK | `/tmp/tools/jdk-25.0.5.1+2`（JDK 25） |
+| PowerShell | 7.4.6（`/tmp/tools/pwsh/pwsh`，本机原无 `pwsh`，为实跑门禁临时安装；CI 由 ubuntu-latest 自带 `pwsh`） |
+| 扫描集合 | `mem/**/*.java`（32）+ 3 个 DB 桥类 + `db.Table`（仅 R8/Scope-A）= 36 文件 |
+
+## 2. C9 门禁（`docs/programdb/tools/check-thin-shell.ps1`）
+
+| 场景 | 命令 | 结果 |
+|---|---|---|
+| 改动前 Scope-A | `-Mode ScopeA` | exit 1：`scopeA=0` 但 `unclassified=9` 触发硬失败 |
+| 改动前 Ratchet | `-Mode Ratchet -Baseline docs/programdb/tools/thin-shell-baseline.json` | exit 1：`new=257 grown=0 stale=213 unexempted=911 baseline=517` |
+| 补角色后 Scope-A | `-Mode ScopeA` | exit 0：`RESULT PASS`，`unclassified=0` |
+| 基线重生成 | `-Mode Ratchet -RefreshBaseline -BaselineOwner 'owner（M5=C9 门禁收口裁定）' -BaselineReason 'M2/M3/M4 Mode B 迁移新增 Base/Wire/Handle 9 文件…'` | exit 0：`BASELINE REFRESHED … (561 entries)` |
+| 重生成后 Ratchet | `-Mode Ratchet -Baseline docs/programdb/tools/thin-shell-baseline.json` | exit 0：`new=0 grown=0 stale=0 unexempted=911 baseline=561`，`scopeA=0`，`unclassified=0`，`r8=0` |
+
+角色补充（9 个 M2/M3/M4 文件，均为职责对齐而非放宽）：
+
+| 文件 | 角色 | 依据 |
+|---|---|---|
+| `MemoryBlockDBBase.java` / `MemoryMapDBBase.java` / `MemoryMapDBAdapterV3Base.java` | `l0-guard` | 承接原 `l0-guard` 壳迁移出的语义体 |
+| `MemoryBlockDBWire.java` / `MemoryMapDBWire.java` / `MemoryMapDBAdapterV3Wire.java` | `marshalling` | 仅转交 `*Body`，无独立语义 |
+| `MemoryBlockHandle.java` / `MemoryMapHandle.java` / `MemoryMapAdapterHandle.java` | `marshalling` | 句柄记账 |
+
+基线元数据：`schema=t1-thin-shell-baseline/1`、`unit=LS-1 C9/M5`、`entryCount=561`、`note` 记录 owner 与增量原因；旧条目的 `terminal`/`releaseCondition` 按 `file|owner|rule` 保留。
+
+## 3. 合成红绿用例（临时 `-Root` 沙盘，未触碰产品树）
+
+沙盘 `/tmp/m5-synth` 用文件级符号链接复刻扫描集合；基线用绝对路径传入。
+
+| 用例 | 操作 | 结果 |
+|---|---|---|
+| 未分类文件（红） | 新增 `UnclassifiedProbe.java` | exit 1：`unclassified=1`、`[new] …UnclassifiedProbe.java|<file>|ROLE` |
+| 未分类文件（绿） | 删除该文件 | exit 0：`RESULT PASS` |
+| 语义分支（红） | 在 `MemoryMapDBAdapterV3Base.java` 增加 `if (Integer.toString(mode).isEmpty())` 方法 | exit 1：`[new] MemoryMapDBAdapterV3Base.java|syntheticProbe|R1 x1` |
+| 语义分支（绿） | 还原文件 | exit 0：`RESULT PASS` |
+
+注：首次用 `if (mode > 0)` 未变红——`Test-AllowedBranch` 按 §4.5 明确放行纯数值边界检查（非门禁缺陷）；改用含方法调用的条件后按预期变红。
+
+## 4. 生成物零容忍（proxygen）
+
+| 门禁 | 命令 | 结果 |
+|---|---|---|
+| `--check` ×2 | `run-proxygen.sh --check --manifest … --plan … --type-map … --out … --classes <产品类目录>` | 两次均 `files=3 … determinism=identical drift=0` |
+| `--verify-classes` | `--verify-classes --delta … --plan … --type-map … --include 'ghidra.program.database.mem.**,ghidra.program.model.mem.**'` | `entries=26 members=524 drift=0`，`approvedClasses=2 approvedMembers=13 outOfScope=114` |
+
+## 5. CI（`.github/workflows/thin-shell-gate.yml`）
+
+- `thin-shell-gate` 增加：JDK 25 → `fetchDependencies` + `:SoftwareModeling:compileJava` → `proxygen --check`（生成物重跑 diff 为空）。
+- 新增 `mem-regression` job：Rust `cargo build --release` → 按 LS-1 harness 路径放置 `libghidra_native.so` → `:SoftwareModeling:test -I docs/programdb/tools/native-mem.init.gradle --tests 'ghidra.program.database.mem.*'` → 断言 JUnit XML 合计 `tests=147 failures=0 errors=0 skipped=0`（防止 assume 跳过导致假绿）。
+- 语法自检：PyYAML 解析通过；`jobs=[thin-shell-gate, mem-regression]`，触发条件保持 `pull_request` + `push(main/master)`。
+- **未能本地执行**：CI 实际运行、GitHub required check 勾选。需在 Settings → Branches → protection rules → Require status checks 勾选 `thin-shell-gate` 与 `mem-regression`。
+
+## 6. Java mem 回归
+
+21 类 / 147 tests / 0 failures / 0 errors / 0 skipped（2026-12-17 M4 收口同一产品字节码，每类独立 JVM；M5 未改产品代码，故未重复跑）。CI 侧新增同集合作业与计数断言。
+
+## 7. 残余
+
+- required check 只能在 GitHub 设置，仓内仅注释说明。
+- `mem-regression` 依赖 `cargo build --release` 与 `fetchDependencies` 网络；首次上线需观察一轮实际耗时与 flake。
+- A02 建块行写（`gn_mem_struct_add_block`）仍在 `§9.2.1` 登记，归 `C11`，M5 不动。

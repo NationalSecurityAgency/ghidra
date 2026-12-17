@@ -175,6 +175,11 @@
 | DA185 | LS-1 文档订正：D1 壳接线闭环回填、A18 终态未实施登记为 D8（2026-12-16） | [decision-log-da153-slices](decision-log-da153-slices.md) | docs-only；D1 九单元已绿（`4d33ec76d3`…`92efb935a1`），A18 三处产品行为零实施（`Table.java:540`/`DBHandle.java:201`/`ConsistencyCheck.java:82`）；不改 DA176 终态裁定、不改代码/开关/`.gbf`；复核 lib 634 / 全量 843 / header 298=298 / mapped 闸门 PASS |
 | DA186 | LS-1 收口裁决落字：Q1 下沉内核、Q2 补 overlay 链编码、Q3 登记后续片依赖、Q4 掩码后逐字节（2026-12-16） | [decision-log-da153-slices](decision-log-da153-slices.md) | 落字 target-spec §9.2.2 / 契约 §10.6 / 片设计 §11.10 / STAGE-INDEX §4.1 / ls1/CONTRACT §4；C1（D8）`d80879682e`、D6 `c1dfbc3297`、D4 部分 `2ee91b48f7` 已提交；C2/C4/C5/C3 剩余/C6 待做 |
 | DA187 | C2/C5 实施裁决：C2 D-1..D-6 方案 A（append-only+bump 0x0001_0004、UnsupportedOperationException、Uninitialized 独立 status、白名单四项、接受显式失败过渡）、C5 M-DEC-1..7 按设计建议（2026-12-16） | [decision-log-da153-slices](decision-log-da153-slices.md) | 落字 C2/C5 设计状态行；随后 C2 设计稿/门禁基线提交；待开工 C4→C2a/C2b/C2c→C2d→C2e→C5→C2f |
+| DA194 | LS-1 C10 实施：测试旁路降为包内可见、门禁新增 R8（2026-12-17） | [decision-log-da153-slices](decision-log-da153-slices.md) | 三个 oracle setter 去 public；产品调用点清零；`db.Table` 进 R8-only 扫描；残余风险＝反射 `setAccessible` 仍可绕过 |
+| DA195 | LS-1 C8 实施：mapped 子块创建恢复产品路径（2026-12-17） | [decision-log-da153-slices](decision-log-da153-slices.md) | 删两处 `isMappedOracleForTests()` 守卫、恢复 `updateAddressMapForAllAddresses` 与上游委托；建块行写登记 §9.2.1 A02（后续 C11）；mapped 闸门正向 PASS |
+| DA196 | LS-1 C7 实施：产品默认原生、删除 switch-on Java 回退（2026-12-17） | [decision-log-da153-slices](decision-log-da153-slices.md) | `runStructure` 显式失败、`getBlockDBNative` 删除、Java 结构/读写语义迁测试树、开关退休（显式 false 构造期抛）；Scope-A=0、fallback/skipped 恒 0 |
+| DA197 | LS-1 C9 实施：双层门禁 + CI（2026-12-17） | [decision-log-da153-slices](decision-log-da153-slices.md) | 目录级扫描 + 角色 + 未分类 FAIL；Scope-A 恒 0；Scope-B 棘轮 baseline 517 键/842 命中；`thin-shell-gate.yml` 五步并设 required check |
+| DA-待定-m5 | M5 登记：C9 门禁收口（角色表/棘轮基线/生成物零容忍/CI + Java mem 回归）（2026-12-17） | [decision-log-da153-slices](decision-log-da153-slices.md) | 分支内编号，master 按规则发号；`M5` 为 Mode B 迁移里程碑（非 `LS-1-M1/M2/M3`）；不替代 C11；证据 `evidence/rust-core/m5/CONTRACT.md` |
 
 > **索引漂移登记（2026-12-14）**：本表缺 `DA161`–`DA170` 十行（正文已在 `decision-log-da120-152-slices.md`）。本轮只补 `DA171`–`DA173`，未代为回填前十条；回填由 owner 决定是否另立单。
 

@@ -1,0 +1,166 @@
+name: thin-shell-gate
+
+# T1 LS-1 C9: the two-layer thin-shell gate plus the LS-1 regression set.
+#
+# Scope-A is a symbol whitelist that must stay empty in product source (the Java memory
+# fallback, the Java structure oracle and the switch sampling are gone since C7).
+# Scope-B is a ratchet against docs/programdb/tools/thin-shell-baseline.json: a new hit, a
+# grown hit key or a stale baseline entry fails the build, so the shell can only shrink.
+#
+# Repository setting: make BOTH jobs required checks for the protected branches
+# (Settings -> Branches -> protection rules -> Require status checks ->
+#  "thin-shell-gate" and "mem-regression").
+#
+# M5 (= C9 gate closeout): the generated artifacts are also checked here. proxygen --check
+# regenerates every proxy from the frozen manifest and fails when the committed output drifts
+# (t1-target-spec.md §4.6 item 3: "re-running the generator must produce an empty diff").
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+      - master
+
+permissions:
+  contents: read
+
+jobs:
+  thin-shell-gate:
+    name: thin-shell-gate
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+
+      - name: cargo fmt --check
+        working-directory: native/ghidra-native
+        run: cargo fmt --all --check
+
+      - name: cargo test --offline --lib
+        working-directory: native/ghidra-native
+        run: cargo test --offline --lib
+
+      - name: Header/exports parity (LS-4 gate)
+        shell: pwsh
+        run: ./docs/programdb/tools/check-header-exports.ps1
+
+      # M5/C9: generated-artifact zero tolerance. --check regenerates from the frozen manifest and
+      # needs the compiled product bytecode for the plan's package-constructor validation, so the
+      # JDK 25 + dependency fetch + compile steps come first.
+      - name: Set up JDK 25 (proxygen input)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Fetch dependencies and compile (proxygen --classes)
+        run: >-
+          ./gradlew -I gradle/support/fetchDependencies.gradle -DhideDownloadProgress -DnoEclipse
+          :SoftwareModeling:compileJava
+
+      - name: proxygen --check (generated artifacts, drift=0)
+        shell: bash
+        run: |
+          set -euo pipefail
+          CLASSES=$(find Ghidra -type d -path '*/build/classes/java/main' | paste -sd' ')
+          bash docs/programdb/tools/proxygen/run-proxygen.sh --check \
+            --manifest docs/programdb/proxy/manifest/ls1-memory-v1.json \
+            --plan docs/programdb/proxy/proxy-plan.json \
+            --type-map docs/programdb/proxy/typemap/ls1-memory-v1.json \
+            --out docs/programdb/proxy/generated/ls1-memory/java \
+            --classes $CLASSES
+
+      - name: Scope-A symbol whitelist (must be empty)
+        shell: pwsh
+        run: ./docs/programdb/tools/check-thin-shell.ps1 -Mode ScopeA
+
+      - name: Scope-B ratchet against the baseline
+        shell: pwsh
+        run: ./docs/programdb/tools/check-thin-shell.ps1 -Mode Ratchet -Baseline docs/programdb/tools/thin-shell-baseline.json
+
+      - name: C10 R8 public oracle hook scan
+        shell: bash
+        run: |
+          set -euo pipefail
+          pattern='public[[:space:]]+static[[:space:]]+void[[:space:]]+set[a-zA-Z0-9_]*Oracle|public[[:space:]]+void[[:space:]]+setStructureOracle'
+          if grep -rnE "$pattern" --include='*.java' \
+              Ghidra/Framework/SoftwareModeling/src/main \
+              Ghidra/Framework/DB/src/main; then
+            echo "::error::a public test-bypass oracle hook is reachable from product source (C10 R8)"
+            exit 1
+          fi
+          echo "R8 PASS: no public oracle hook in product source"
+
+  # M5/C9: the LS-1 memory regression set. 21 classes / 147 tests with the native kernel active,
+  # one JVM per class (gradle/javaTestProject.gradle sets forkEvery = 1). The count assertion
+  # keeps a missing native library from turning class-level assumptions into a vacuous green.
+  mem-regression:
+    name: mem-regression
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build the Rust native kernel
+        working-directory: native/ghidra-native
+        run: CARGO_TARGET_DIR=build/rust-target cargo build --release
+
+      # The LS-1 native-mem init script resolves the module copy at this path (see
+      # docs/programdb/tools/native-mem.init.gradle); stage the freshly built cdylib there.
+      - name: Stage native module copy (LS-1 harness path)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p Ghidra/Framework/DB/build/os/win_x86_64
+          ln -sf "$PWD/native/ghidra-native/build/rust-target/release/libghidra_native.so" \
+            Ghidra/Framework/DB/build/os/win_x86_64/ghidra_native.dll
+
+      - name: Fetch dependencies
+        run: ./gradlew -I gradle/support/fetchDependencies.gradle -DhideDownloadProgress -DnoEclipse
+
+      - name: Java mem regression (21 classes)
+        run: >-
+          ./gradlew :SoftwareModeling:test
+          -I docs/programdb/tools/native-mem.init.gradle
+          --tests 'ghidra.program.database.mem.*'
+
+      - name: Assert 147 tests with zero failures, errors and skips
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import glob
+          import sys
+          import xml.etree.ElementTree as ET
+
+          totals = {'tests': 0, 'failures': 0, 'errors': 0, 'skipped': 0}
+          files = glob.glob('Ghidra/Framework/SoftwareModeling/build/test-results/test/*.xml')
+          if not files:
+              sys.exit('no JUnit XML reports found; the mem regression did not run')
+          for path in files:
+              root = ET.parse(path).getroot()
+              for key in totals:
+                  totals[key] += int(root.get(key, 0))
+          print('mem-regression totals:', totals, 'classes:', len(files))
+          if totals != {'tests': 147, 'failures': 0, 'errors': 0, 'skipped': 0}:
+              sys.exit('expected 147/0/0/0, got %r' % (totals,))
+          PY

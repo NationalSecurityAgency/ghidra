@@ -581,3 +581,122 @@ owner 对 C2 回退处置设计（`design/t1-ls1-c2-fallback-disposition-design.
 ### 三、遗留 / 不动
 
 - 投影 5 条留壳（A3 后续单独立项）；C2 未豁免余 577（其余桶待后续评审）；D6-a 登记终态；D5 事件归后续片。不改豁免表/门禁规则/开关默认；不推翻 DA176–DA192。风险：绑定仅在 `pushNativeImage` 刷新，表根变化而未 push 镜像时可能滞后（C2h CONTRACT §6）。
+
+## DA194 LS-1 C10 实施：三个测试旁路降为包内可见，门禁新增 R8（2026-12-17）
+
+### 一、决定
+
+- `Table.setRebuildOracleForTests`、`MemoryMapDB.setMappedOracleForTests`、`MemoryMapDB.setStructureOracleForTests` 去掉 `public`，改为包内可见并注 `test-tree only`（C10）。产品 `src/main` 调用点为零；原先跨包的测试调用（`sarif.MemoryMapSarifTest`、`ghidra.app.plugin.core.memory.*`、`ghidra.program.database.map.*`）删掉这些调用（C8 起 mapped 创建不再需要测试位）。
+- 新增测试 `db/RebuildOracleVisibilityTest`、`mem/MemoryOracleVisibilityTest`：`getDeclaredMethod` 存在且非 public/protected/private，`getMethod` 抛 `NoSuchMethodException`。
+- 门禁新增 R8：`public static void set\w*Oracle|public void setStructureOracle` 命中即 FAIL，且**不参与豁免匹配**（`ExemptionId` 永不赋值）；`db.Table` 进入扫描集合的「R8-only」部分，防止钩子以 public 形态回潮。
+
+### 二、残余风险（登记，不修）
+
+- 反射 `setAccessible(true)` 仍可绕过包内可见性；本裁决只保证**源码级不可达**。
+
+### 三、落字位置
+
+- 本条；`design/t1-target-spec.md` §9.2.3；`tools/check-thin-shell.ps1`（R8 + `$R8OnlySources`）；`tools/thin-shell-exemptions.md`。
+
+### 四、不动的东西
+
+- 不改业务逻辑、不改 ABI、不改 `.gbf` 布局；不翻任何开关默认；不改既有测试断言语义（仅删去不再需要的测试位调用）。
+
+## DA195 LS-1 C8 实施：mapped 子块创建恢复为产品路径（与上游逐字节对齐）（2026-12-17）
+
+### 一、决定
+
+- 删除 `MemoryMapDBAdapterV3.createBlock`/`createMappedBlock` 两处 `!MemoryMapDB.isMappedOracleForTests()` 守卫；`createBlock` 恢复上游的 `createBitMappedBlock`/`createByteMappedBlock` 委托，`createMappedBlock` 恢复 `updateAddressMapForAllAddresses(startAddress, length)`。两段与上游 `MemoryMapDBAdapterV3.java` 逐行比对（去注释后）一致。
+- `mappedOracleForTests` 不再控制创建，只保留「强制 Java 读」含义（C7 后写 Java 路径已删，故写作语义随之收敛为读）。
+- 行写保持 Java 原样：`createBlockRecord` → `createSubBlockRecord` → `memBlockTable.putRecord`；该行写登记为 A02（§9.2.1），终态 `gn_mem_struct_add_block`，后续单元 **C11**。
+- 验证口径：`check-l1-mem-mapped-zero.ps1 -EvidenceJson <mapped 语料> -CrossCheck <对拍>` 正向默认跑法 PASS（`docs/programdb/evidence/rust-core/ls1/C5e/gate/mapped-gate-positive-c8.json`）。
+
+### 二、镜像绑定复核
+
+- `pushNativeImage` 在 `view.attach/reload`（即 `put_image`）之前调用 `NativeImageSources.bind(this, mgr)`（`MemoryBlockDB.java`），因此新建 mapped 块的首个镜像推送即是一次「创建后刷新」，无需额外 refresh。
+- 内核在 `put_image` 提交镜像后自派生 mapped 记录（C2h/DA193），源地址无块时解析给 `-23`（mapped overflow），块缺失给 `-13`（unavailable）：`MappedBlockExplicitFailureTest` 按 -13/-23 断言且不计 served。
+
+### 三、落字位置
+
+- 本条；`design/t1-target-spec.md` §9.2.1（A02）/§9.2.3；`evidence/rust-core/ls1/C5e/gate/`；`MemoryMapDBAdapterV3.java`。
+
+### 四、不动的东西
+
+- 无 ABI 变更、无 `.gbf` 布局变更；不改其它创建/克隆路径的时序与拟合检查；不删除 `mappedOracleForTests`（C10 已降包内可见）。
+
+## DA196 LS-1 C7 实施：产品默认原生，删除 switch-on Java 回退（2026-12-17）
+
+### 一、决定
+
+- 先补显式失败：`MemoryMapDB` 构造与 `init` 末尾 `requireNativeMemRuntime()`；`manager==0 || view==null` 抛 `UnsupportedOperationException("T1: native memory runtime unavailable ...")`。
+- 再删回退：`getBlockDB` 删除 `USE_JAVA`/Java 二分查找（`resolveBlockNative` 只给 HIT/MISS/INCONSISTENT，索引缺失抛 `IllegalStateException`）；`MemoryMapDB.getBytes/setBytes` 删除 `isMappedOracleForTests` 与 setup-only 回退，参数窗口错误改在 proxy 内用同型 NPE/`IndexOutOfBoundsException` 检查；`MemoryBlockDB.readNative` 的 push 失败改抛；`canRouteToNative` 删除「无链窗计 `getFileBytesSkipped` 后留 Java」分支，改显式 `IllegalStateException`。
+- 结构：`tryNativeStructure` → `runStructure(op)`（void，成功返回/失败抛），`MemoryBlockDB` 五个结构入口同步为 void；`MemoryMapDB.structureOracle`/`requireStructureOracle`/`setStructureOracleForTests`/`StructureOracle` 删除。
+- Java 语义迁测试树：`JavaMemBlockStructureOracle` 移到 `src/test/java/ghidra/program/database/mem/`；`getBytesJava`/`setBytesJava`/`putByteJava`/`putBytesJava` 迁入测试树 `JavaMemoryWalk`。
+- 开关退休：删除 `sampleNativeMemSwitch`、`nativeMemSwitchText/On`、`nativeMemEnabled` 实例字段；常量名 `NATIVE_MEM_PROPERTY` 保留，显式 `false` 构造期抛 `UnsupportedOperationException("T1: compatibility mode removed ...")`。
+- 豁免：删除 C2-01/02/03/04/05/10，`staleEntries=0`；其余未豁免命中进入 C9 棘轮基线。
+
+### 二、证据
+
+- 产品源码 `getBytesJava|setBytesJava|tryNativeStructure|getBlockDBNative|putByteJava|putBytesJava|nativeMemEnabled|JavaMemBlockStructureOracle` = 0（`-Mode ScopeA` 的 `unexempted_A=0`）。
+- `getMemFallbackWarnings()` 与 `getFileBytesSkipped()` 不再有自增点（恒 0），两者保留为证据采样接口。
+
+### 三、未决 / 遗留
+
+- 建块行写仍由 Java（A02，§9.2.1，后续 C11）。
+- 本沙箱无 JDK/Gradle 发行版可达条件，Java 测试未在此环境执行；`cargo test` 因缺 `cc` 链接器无法运行（见交接报告「未覆盖项」）。
+
+## DA197 LS-1 C9 实施：双层门禁 + CI（2026-12-17）
+
+### 一、决定
+
+- 扫描集合目录级：`mem/**/*.java`（23 个）+ 3 个 DB 桥类（`NativeMemoryView`、`NativeMemBindings`、`NativeEventDispatcher`）+ `db.Table`（仅 R8/Scope-A）；未分类新文件直接 FAIL（`ROLE` 命中不可豁免）。
+- 角色：proxy / marshalling / value / evidence / l0-guard。marshalling 放行 R1/R2/R5（GN_* 错误码、wire 偏移、纯编组循环、句柄代际字段）；value 放行 `equals/hashCode/compare` 分支与其字段。
+- 双层：Scope-A 符号白名单恒 0（`getBytesJava`、`setBytesJava`、`tryNativeStructure`、`getBlockDBNative`、`putByteJava`、`putBytesJava`、`nativeMemEnabled`、`requireStructureOracle`、`JavaMemBlockStructureOracle`）；Scope-B 棘轮 `-Mode Ratchet -Baseline docs/programdb/tools/thin-shell-baseline.json`（新键/同键增长/条目失效均 FAIL）。
+- 新增 `docs/programdb/tools/thin-shell-baseline.json`（517 键 / 842 命中，含 `terminal` 与 `releaseCondition`）；`thin-shell-exemptions.md` 只留 C2-06..09。
+- 新增 `.github/workflows/thin-shell-gate.yml`：`cargo fmt --check` → `cargo test --offline --lib` → `check-header-exports.ps1` → `check-thin-shell.ps1 -Mode ScopeA` → `-Mode Ratchet` → C10 R8 grep；文件头注明需设为 required check。
+- 跨平台路径：`Join-Path '..\..\..'` 与默认扫描路径改正斜杠，避免 Linux 下扫描集合为空导致假 PASS（现以「扫描集合为空即 `throw`」兜底）。
+
+### 二、实测
+
+- `ScopeA`：`unexempted_A=0`，exit 0。
+- `Ratchet`：`new=0 grown=0 stale=0 unexempted=842 baseline=517`，exit 0。
+- 合成用例：临时插入语义 `if` → `new=1`、exit 1；删除后 exit 0；新增未分类 `ZzProbe.java` → `[ROLE]` + exit 1。
+
+### 三、不动的东西
+
+- 不改 R1–R7 的判定规则与 `t1-target-spec.md` §4.5 口径；不改业务代码；基线只能收缩（棘轮）。
+
+## DA-待定-m5 M5 登记：C9 门禁收口（2026-12-17）
+
+> 分支内编号（按「新增条目规则」：master 发号，分支用 `DA-待定-<片>`；合入时统一发号）。本条登记 `M5` 这个编号本身，不新造其他编号。
+
+### 一、背景
+
+C9 双层门禁在 DA197 已落地脚本与 CI 文件，但三件事未收口：① 角色表只认 M2/M3/M4 之前的文件，`mem/**` 新增的 9 个 Base/Wire/Handle 会判 `unclassified` 硬失败；② 棘轮基线生成于 Mode B 切换之前，`new=257 / stale=213`；③ CI 不跑生成物重跑 diff，也不跑 Java mem 回归。owner 裁定 `M5 = C9 门禁收口`，并按现有编号规则登记。
+
+### 二、决定
+
+- **定义**：`M5` = C9 门禁收口（Mode B 迁移里程碑，见 `STAGE-INDEX.md` §2；**不与 `LS-1-M1/M2/M3` 片内阶段互替**）。范围＝角色表与棘轮基线、proxygen `--check`（`t1-target-spec.md` §4.6 第 3 条「重跑生成器 diff 为空」）、`thin-shell-gate.yml` 的 required 与 Java mem 回归。
+- **入口**：C1–C10 已落地（DA194–DA197）；`check-thin-shell.ps1` / `thin-shell-baseline.json` / `thin-shell-gate.yml` 在库；M2–M4 的 Mode B 产品切换完成。
+- **出口**：Scope-A=0；Scope-B `new=0 grown=0 stale=0`（`-RefreshBaseline` 重生成后）；`unclassified=0`；合成红绿各一组 exit 1 → 0；proxygen `--check` 两次一致且 `--verify-classes` `drift=0`；Java mem 21 类 147/0；`thin-shell-gate` 与 `mem-regression` 设为 required。
+- **与 C11 的关系**：M5 只收口门禁，**不替代 C11**；A02 建块行写（终态 `gn_mem_struct_add_block`，§9.2.1 登记）仍归 C11，本里程碑不改其登记、范围与终态。
+
+### 三、实施
+
+1. `check-thin-shell.ps1` 角色表补 9 个文件：三个 `*Base`＝`l0-guard`（承接原壳语义体），三个 `*Wire`/三个 `*Handle`＝`marshalling`（只转交/句柄记账）。
+2. 新增 `-RefreshBaseline`（含 `-BaselineOwner`/`-BaselineReason`）：仅 `-Mode Ratchet` 可用；存在 Scope-A 命中、未分类文件或 R8 时拒绝重生成；旧条目按 `file|owner|rule` 保留 `terminal`/`releaseCondition`。
+3. 用 `-RefreshBaseline` 重生成基线：517 → **561** 键，`note` 记录 owner 与增量原因。
+4. `.github/workflows/thin-shell-gate.yml`：`thin-shell-gate` 增加 JDK 25 + 编译 + proxygen `--check`；新增 `mem-regression` job（构建 Rust 内核 → LS-1 harness 路径 → `:SoftwareModeling:test` → 断言 147/0/0/0）。
+
+### 四、证据（实跑）
+
+- 改动前：ScopeA exit 1（`unclassified=9`）；Ratchet exit 1（`new=257 grown=0 stale=213`，baseline 517）。
+- 改动后：ScopeA exit 0；Ratchet exit 0（`new=0 grown=0 stale=0`，baseline 561，`unclassified=0`，`r8=0`，`files=36`）。
+- 合成：未分类文件 exit 1 → 删除 exit 0；语义分支 exit 1（`[new] MemoryMapDBAdapterV3Base.java|syntheticProbe|R1`）→ 还原 exit 0。
+- proxygen：`--check` ×2 均 `determinism=identical drift=0`；`--verify-classes` `entries=26 members=524 drift=0`。
+- 详细命令与输出：`docs/programdb/evidence/rust-core/m5/CONTRACT.md`。
+
+### 五、未决
+
+- GitHub 分支保护的 required 勾选与 CI 实跑：仓内无法设置，需在 Settings → Branches → protection rules 勾选 `thin-shell-gate` 与 `mem-regression`。
+- `mem-regression` 首次上线需观察网络依赖（`fetchDependencies`）与耗时；`cargo build --release` 失败即红，不用 assume 跳过兜底。

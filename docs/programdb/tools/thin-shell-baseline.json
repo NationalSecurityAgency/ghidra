@@ -1,0 +1,4498 @@
+{
+  "schema": "t1-thin-shell-baseline/1",
+  "unit": "LS-1 C9/M5",
+  "generatedAt": "2026-12-17",
+  "sourceCommand": "pwsh -File docs/programdb/tools/check-thin-shell.ps1 -Mode Ratchet -RefreshBaseline",
+  "note": "M5 基线重生成：owner=owner（M5=C9 门禁收口裁定）；reason=M2/M3/M4 Mode B 迁移新增 Base/Wire/Handle 9 文件：补角色并把当前未豁免命中纳入基线；旧壳键随语义迁入 Base 失效；Scope-A=0/unclassified=0/R8=0；键为 file|owner|rule，计数为该键的未豁免命中数。",
+  "entryCount": 561,
+  "entries": [
+    {
+      "file": "AddressSourceInfo.java",
+      "owner": "getContainingInfo",
+      "rule": "R1",
+      "count": 2,
+      "terminal": "Rust 内核（语义分支随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "AddressSourceInfo.java",
+      "owner": "getContainingInfo",
+      "rule": "R2",
+      "count": 1,
+      "terminal": "Rust 内核（循环随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法循环语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "BitMappedSubMemoryBlock.java",
+      "owner": "<class>",
+      "rule": "R3",
+      "count": 1,
+      "terminal": "Rust DB 桥（db.* 引用随薄壳收敛清除）",
+      "releaseCondition": "该方法不再直接触碰 db.* 内部类型后删除本行（C11 及以后）"
+    },
+    {
+      "file": "BitMappedSubMemoryBlock.java",
+      "owner": "BitMappedSubMemoryBlock",
+      "rule": "R3",
+      "count": 1,
+      "terminal": "Rust DB 桥（db.* 引用随薄壳收敛清除）",
+      "releaseCondition": "该方法不再直接触碰 db.* 内部类型后删除本行（C11 及以后）"
+    },
+    {
+      "file": "BitMappedSubMemoryBlock.java",
+      "owner": "field:ioPending",
+      "rule": "R5",
+      "count": 1,
+      "terminal": "Rust 内核（镜像/句柄/代际状态下沉）",
+      "releaseCondition": "状态字段移入内核后删除本行（C11 及以后）"
+    },
+    {
+      "file": "BitMappedSubMemoryBlock.java",
+      "owner": "getByte",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "Rust 内核（语义分支随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "BitMappedSubMemoryBlock.java",
+      "owner": "getBytes",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "Rust 内核（语义分支随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "BitMappedSubMemoryBlock.java",
+      "owner": "getBytes",
+      "rule": "R2",
+      "count": 1,
+      "terminal": "Rust 内核（循环随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法循环语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "BitMappedSubMemoryBlock.java",
+      "owner": "putByte",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "Rust 内核（语义分支随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "BitMappedSubMemoryBlock.java",
+      "owner": "putBytes",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "Rust 内核（语义分支随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "BitMappedSubMemoryBlock.java",
+      "owner": "putBytes",
+      "rule": "R2",
+      "count": 1,
+      "terminal": "Rust 内核（循环随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法循环语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "BufferSubMemoryBlock.java",
+      "owner": "<class>",
+      "rule": "R3",
+      "count": 2,
+      "terminal": "Rust DB 桥（db.* 引用随薄壳收敛清除）",
+      "releaseCondition": "该方法不再直接触碰 db.* 内部类型后删除本行（C11 及以后）"
+    },
+    {
+      "file": "BufferSubMemoryBlock.java",
+      "owner": "BufferSubMemoryBlock",
+      "rule": "R3",
+      "count": 1,
+      "terminal": "Rust DB 桥（db.* 引用随薄壳收敛清除）",
+      "releaseCondition": "该方法不再直接触碰 db.* 内部类型后删除本行（C11 及以后）"
+    },
+    {
+      "file": "BufferSubMemoryBlock.java",
+      "owner": "field:buf",
+      "rule": "R3",
+      "count": 1,
+      "terminal": "Rust DB 桥（db.* 引用随薄壳收敛清除）",
+      "releaseCondition": "该方法不再直接触碰 db.* 内部类型后删除本行（C11 及以后）"
+    },
+    {
+      "file": "BufferSubMemoryBlock.java",
+      "owner": "join",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "Rust 内核（语义分支随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "BufferSubMemoryBlock.java",
+      "owner": "split",
+      "rule": "R3",
+      "count": 2,
+      "terminal": "Rust DB 桥（db.* 引用随薄壳收敛清除）",
+      "releaseCondition": "该方法不再直接触碰 db.* 内部类型后删除本行（C11 及以后）"
+    },
+    {
+      "file": "ByteMappedSubMemoryBlock.java",
+      "owner": "<class>",
+      "rule": "R3",
+      "count": 1,
+      "terminal": "Rust DB 桥（db.* 引用随薄壳收敛清除）",
+      "releaseCondition": "该方法不再直接触碰 db.* 内部类型后删除本行（C11 及以后）"
+    },
+    {
+      "file": "ByteMappedSubMemoryBlock.java",
+      "owner": "ByteMappedSubMemoryBlock",
+      "rule": "R3",
+      "count": 1,
+      "terminal": "Rust DB 桥（db.* 引用随薄壳收敛清除）",
+      "releaseCondition": "该方法不再直接触碰 db.* 内部类型后删除本行（C11 及以后）"
+    },
+    {
+      "file": "ByteMappedSubMemoryBlock.java",
+      "owner": "field:ioPending",
+      "rule": "R5",
+      "count": 1,
+      "terminal": "Rust 内核（镜像/句柄/代际状态下沉）",
+      "releaseCondition": "状态字段移入内核后删除本行（C11 及以后）"
+    },
+    {
+      "file": "ByteMappedSubMemoryBlock.java",
+      "owner": "getByte",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "Rust 内核（语义分支随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "ByteMappedSubMemoryBlock.java",
+      "owner": "getBytes",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "Rust 内核（语义分支随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "ByteMappedSubMemoryBlock.java",
+      "owner": "putByte",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "Rust 内核（语义分支随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "ByteMappedSubMemoryBlock.java",
+      "owner": "putBytes",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "Rust 内核（语义分支随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "ByteMappedSubMemoryBlock.java",
+      "owner": "split",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "Rust 内核（语义分支随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "ByteMappedSubMemoryBlock.java",
+      "owner": "split",
+      "rule": "R3",
+      "count": 1,
+      "terminal": "Rust DB 桥（db.* 引用随薄壳收敛清除）",
+      "releaseCondition": "该方法不再直接触碰 db.* 内部类型后删除本行（C11 及以后）"
+    },
+    {
+      "file": "ByteMappingScheme.java",
+      "owner": "getBytes",
+      "rule": "R1",
+      "count": 4,
+      "terminal": "Rust 内核（语义分支随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "ByteMappingScheme.java",
+      "owner": "getBytes",
+      "rule": "R2",
+      "count": 1,
+      "terminal": "Rust 内核（循环随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法循环语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "ByteMappingScheme.java",
+      "owner": "getEncodedMappingScheme",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "Rust 内核（语义分支随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "ByteMappingScheme.java",
+      "owner": "getMappedAddress",
+      "rule": "R1",
+      "count": 2,
+      "terminal": "Rust 内核（语义分支随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "ByteMappingScheme.java",
+      "owner": "getMappedByteCount",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "Rust 内核（语义分支随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "ByteMappingScheme.java",
+      "owner": "getMappedSourceAddress",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "Rust 内核（语义分支随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "ByteMappingScheme.java",
+      "owner": "getMappedSourceByteCount",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "Rust 内核（语义分支随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "ByteMappingScheme.java",
+      "owner": "setBytes",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "Rust 内核（语义分支随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "ByteMappingScheme.java",
+      "owner": "setBytes",
+      "rule": "R2",
+      "count": 1,
+      "terminal": "Rust 内核（循环随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法循环语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "ByteMappingScheme.java",
+      "owner": "toString",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "Rust 内核（语义分支随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "ByteMappingScheme.java",
+      "owner": "validateMappingScheme",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "Rust 内核（语义分支随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "FileBytes.java",
+      "owner": "<class>",
+      "rule": "R3",
+      "count": 1,
+      "terminal": "Rust DB 桥（db.* 引用随薄壳收敛清除）",
+      "releaseCondition": "该方法不再直接触碰 db.* 内部类型后删除本行（C11 及以后）"
+    },
+    {
+      "file": "FileBytes.java",
+      "owner": "checkValid",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "Rust 内核（语义分支随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "FileBytes.java",
+      "owner": "equals",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "Rust 内核（语义分支随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "FileBytes.java",
+      "owner": "field:invalid",
+      "rule": "R5",
+      "count": 1,
+      "terminal": "Rust 内核（镜像/句柄/代际状态下沉）",
+      "releaseCondition": "状态字段移入内核后删除本行（C11 及以后）"
+    },
+    {
+      "file": "FileBytes.java",
+      "owner": "field:layeredBuffers",
+      "rule": "R5",
+      "count": 1,
+      "terminal": "Rust 内核（镜像/句柄/代际状态下沉）",
+      "releaseCondition": "状态字段移入内核后删除本行（C11 及以后）"
+    },
+    {
+      "file": "FileBytes.java",
+      "owner": "field:originalBuffers",
+      "rule": "R5",
+      "count": 1,
+      "terminal": "Rust 内核（镜像/句柄/代际状态下沉）",
+      "releaseCondition": "状态字段移入内核后删除本行（C11 及以后）"
+    },
+    {
+      "file": "FileBytes.java",
+      "owner": "getByte",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "Rust 内核（语义分支随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "FileBytes.java",
+      "owner": "getBytes",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "Rust 内核（语义分支随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "FileBytes.java",
+      "owner": "getBytes",
+      "rule": "R2",
+      "count": 1,
+      "terminal": "Rust 内核（循环随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法循环语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "FileBytes.java",
+      "owner": "putByte",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "Rust 内核（语义分支随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "FileBytes.java",
+      "owner": "putBytes",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "Rust 内核（语义分支随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "FileBytes.java",
+      "owner": "putBytes",
+      "rule": "R2",
+      "count": 1,
+      "terminal": "Rust 内核（循环随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法循环语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "FileBytes.java",
+      "owner": "refresh",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "Rust 内核（语义分支随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "FileBytes.java",
+      "owner": "refresh",
+      "rule": "R2",
+      "count": 2,
+      "terminal": "Rust 内核（循环随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法循环语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "FileBytesAdapter.java",
+      "owner": "<class>",
+      "rule": "R3",
+      "count": 2,
+      "terminal": "Rust DB 桥（db.* 引用随薄壳收敛清除）",
+      "releaseCondition": "该方法不再直接触碰 db.* 内部类型后删除本行（C11 及以后）"
+    },
+    {
+      "file": "FileBytesAdapter.java",
+      "owner": "field:BUF_IDS_COL",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "FileBytesAdapter.java",
+      "owner": "field:FILENAME_COL",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "FileBytesAdapter.java",
+      "owner": "field:handle",
+      "rule": "R3",
+      "count": 1,
+      "terminal": "Rust DB 桥（db.* 引用随薄壳收敛清除）",
+      "releaseCondition": "该方法不再直接触碰 db.* 内部类型后删除本行（C11 及以后）"
+    },
+    {
+      "file": "FileBytesAdapter.java",
+      "owner": "field:handle",
+      "rule": "R5",
+      "count": 1,
+      "terminal": "Rust 内核（镜像/句柄/代际状态下沉）",
+      "releaseCondition": "状态字段移入内核后删除本行（C11 及以后）"
+    },
+    {
+      "file": "FileBytesAdapter.java",
+      "owner": "field:IOException",
+      "rule": "R5",
+      "count": 3,
+      "terminal": "Rust 内核（镜像/句柄/代际状态下沉）",
+      "releaseCondition": "状态字段移入内核后删除本行（C11 及以后）"
+    },
+    {
+      "file": "FileBytesAdapter.java",
+      "owner": "field:LAYERED_BUF_IDS_COL",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "FileBytesAdapter.java",
+      "owner": "field:maxBufSize",
+      "rule": "R5",
+      "count": 1,
+      "terminal": "Rust 内核（镜像/句柄/代际状态下沉）",
+      "releaseCondition": "状态字段移入内核后删除本行（C11 及以后）"
+    },
+    {
+      "file": "FileBytesAdapter.java",
+      "owner": "field:memMap",
+      "rule": "R5",
+      "count": 1,
+      "terminal": "Rust 内核（镜像/句柄/代际状态下沉）",
+      "releaseCondition": "状态字段移入内核后删除本行（C11 及以后）"
+    },
+    {
+      "file": "FileBytesAdapter.java",
+      "owner": "field:OFFSET_COL",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "FileBytesAdapter.java",
+      "owner": "field:SIZE_COL",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "FileBytesAdapter.java",
+      "owner": "FileBytesAdapter",
+      "rule": "R3",
+      "count": 1,
+      "terminal": "Rust DB 桥（db.* 引用随薄壳收敛清除）",
+      "releaseCondition": "该方法不再直接触碰 db.* 内部类型后删除本行（C11 及以后）"
+    },
+    {
+      "file": "FileBytesAdapter.java",
+      "owner": "findReadOnlyAdapter",
+      "rule": "R3",
+      "count": 1,
+      "terminal": "Rust DB 桥（db.* 引用随薄壳收敛清除）",
+      "releaseCondition": "该方法不再直接触碰 db.* 内部类型后删除本行（C11 及以后）"
+    },
+    {
+      "file": "FileBytesAdapter.java",
+      "owner": "getAdapter",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "Rust 内核（语义分支随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "FileBytesAdapter.java",
+      "owner": "getAdapter",
+      "rule": "R3",
+      "count": 1,
+      "terminal": "Rust DB 桥（db.* 引用随薄壳收敛清除）",
+      "releaseCondition": "该方法不再直接触碰 db.* 内部类型后删除本行（C11 及以后）"
+    },
+    {
+      "file": "FileBytesAdapter.java",
+      "owner": "getBuffer",
+      "rule": "R3",
+      "count": 2,
+      "terminal": "Rust DB 桥（db.* 引用随薄壳收敛清除）",
+      "releaseCondition": "该方法不再直接触碰 db.* 内部类型后删除本行（C11 及以后）"
+    },
+    {
+      "file": "FileBytesAdapter.java",
+      "owner": "upgrade",
+      "rule": "R3",
+      "count": 1,
+      "terminal": "Rust DB 桥（db.* 引用随薄壳收敛清除）",
+      "releaseCondition": "该方法不再直接触碰 db.* 内部类型后删除本行（C11 及以后）"
+    },
+    {
+      "file": "FileBytesAdapterNoTable.java",
+      "owner": "<class>",
+      "rule": "R3",
+      "count": 2,
+      "terminal": "Rust DB 桥（db.* 引用随薄壳收敛清除）",
+      "releaseCondition": "该方法不再直接触碰 db.* 内部类型后删除本行（C11 及以后）"
+    },
+    {
+      "file": "FileBytesAdapterNoTable.java",
+      "owner": "FileBytesAdapterNoTable",
+      "rule": "R3",
+      "count": 1,
+      "terminal": "Rust DB 桥（db.* 引用随薄壳收敛清除）",
+      "releaseCondition": "该方法不再直接触碰 db.* 内部类型后删除本行（C11 及以后）"
+    },
+    {
+      "file": "FileBytesAdapterNoTable.java",
+      "owner": "getBuffer",
+      "rule": "R3",
+      "count": 1,
+      "terminal": "Rust DB 桥（db.* 引用随薄壳收敛清除）",
+      "releaseCondition": "该方法不再直接触碰 db.* 内部类型后删除本行（C11 及以后）"
+    },
+    {
+      "file": "FileBytesAdapterV0.java",
+      "owner": "<class>",
+      "rule": "R3",
+      "count": 1,
+      "terminal": "Rust DB 桥（db.* 引用随薄壳收敛清除）",
+      "releaseCondition": "该方法不再直接触碰 db.* 内部类型后删除本行（C11 及以后）"
+    },
+    {
+      "file": "FileBytesAdapterV0.java",
+      "owner": "createBuffers",
+      "rule": "R1",
+      "count": 2,
+      "terminal": "Rust 内核（语义分支随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "FileBytesAdapterV0.java",
+      "owner": "createBuffers",
+      "rule": "R2",
+      "count": 3,
+      "terminal": "Rust 内核（循环随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法循环语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "FileBytesAdapterV0.java",
+      "owner": "createLayeredBuffers",
+      "rule": "R2",
+      "count": 1,
+      "terminal": "Rust 内核（循环随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法循环语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "FileBytesAdapterV0.java",
+      "owner": "deleteFileBytes",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "Rust 内核（语义分支随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "FileBytesAdapterV0.java",
+      "owner": "field:fileBytesList",
+      "rule": "R5",
+      "count": 1,
+      "terminal": "Rust 内核（镜像/句柄/代际状态下沉）",
+      "releaseCondition": "状态字段移入内核后删除本行（C11 及以后）"
+    },
+    {
+      "file": "FileBytesAdapterV0.java",
+      "owner": "field:TABLE_NAME",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "FileBytesAdapterV0.java",
+      "owner": "field:table",
+      "rule": "R5",
+      "count": 1,
+      "terminal": "Rust 内核（镜像/句柄/代际状态下沉）",
+      "releaseCondition": "状态字段移入内核后删除本行（C11 及以后）"
+    },
+    {
+      "file": "FileBytesAdapterV0.java",
+      "owner": "field:V0_BUF_IDS_COL",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "FileBytesAdapterV0.java",
+      "owner": "field:V0_FILENAME_COL",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "FileBytesAdapterV0.java",
+      "owner": "field:V0_LAYERED_BUF_IDS_COL",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "FileBytesAdapterV0.java",
+      "owner": "field:V0_OFFSET_COL",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "FileBytesAdapterV0.java",
+      "owner": "field:V0_SIZE_COL",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "FileBytesAdapterV0.java",
+      "owner": "FileBytesAdapterV0",
+      "rule": "R1",
+      "count": 2,
+      "terminal": "Rust 内核（语义分支随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "FileBytesAdapterV0.java",
+      "owner": "FileBytesAdapterV0",
+      "rule": "R2",
+      "count": 1,
+      "terminal": "Rust 内核（循环随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法循环语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "FileBytesAdapterV0.java",
+      "owner": "getIds",
+      "rule": "R2",
+      "count": 1,
+      "terminal": "Rust 内核（循环随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法循环语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "FileBytesAdapterV0.java",
+      "owner": "getNativeTableRoot",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "Rust 内核（语义分支随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "FileBytesAdapterV0.java",
+      "owner": "refresh",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "Rust 内核（语义分支随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "FileBytesAdapterV0.java",
+      "owner": "refresh",
+      "rule": "R2",
+      "count": 3,
+      "terminal": "Rust 内核（循环随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法循环语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "FileBytesAdapterV0.java",
+      "owner": "refreshFileBytesAfterNativeWrite",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "Rust 内核（语义分支随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "FileBytesSubMemoryBlock.java",
+      "owner": "<class>",
+      "rule": "R3",
+      "count": 2,
+      "terminal": "Rust DB 桥（db.* 引用随薄壳收敛清除）",
+      "releaseCondition": "该方法不再直接触碰 db.* 内部类型后删除本行（C11 及以后）"
+    },
+    {
+      "file": "FileBytesSubMemoryBlock.java",
+      "owner": "FileBytesSubMemoryBlock",
+      "rule": "R3",
+      "count": 1,
+      "terminal": "Rust DB 桥（db.* 引用随薄壳收敛清除）",
+      "releaseCondition": "该方法不再直接触碰 db.* 内部类型后删除本行（C11 及以后）"
+    },
+    {
+      "file": "FileBytesSubMemoryBlock.java",
+      "owner": "getNativeSegments",
+      "rule": "R1",
+      "count": 3,
+      "terminal": "Rust 内核（语义分支随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "FileBytesSubMemoryBlock.java",
+      "owner": "getNativeSegments",
+      "rule": "R2",
+      "count": 1,
+      "terminal": "Rust 内核（循环随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法循环语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "FileBytesSubMemoryBlock.java",
+      "owner": "getNativeSegments",
+      "rule": "R3",
+      "count": 1,
+      "terminal": "Rust DB 桥（db.* 引用随薄壳收敛清除）",
+      "releaseCondition": "该方法不再直接触碰 db.* 内部类型后删除本行（C11 及以后）"
+    },
+    {
+      "file": "FileBytesSubMemoryBlock.java",
+      "owner": "join",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "Rust 内核（语义分支随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "FileBytesSubMemoryBlock.java",
+      "owner": "split",
+      "rule": "R3",
+      "count": 1,
+      "terminal": "Rust DB 桥（db.* 引用随薄壳收敛清除）",
+      "releaseCondition": "该方法不再直接触碰 db.* 内部类型后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryBlockDB.java",
+      "owner": "field:memMap",
+      "rule": "R5",
+      "count": 1,
+      "terminal": "Rust 内核（镜像/句柄/代际状态下沉）",
+      "releaseCondition": "状态字段移入内核后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryBlockDB.java",
+      "owner": "field:record",
+      "rule": "R3",
+      "count": 1,
+      "terminal": "Rust DB 桥（db.* 引用随薄壳收敛清除）",
+      "releaseCondition": "该方法不再直接触碰 db.* 内部类型后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryBlockDB.java",
+      "owner": "field:record",
+      "rule": "R5",
+      "count": 1,
+      "terminal": "Rust 内核（镜像/句柄/代际状态下沉）",
+      "releaseCondition": "状态字段移入内核后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryBlockDB.java",
+      "owner": "MemoryBlockDB",
+      "rule": "R3",
+      "count": 1,
+      "terminal": "Rust DB 桥（db.* 引用随薄壳收敛清除）",
+      "releaseCondition": "该方法不再直接触碰 db.* 内部类型后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "<class>",
+      "rule": "R3",
+      "count": 3,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "buildNativeImage",
+      "rule": "R2",
+      "count": 2,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "buildNativeImage",
+      "rule": "R3",
+      "count": 5,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "canRouteToNative",
+      "rule": "R1",
+      "count": 3,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "canRouteToNative",
+      "rule": "R2",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "canRouteToNative",
+      "rule": "R7",
+      "count": 3,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "checkValid",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "containsBody",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "delete",
+      "rule": "R3",
+      "count": 2,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "delete",
+      "rule": "R7",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "ensureNativeImage",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "ensureNativeImage",
+      "rule": "R3",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "ensureNativeImage",
+      "rule": "R7",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "field:adapter",
+      "rule": "R5",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "field:authorityMemMap",
+      "rule": "R5",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "field:authorityRecord",
+      "rule": "R3",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "field:authorityRecord",
+      "rule": "R5",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "field:id",
+      "rule": "R5",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "field:invalid",
+      "rule": "R5",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "field:lastSubBlock",
+      "rule": "R5",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "field:length",
+      "rule": "R5",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "field:mappedBlocks",
+      "rule": "R5",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "field:nativeImageAttached",
+      "rule": "R5",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "field:nativeImageHandle",
+      "rule": "R5",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "field:nativeImageStale",
+      "rule": "R5",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "field:nativeView",
+      "rule": "R3",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "field:nativeView",
+      "rule": "R5",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "field:nativeViewResolved",
+      "rule": "R5",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "field:startAddress",
+      "rule": "R5",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "field:subBlocks",
+      "rule": "R5",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "findBlock",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "getBlockOffsetBody",
+      "rule": "R1",
+      "count": 2,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "getBuffer",
+      "rule": "R1",
+      "count": 2,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "getBuffer",
+      "rule": "R3",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "getByteBody",
+      "rule": "R1",
+      "count": 2,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "getByteBody",
+      "rule": "R7",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "getBytesBody",
+      "rule": "R1",
+      "count": 4,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "getBytesBody",
+      "rule": "R2",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "getBytesBody",
+      "rule": "R7",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "getNativeView",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "getNativeView",
+      "rule": "R3",
+      "count": 2,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "getSourceInfosBody",
+      "rule": "R2",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "getStructureRecord",
+      "rule": "R3",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "getSubBlock",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "hasMappedSubBlocks",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "hasMappedSubBlocks",
+      "rule": "R2",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "indexOfSubBlockAt",
+      "rule": "R1",
+      "count": 2,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "indexOfSubBlockAt",
+      "rule": "R2",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "initializeBlock",
+      "rule": "R3",
+      "count": 2,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "initializeBlock",
+      "rule": "R7",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "isNativeReadAvailable",
+      "rule": "R1",
+      "count": 3,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "isNativeReadAvailable",
+      "rule": "R7",
+      "count": 3,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "join",
+      "rule": "R3",
+      "count": 2,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "join",
+      "rule": "R7",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "mappedFailure",
+      "rule": "R3",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "MemoryBlockDBBase",
+      "rule": "R3",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "nativeOutcome",
+      "rule": "R3",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "nativeOutcome",
+      "rule": "R7",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "pushNativeImage",
+      "rule": "R1",
+      "count": 2,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "pushNativeImage",
+      "rule": "R3",
+      "count": 2,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "pushNativeProjectionKeys",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "pushNativeProjectionKeys",
+      "rule": "R2",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "pushNativeProjectionKeys",
+      "rule": "R3",
+      "count": 3,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "putByteBody",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "putBytes",
+      "rule": "R1",
+      "count": 2,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "putBytesBody",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "readNative",
+      "rule": "R1",
+      "count": 6,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "readNative",
+      "rule": "R3",
+      "count": 4,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "readNative",
+      "rule": "R7",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "refresh",
+      "rule": "R1",
+      "count": 2,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "refresh",
+      "rule": "R3",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "rejectMappedSideState",
+      "rule": "R1",
+      "count": 2,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "rejectMappedSideState",
+      "rule": "R3",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "rejectMappedSideState",
+      "rule": "R7",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "releaseNativeImage",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "releaseNativeImage",
+      "rule": "R3",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "setArtificialBody",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "setExecuteBody",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "setFlagBit",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "setNameBody",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "setPermissionsBody",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "setReadBody",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "setStartAddress",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "setVolatileBody",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "setWriteBody",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "split",
+      "rule": "R3",
+      "count": 2,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "split",
+      "rule": "R7",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "storeSingleBlockNative",
+      "rule": "R1",
+      "count": 8,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "storeSingleBlockNative",
+      "rule": "R3",
+      "count": 7,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "storeSingleBlockNative",
+      "rule": "R7",
+      "count": 3,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "toStringBody",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "touchesUninitialized",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "touchesUninitialized",
+      "rule": "R2",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "uninitializeBlock",
+      "rule": "R3",
+      "count": 2,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "uninitializeBlock",
+      "rule": "R7",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "uses",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockDBBase.java",
+      "owner": "uses",
+      "rule": "R2",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryBlockInputStream.java",
+      "owner": "field:index",
+      "rule": "R5",
+      "count": 1,
+      "terminal": "Rust 内核（镜像/句柄/代际状态下沉）",
+      "releaseCondition": "状态字段移入内核后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryBlockInputStream.java",
+      "owner": "field:numBytes",
+      "rule": "R5",
+      "count": 1,
+      "terminal": "Rust 内核（镜像/句柄/代际状态下沉）",
+      "releaseCondition": "状态字段移入内核后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryBlockInputStream.java",
+      "owner": "field:resetIndex",
+      "rule": "R5",
+      "count": 1,
+      "terminal": "Rust 内核（镜像/句柄/代际状态下沉）",
+      "releaseCondition": "状态字段移入内核后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryBlockInputStream.java",
+      "owner": "MemoryBlockInputStream",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "Rust 内核（语义分支随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryBlockSourceInfoDB.java",
+      "owner": "getByteMappingScheme",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "Rust 内核（语义分支随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryBlockSourceInfoDB.java",
+      "owner": "getFileBytes",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "Rust 内核（语义分支随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryBlockSourceInfoDB.java",
+      "owner": "getFileBytesOffset",
+      "rule": "R1",
+      "count": 2,
+      "terminal": "Rust 内核（语义分支随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryBlockSourceInfoDB.java",
+      "owner": "getMappedRange",
+      "rule": "R1",
+      "count": 2,
+      "terminal": "Rust 内核（语义分支随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryMapDB.java",
+      "owner": "MemoryMapDB",
+      "rule": "R3",
+      "count": 2,
+      "terminal": "Rust DB 桥（db.* 引用随薄壳收敛清除）",
+      "releaseCondition": "该方法不再直接触碰 db.* 内部类型后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryMapDBAdapter.java",
+      "owner": "<class>",
+      "rule": "R3",
+      "count": 1,
+      "terminal": "Rust DB 桥（db.* 引用随薄壳收敛清除）",
+      "releaseCondition": "该方法不再直接触碰 db.* 内部类型后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryMapDBAdapter.java",
+      "owner": "field:BLOCK_SCHEMA",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryMapDBAdapter.java",
+      "owner": "field:BLOCK_SCHEMA",
+      "rule": "R5",
+      "count": 1,
+      "terminal": "Rust 内核（镜像/句柄/代际状态下沉）",
+      "releaseCondition": "状态字段移入内核后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryMapDBAdapter.java",
+      "owner": "field:COMMENTS_COL",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryMapDBAdapter.java",
+      "owner": "field:FLAGS_COL",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryMapDBAdapter.java",
+      "owner": "field:IOException",
+      "rule": "R5",
+      "count": 8,
+      "terminal": "Rust 内核（镜像/句柄/代际状态下沉）",
+      "releaseCondition": "状态字段移入内核后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryMapDBAdapter.java",
+      "owner": "field:LENGTH_COL",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryMapDBAdapter.java",
+      "owner": "field:NAME_COL",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryMapDBAdapter.java",
+      "owner": "field:SEGMENT_COL",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryMapDBAdapter.java",
+      "owner": "field:SOURCE_COL",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryMapDBAdapter.java",
+      "owner": "field:START_ADDR_COL",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryMapDBAdapter.java",
+      "owner": "field:SUB_BLOCK_SCHEMA",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryMapDBAdapter.java",
+      "owner": "field:SUB_BLOCK_SCHEMA",
+      "rule": "R5",
+      "count": 1,
+      "terminal": "Rust 内核（镜像/句柄/代际状态下沉）",
+      "releaseCondition": "状态字段移入内核后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryMapDBAdapter.java",
+      "owner": "field:SUB_INT_DATA1_COL",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryMapDBAdapter.java",
+      "owner": "field:SUB_LENGTH_COL",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryMapDBAdapter.java",
+      "owner": "field:SUB_LONG_DATA2_COL",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryMapDBAdapter.java",
+      "owner": "field:SUB_PARENT_ID_COL",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryMapDBAdapter.java",
+      "owner": "field:SUB_START_OFFSET_COL",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryMapDBAdapter.java",
+      "owner": "field:SUB_TYPE_COL",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryMapDBAdapter.java",
+      "owner": "getAdapter",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "Rust 内核（语义分支随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryMapDBAdapter.java",
+      "owner": "upgrade",
+      "rule": "R1",
+      "count": 2,
+      "terminal": "Rust 内核（语义分支随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryMapDBAdapter.java",
+      "owner": "upgrade",
+      "rule": "R2",
+      "count": 1,
+      "terminal": "Rust 内核（循环随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法循环语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryMapDBAdapter.java",
+      "owner": "upgrade",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryMapDBAdapterV0.java",
+      "owner": "<class>",
+      "rule": "R3",
+      "count": 1,
+      "terminal": "Rust DB 桥（db.* 引用随薄壳收敛清除）",
+      "releaseCondition": "该方法不再直接触碰 db.* 内部类型后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryMapDBAdapterV0.java",
+      "owner": "field:blocks",
+      "rule": "R5",
+      "count": 1,
+      "terminal": "Rust 内核（镜像/句柄/代际状态下沉）",
+      "releaseCondition": "状态字段移入内核后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryMapDBAdapterV0.java",
+      "owner": "field:handle",
+      "rule": "R5",
+      "count": 1,
+      "terminal": "Rust 内核（镜像/句柄/代际状态下沉）",
+      "releaseCondition": "状态字段移入内核后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryMapDBAdapterV0.java",
+      "owner": "field:memMap",
+      "rule": "R5",
+      "count": 1,
+      "terminal": "Rust 内核（镜像/句柄/代际状态下沉）",
+      "releaseCondition": "状态字段移入内核后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryMapDBAdapterV0.java",
+      "owner": "field:V0_BASE_ADDR_COL",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryMapDBAdapterV0.java",
+      "owner": "field:V0_BUFFER_ID_COL",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryMapDBAdapterV0.java",
+      "owner": "field:V0_COMMENTS_COL",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryMapDBAdapterV0.java",
+      "owner": "field:V0_IS_EXECUTE_COL",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryMapDBAdapterV0.java",
+      "owner": "field:V0_IS_READ_COL",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryMapDBAdapterV0.java",
+      "owner": "field:V0_IS_WRITE_COL",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryMapDBAdapterV0.java",
+      "owner": "field:V0_LENGTH_COL",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryMapDBAdapterV0.java",
+      "owner": "field:V0_NAME_COL",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryMapDBAdapterV0.java",
+      "owner": "field:V0_SEGMENT_COL",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryMapDBAdapterV0.java",
+      "owner": "field:V0_SOURCE_NAME_COL",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryMapDBAdapterV0.java",
+      "owner": "field:V0_START_ADDR_COL",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryMapDBAdapterV0.java",
+      "owner": "field:V0_TABLE_NAME",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryMapDBAdapterV0.java",
+      "owner": "field:V0_TYPE_COL",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryMapDBAdapterV0.java",
+      "owner": "getSubBlock",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "Rust 内核（语义分支随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryMapDBAdapterV0.java",
+      "owner": "MemoryMapDBAdapterV0",
+      "rule": "R1",
+      "count": 4,
+      "terminal": "Rust 内核（语义分支随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryMapDBAdapterV0.java",
+      "owner": "MemoryMapDBAdapterV0",
+      "rule": "R2",
+      "count": 1,
+      "terminal": "Rust 内核（循环随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法循环语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryMapDBAdapterV0.java",
+      "owner": "updateOverlayAddr",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "Rust 内核（语义分支随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryMapDBAdapterV1.java",
+      "owner": "<class>",
+      "rule": "R3",
+      "count": 1,
+      "terminal": "Rust DB 桥（db.* 引用随薄壳收敛清除）",
+      "releaseCondition": "该方法不再直接触碰 db.* 内部类型后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryMapDBAdapterV1.java",
+      "owner": "MemoryMapDBAdapterV1",
+      "rule": "R3",
+      "count": 1,
+      "terminal": "Rust DB 桥（db.* 引用随薄壳收敛清除）",
+      "releaseCondition": "该方法不再直接触碰 db.* 内部类型后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryMapDBAdapterV2.java",
+      "owner": "<class>",
+      "rule": "R3",
+      "count": 1,
+      "terminal": "Rust DB 桥（db.* 引用随薄壳收敛清除）",
+      "releaseCondition": "该方法不再直接触碰 db.* 内部类型后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryMapDBAdapterV2.java",
+      "owner": "field:blocks",
+      "rule": "R5",
+      "count": 1,
+      "terminal": "Rust 内核（镜像/句柄/代际状态下沉）",
+      "releaseCondition": "状态字段移入内核后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryMapDBAdapterV2.java",
+      "owner": "field:handle",
+      "rule": "R5",
+      "count": 1,
+      "terminal": "Rust 内核（镜像/句柄/代际状态下沉）",
+      "releaseCondition": "状态字段移入内核后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryMapDBAdapterV2.java",
+      "owner": "field:memMap",
+      "rule": "R5",
+      "count": 1,
+      "terminal": "Rust 内核（镜像/句柄/代际状态下沉）",
+      "releaseCondition": "状态字段移入内核后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryMapDBAdapterV2.java",
+      "owner": "field:V2_BLOCK_TYPE_COL",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryMapDBAdapterV2.java",
+      "owner": "field:V2_CHAIN_BUF_COL",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryMapDBAdapterV2.java",
+      "owner": "field:V2_COMMENTS_COL",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryMapDBAdapterV2.java",
+      "owner": "field:V2_LENGTH_COL",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryMapDBAdapterV2.java",
+      "owner": "field:V2_NAME_COL",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryMapDBAdapterV2.java",
+      "owner": "field:V2_OVERLAY_ADDR_COL",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryMapDBAdapterV2.java",
+      "owner": "field:V2_PERMISSIONS_COL",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryMapDBAdapterV2.java",
+      "owner": "field:V2_SEGMENT_COL",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryMapDBAdapterV2.java",
+      "owner": "field:V2_SOURCE_COL",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryMapDBAdapterV2.java",
+      "owner": "field:V2_START_ADDR_COL",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryMapDBAdapterV2.java",
+      "owner": "field:V2_TABLE_NAME",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryMapDBAdapterV2.java",
+      "owner": "getSubBlock",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "Rust 内核（语义分支随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryMapDBAdapterV2.java",
+      "owner": "MemoryMapDBAdapterV2",
+      "rule": "R2",
+      "count": 1,
+      "terminal": "Rust 内核（循环随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法循环语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemoryMapDBAdapterV3.java",
+      "owner": "MemoryMapDBAdapterV3",
+      "rule": "R3",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBAdapterV3.java",
+      "owner": "updateSubBlockRecord",
+      "rule": "R3",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBAdapterV3Base.java",
+      "owner": "<class>",
+      "rule": "R3",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBAdapterV3Base.java",
+      "owner": "createBlock",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBAdapterV3Base.java",
+      "owner": "createBlockBody",
+      "rule": "R2",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBAdapterV3Base.java",
+      "owner": "createInitializedBlock",
+      "rule": "R2",
+      "count": 2,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBAdapterV3Base.java",
+      "owner": "createMemoryBlockRecord",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBAdapterV3Base.java",
+      "owner": "createSubBlock",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBAdapterV3Base.java",
+      "owner": "createSubBlockRecord",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBAdapterV3Base.java",
+      "owner": "field:addrMap",
+      "rule": "R5",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBAdapterV3Base.java",
+      "owner": "field:dbHandle",
+      "rule": "R5",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBAdapterV3Base.java",
+      "owner": "field:maxSubBlockSize",
+      "rule": "R5",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBAdapterV3Base.java",
+      "owner": "field:memBlockTable",
+      "rule": "R5",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBAdapterV3Base.java",
+      "owner": "field:memMap",
+      "rule": "R5",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBAdapterV3Base.java",
+      "owner": "field:memoryBlocks",
+      "rule": "R5",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBAdapterV3Base.java",
+      "owner": "field:SUB_BLOCK_TABLE_NAME",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBAdapterV3Base.java",
+      "owner": "field:subBlockTable",
+      "rule": "R5",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBAdapterV3Base.java",
+      "owner": "field:TABLE_NAME",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBAdapterV3Base.java",
+      "owner": "field:V3_COMMENTS_COL",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBAdapterV3Base.java",
+      "owner": "field:V3_FLAGS_COL",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBAdapterV3Base.java",
+      "owner": "field:V3_LENGTH_COL",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBAdapterV3Base.java",
+      "owner": "field:V3_NAME_COL",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBAdapterV3Base.java",
+      "owner": "field:V3_SEGMENT_COL",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBAdapterV3Base.java",
+      "owner": "field:V3_SOURCE_COL",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBAdapterV3Base.java",
+      "owner": "field:V3_START_ADDR_COL",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBAdapterV3Base.java",
+      "owner": "field:V3_SUB_INT_DATA1_COL",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBAdapterV3Base.java",
+      "owner": "field:V3_SUB_LENGTH_COL",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBAdapterV3Base.java",
+      "owner": "field:V3_SUB_LONG_DATA2_COL",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBAdapterV3Base.java",
+      "owner": "field:V3_SUB_PARENT_ID_COL",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBAdapterV3Base.java",
+      "owner": "field:V3_SUB_START_OFFSET_COL",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBAdapterV3Base.java",
+      "owner": "field:V3_SUB_TYPE_COL",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBAdapterV3Base.java",
+      "owner": "getSegment",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBAdapterV3Base.java",
+      "owner": "getSubBlockMap",
+      "rule": "R2",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBAdapterV3Base.java",
+      "owner": "MemoryMapDBAdapterV3Base",
+      "rule": "R1",
+      "count": 2,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBAdapterV3Base.java",
+      "owner": "refreshMemory",
+      "rule": "R2",
+      "count": 2,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBAdapterV3Base.java",
+      "owner": "verifyBlockRow",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBAdapterV3Base.java",
+      "owner": "verifyBlockRow",
+      "rule": "R4",
+      "count": 2,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBAdapterV3Base.java",
+      "owner": "verifySubBlockRow",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBAdapterV3Base.java",
+      "owner": "verifySubBlockRow",
+      "rule": "R4",
+      "count": 2,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBAdapterV3Wire.java",
+      "owner": "<class>",
+      "rule": "R3",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBAdapterV3Wire.java",
+      "owner": "updateSubBlockRecord",
+      "rule": "R3",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "<class>",
+      "rule": "R1",
+      "count": 8,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "<class>",
+      "rule": "R2",
+      "count": 3,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "<class>",
+      "rule": "R3",
+      "count": 2,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "blockExecuteChanged",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "buildFullMemoryAddressSetView",
+      "rule": "R2",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "checkBlock",
+      "rule": "R1",
+      "count": 2,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "checkBlockName",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "checkBlockSize",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "checkFileBytesRange",
+      "rule": "R1",
+      "count": 2,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "checkMemoryWrite",
+      "rule": "R1",
+      "count": 3,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "checkMemoryWriteMappedBlock",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "checkMemoryWriteMappedBlock",
+      "rule": "R2",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "checkMemoryWriteNonMappedBlock",
+      "rule": "R2",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "checkRange",
+      "rule": "R1",
+      "count": 5,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "checkRangeForInstructions",
+      "rule": "R1",
+      "count": 2,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "checkRetiredNativeMemSwitch",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "createBitMappedBlockBody",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "createBlockBody",
+      "rule": "R1",
+      "count": 2,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "createByteMappedBlockBody",
+      "rule": "R1",
+      "count": 2,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "createInitializedBlockBody",
+      "rule": "R1",
+      "count": 4,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "createUninitializedBlockBody",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "createUniqueOverlaySpace",
+      "rule": "R2",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "decodeNativeEventAddress",
+      "rule": "R1",
+      "count": 2,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "decodeNativeEventAddress",
+      "rule": "R3",
+      "count": 2,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "deleteFileBytesBody",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "dispatchNativeEvents",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "domainObjectReadyBody",
+      "rule": "R2",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "ensureMappedSourceImages",
+      "rule": "R1",
+      "count": 4,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "ensureMappedSourceImages",
+      "rule": "R2",
+      "count": 2,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "ensureNativeReadImages",
+      "rule": "R1",
+      "count": 4,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "ensureNativeReadImages",
+      "rule": "R2",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "ensureNativeReadImages",
+      "rule": "R7",
+      "count": 3,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "equalsBody",
+      "rule": "R1",
+      "count": 2,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "field:adapter",
+      "rule": "R5",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "field:addrMap",
+      "rule": "R5",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "field:addrSetViews",
+      "rule": "R5",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "field:allAddrSet",
+      "rule": "R5",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "field:blocks",
+      "rule": "R5",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "field:dbHandle",
+      "rule": "R3",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "field:defaultEndian",
+      "rule": "R5",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "field:fileBytesAdapter",
+      "rule": "R5",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "field:lastBlock",
+      "rule": "R5",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "field:mappedOracleForTests",
+      "rule": "R5",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "field:nameBlockMap",
+      "rule": "R5",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "field:nativeAddrIndexGeneration",
+      "rule": "R5",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "field:nativeStructureUnusable",
+      "rule": "R5",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "field:nativeStructureUnusable",
+      "rule": "R7",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "field:nativeView",
+      "rule": "R3",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "field:nativeView",
+      "rule": "R5",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "field:nativeViewResolved",
+      "rule": "R5",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "field:program",
+      "rule": "R5",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "fileBytesModified",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "fileBytesModified",
+      "rule": "R2",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "findBytesBody",
+      "rule": "R1",
+      "count": 7,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "findBytesBody",
+      "rule": "R2",
+      "count": 5,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "fixupOverlaySpaceName",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "fixupOverlaySpaceName",
+      "rule": "R2",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "getBlockBody",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "getBlockBody",
+      "rule": "R2",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "getBlockById",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "getBlockById",
+      "rule": "R2",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "getBlockDB",
+      "rule": "R1",
+      "count": 2,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "getBlocks",
+      "rule": "R1",
+      "count": 2,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "getBlocks",
+      "rule": "R2",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "getBytesBody",
+      "rule": "R1",
+      "count": 4,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "getBytesBody",
+      "rule": "R3",
+      "count": 7,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "getBytesBody",
+      "rule": "R7",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "getIntBody",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "getIntsBody",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "getIntsBody",
+      "rule": "R2",
+      "count": 3,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "getLayeredFileBytes",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "getLayeredFileBytes",
+      "rule": "R2",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "getLongBody",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "getLongsBody",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "getLongsBody",
+      "rule": "R2",
+      "count": 3,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "getMappedIntersection",
+      "rule": "R2",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "getMappedRange",
+      "rule": "R1",
+      "count": 2,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "getNativeBufferMgrHandleBody",
+      "rule": "R3",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "getNativeView",
+      "rule": "R1",
+      "count": 2,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "getNativeView",
+      "rule": "R3",
+      "count": 2,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "getNativeViewHandleBody",
+      "rule": "R3",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "getShortBody",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "getShortsBody",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "getShortsBody",
+      "rule": "R2",
+      "count": 3,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "inUse",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "inUse",
+      "rule": "R2",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "invalidateNativeAddrIndex",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "invalidateNativeAddrIndex",
+      "rule": "R3",
+      "count": 2,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "joinBody",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "match",
+      "rule": "R1",
+      "count": 4,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "match",
+      "rule": "R2",
+      "count": 5,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "MemoryMapDBBase",
+      "rule": "R1",
+      "count": 2,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "MemoryMapDBBase",
+      "rule": "R3",
+      "count": 4,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "moveBlockBody",
+      "rule": "R1",
+      "count": 2,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "prepareNativeWrite",
+      "rule": "R1",
+      "count": 4,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "prepareNativeWrite",
+      "rule": "R2",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "pushNativeAddrIndex",
+      "rule": "R1",
+      "count": 4,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "pushNativeAddrIndex",
+      "rule": "R2",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "pushNativeAddrIndex",
+      "rule": "R3",
+      "count": 5,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "refreshFileBytesAfterNativeWrite",
+      "rule": "R1",
+      "count": 5,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "refreshFileBytesAfterNativeWrite",
+      "rule": "R2",
+      "count": 3,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "removeBlockBody",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "requireNativeMemRuntime",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "requireNativeMemRuntime",
+      "rule": "R3",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "resolveBlockNative",
+      "rule": "R1",
+      "count": 3,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "resolveBlockNative",
+      "rule": "R2",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "resolveBlockNative",
+      "rule": "R3",
+      "count": 3,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "runStructure",
+      "rule": "R1",
+      "count": 6,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "runStructure",
+      "rule": "R3",
+      "count": 14,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "runStructure",
+      "rule": "R7",
+      "count": 9,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "setBytesBody",
+      "rule": "R1",
+      "count": 4,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "setBytesBody",
+      "rule": "R3",
+      "count": 7,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "setIntBody",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "setLanguageBody",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "setLongBody",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "setShortBody",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "toStringBody",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBBase.java",
+      "owner": "toStringBody",
+      "rule": "R2",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemoryMapDBWire.java",
+      "owner": "getNativeViewHandle",
+      "rule": "R3",
+      "count": 1,
+      "terminal": "",
+      "releaseCondition": ""
+    },
+    {
+      "file": "MemSliceOracle.java",
+      "owner": "appendBlock",
+      "rule": "R1",
+      "count": 2,
+      "terminal": "Rust 内核（语义分支随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemSliceOracle.java",
+      "owner": "appendBlock",
+      "rule": "R2",
+      "count": 1,
+      "terminal": "Rust 内核（循环随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法循环语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemSliceOracle.java",
+      "owner": "appendString",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "Rust 内核（语义分支随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemSliceOracle.java",
+      "owner": "appendString",
+      "rule": "R2",
+      "count": 1,
+      "terminal": "Rust 内核（循环随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法循环语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemSliceOracle.java",
+      "owner": "blockId",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "Rust 内核（语义分支随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemSliceOracle.java",
+      "owner": "digest",
+      "rule": "R2",
+      "count": 1,
+      "terminal": "Rust 内核（循环随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法循环语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemSliceOracle.java",
+      "owner": "export",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "Rust 内核（语义分支随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemSliceOracle.java",
+      "owner": "export",
+      "rule": "R2",
+      "count": 1,
+      "terminal": "Rust 内核（循环随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法循环语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemSliceOracle.java",
+      "owner": "hex",
+      "rule": "R2",
+      "count": 1,
+      "terminal": "Rust 内核（循环随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法循环语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemSliceOracle.java",
+      "owner": "persistedSubType",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "Rust 内核（语义分支随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "MemSliceOracle.java",
+      "owner": "readInto",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "Rust 内核（语义分支随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "NativeEventDispatcher.java",
+      "owner": "<class>",
+      "rule": "R3",
+      "count": 5,
+      "terminal": "Rust DB 桥（db.* 引用随薄壳收敛清除）",
+      "releaseCondition": "该方法不再直接触碰 db.* 内部类型后删除本行（C11 及以后）"
+    },
+    {
+      "file": "NativeEventDispatcher.java",
+      "owner": "dispatchAll",
+      "rule": "R1",
+      "count": 5,
+      "terminal": "Rust 内核（语义分支随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "NativeEventDispatcher.java",
+      "owner": "dispatchAll",
+      "rule": "R2",
+      "count": 2,
+      "terminal": "Rust 内核（循环随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法循环语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "NativeEventDispatcher.java",
+      "owner": "dispatchAll",
+      "rule": "R3",
+      "count": 3,
+      "terminal": "Rust DB 桥（db.* 引用随薄壳收敛清除）",
+      "releaseCondition": "该方法不再直接触碰 db.* 内部类型后删除本行（C11 及以后）"
+    },
+    {
+      "file": "NativeEventDispatcher.java",
+      "owner": "dispatchCodeEventNow",
+      "rule": "R1",
+      "count": 4,
+      "terminal": "Rust 内核（语义分支随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "NativeEventDispatcher.java",
+      "owner": "dispatchCodeEventNow",
+      "rule": "R3",
+      "count": 3,
+      "terminal": "Rust DB 桥（db.* 引用随薄壳收敛清除）",
+      "releaseCondition": "该方法不再直接触碰 db.* 内部类型后删除本行（C11 及以后）"
+    },
+    {
+      "file": "NativeEventDispatcher.java",
+      "owner": "dispatchOneForTests",
+      "rule": "R1",
+      "count": 2,
+      "terminal": "Rust 内核（语义分支随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "NativeEventDispatcher.java",
+      "owner": "dispatchOneForTests",
+      "rule": "R3",
+      "count": 4,
+      "terminal": "Rust DB 桥（db.* 引用随薄壳收敛清除）",
+      "releaseCondition": "该方法不再直接触碰 db.* 内部类型后删除本行（C11 及以后）"
+    },
+    {
+      "file": "NativeEventDispatcher.java",
+      "owner": "field:pendingJavaRestored",
+      "rule": "R5",
+      "count": 1,
+      "terminal": "Rust 内核（镜像/句柄/代际状态下沉）",
+      "releaseCondition": "状态字段移入内核后删除本行（C11 及以后）"
+    },
+    {
+      "file": "NativeEventDispatcher.java",
+      "owner": "handleBlockChanged",
+      "rule": "R3",
+      "count": 2,
+      "terminal": "Rust DB 桥（db.* 引用随薄壳收敛清除）",
+      "releaseCondition": "该方法不再直接触碰 db.* 内部类型后删除本行（C11 及以后）"
+    },
+    {
+      "file": "NativeEventDispatcher.java",
+      "owner": "handleBlockRemoved",
+      "rule": "R3",
+      "count": 2,
+      "terminal": "Rust DB 桥（db.* 引用随薄壳收敛清除）",
+      "releaseCondition": "该方法不再直接触碰 db.* 内部类型后删除本行（C11 及以后）"
+    },
+    {
+      "file": "NativeEventDispatcher.java",
+      "owner": "handleBlocksJoined",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "Rust 内核（语义分支随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "NativeEventDispatcher.java",
+      "owner": "handleBlocksJoined",
+      "rule": "R3",
+      "count": 2,
+      "terminal": "Rust DB 桥（db.* 引用随薄壳收敛清除）",
+      "releaseCondition": "该方法不再直接触碰 db.* 内部类型后删除本行（C11 及以后）"
+    },
+    {
+      "file": "NativeEventDispatcher.java",
+      "owner": "handleBlockSplit",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "Rust 内核（语义分支随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "NativeEventDispatcher.java",
+      "owner": "handleBlockSplit",
+      "rule": "R3",
+      "count": 2,
+      "terminal": "Rust DB 桥（db.* 引用随薄壳收敛清除）",
+      "releaseCondition": "该方法不再直接触碰 db.* 内部类型后删除本行（C11 及以后）"
+    },
+    {
+      "file": "NativeEventDispatcher.java",
+      "owner": "handleBytesChanged",
+      "rule": "R3",
+      "count": 2,
+      "terminal": "Rust DB 桥（db.* 引用随薄壳收敛清除）",
+      "releaseCondition": "该方法不再直接触碰 db.* 内部类型后删除本行（C11 及以后）"
+    },
+    {
+      "file": "NativeEventDispatcher.java",
+      "owner": "handleBytesWithDetail",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "Rust 内核（语义分支随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "NativeEventDispatcher.java",
+      "owner": "handleBytesWithDetail",
+      "rule": "R3",
+      "count": 2,
+      "terminal": "Rust DB 桥（db.* 引用随薄壳收敛清除）",
+      "releaseCondition": "该方法不再直接触碰 db.* 内部类型后删除本行（C11 及以后）"
+    },
+    {
+      "file": "NativeEventDispatcher.java",
+      "owner": "handleRestored",
+      "rule": "R1",
+      "count": 2,
+      "terminal": "Rust 内核（语义分支随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "NativeEventDispatcher.java",
+      "owner": "locateCommittedCodeEvent",
+      "rule": "R1",
+      "count": 2,
+      "terminal": "Rust 内核（语义分支随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "NativeEventDispatcher.java",
+      "owner": "locateCommittedCodeEvent",
+      "rule": "R2",
+      "count": 1,
+      "terminal": "Rust 内核（循环随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法循环语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "NativeEventDispatcher.java",
+      "owner": "locateCommittedCodeEvent",
+      "rule": "R3",
+      "count": 4,
+      "terminal": "Rust DB 桥（db.* 引用随薄壳收敛清除）",
+      "releaseCondition": "该方法不再直接触碰 db.* 内部类型后删除本行（C11 及以后）"
+    },
+    {
+      "file": "NativeEventDispatcher.java",
+      "owner": "NativeEventDispatcher",
+      "rule": "R3",
+      "count": 5,
+      "terminal": "Rust DB 桥（db.* 引用随薄壳收敛清除）",
+      "releaseCondition": "该方法不再直接触碰 db.* 内部类型后删除本行（C11 及以后）"
+    },
+    {
+      "file": "NativeEventDispatcher.java",
+      "owner": "route",
+      "rule": "R1",
+      "count": 2,
+      "terminal": "Rust 内核（语义分支随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "NativeEventDispatcher.java",
+      "owner": "route",
+      "rule": "R3",
+      "count": 5,
+      "terminal": "Rust DB 桥（db.* 引用随薄壳收敛清除）",
+      "releaseCondition": "该方法不再直接触碰 db.* 内部类型后删除本行（C11 及以后）"
+    },
+    {
+      "file": "NativeImageSources.java",
+      "owner": "<class>",
+      "rule": "R3",
+      "count": 1,
+      "terminal": "Rust DB 桥（db.* 引用随薄壳收敛清除）",
+      "releaseCondition": "该方法不再直接触碰 db.* 内部类型后删除本行（C11 及以后）"
+    },
+    {
+      "file": "NativeImageSources.java",
+      "owner": "bind",
+      "rule": "R1",
+      "count": 2,
+      "terminal": "Rust 内核（语义分支随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "NativeImageSources.java",
+      "owner": "bind",
+      "rule": "R3",
+      "count": 1,
+      "terminal": "Rust DB 桥（db.* 引用随薄壳收敛清除）",
+      "releaseCondition": "该方法不再直接触碰 db.* 内部类型后删除本行（C11 及以后）"
+    },
+    {
+      "file": "NativeMemBindings.java",
+      "owner": "field:DLL_NAME",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "addrSetRanges",
+      "rule": "R7",
+      "count": 1,
+      "terminal": "Rust 内核（Java 回退通道删除，C7 已删主通道）",
+      "releaseCondition": "该符号从产品源码消失后删除本行（C7 已删 getBytesJava/tryNativeStructure 等）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "codeEventDetail",
+      "rule": "R7",
+      "count": 3,
+      "terminal": "Rust 内核（Java 回退通道删除，C7 已删主通道）",
+      "releaseCondition": "该符号从产品源码消失后删除本行（C7 已删 getBytesJava/tryNativeStructure 等）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "commitCodeFact",
+      "rule": "R7",
+      "count": 5,
+      "terminal": "Rust 内核（Java 回退通道删除，C7 已删主通道）",
+      "releaseCondition": "该符号从产品源码消失后删除本行（C7 已删 getBytesJava/tryNativeStructure 等）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "decodeBlockRowV3",
+      "rule": "R7",
+      "count": 2,
+      "terminal": "Rust 内核（Java 回退通道删除，C7 已删主通道）",
+      "releaseCondition": "该符号从产品源码消失后删除本行（C7 已删 getBytesJava/tryNativeStructure 等）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "decodeSubRowV3",
+      "rule": "R7",
+      "count": 2,
+      "terminal": "Rust 内核（Java 回退通道删除，C7 已删主通道）",
+      "releaseCondition": "该符号从产品源码消失后删除本行（C7 已删 getBytesJava/tryNativeStructure 等）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "describe",
+      "rule": "R7",
+      "count": 11,
+      "terminal": "Rust 内核（Java 回退通道删除，C7 已删主通道）",
+      "releaseCondition": "该符号从产品源码消失后删除本行（C7 已删 getBytesJava/tryNativeStructure 等）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "detach",
+      "rule": "R7",
+      "count": 1,
+      "terminal": "Rust 内核（Java 回退通道删除，C7 已删主通道）",
+      "releaseCondition": "该符号从产品源码消失后删除本行（C7 已删 getBytesJava/tryNativeStructure 等）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "encodeBlockRowV3",
+      "rule": "R7",
+      "count": 2,
+      "terminal": "Rust 内核（Java 回退通道删除，C7 已删主通道）",
+      "releaseCondition": "该符号从产品源码消失后删除本行（C7 已删 getBytesJava/tryNativeStructure 等）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "encodeSubRowV3",
+      "rule": "R7",
+      "count": 2,
+      "terminal": "Rust 内核（Java 回退通道删除，C7 已删主通道）",
+      "releaseCondition": "该符号从产品源码消失后删除本行（C7 已删 getBytesJava/tryNativeStructure 等）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "eventClear",
+      "rule": "R7",
+      "count": 2,
+      "terminal": "Rust 内核（Java 回退通道删除，C7 已删主通道）",
+      "releaseCondition": "该符号从产品源码消失后删除本行（C7 已删 getBytesJava/tryNativeStructure 等）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "eventCount",
+      "rule": "R7",
+      "count": 4,
+      "terminal": "Rust 内核（Java 回退通道删除，C7 已删主通道）",
+      "releaseCondition": "该符号从产品源码消失后删除本行（C7 已删 getBytesJava/tryNativeStructure 等）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "eventPoll",
+      "rule": "R7",
+      "count": 4,
+      "terminal": "Rust 内核（Java 回退通道删除，C7 已删主通道）",
+      "releaseCondition": "该符号从产品源码消失后删除本行（C7 已删 getBytesJava/tryNativeStructure 等）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "eventsEnabled",
+      "rule": "R7",
+      "count": 4,
+      "terminal": "Rust 内核（Java 回退通道删除，C7 已删主通道）",
+      "releaseCondition": "该符号从产品源码消失后删除本行（C7 已删 getBytesJava/tryNativeStructure 等）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "eventsSetEnabled",
+      "rule": "R7",
+      "count": 2,
+      "terminal": "Rust 内核（Java 回退通道删除，C7 已删主通道）",
+      "releaseCondition": "该符号从产品源码消失后删除本行（C7 已删 getBytesJava/tryNativeStructure 等）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "eventSuppressedCount",
+      "rule": "R7",
+      "count": 4,
+      "terminal": "Rust 内核（Java 回退通道删除，C7 已删主通道）",
+      "releaseCondition": "该符号从产品源码消失后删除本行（C7 已删 getBytesJava/tryNativeStructure 等）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "field:BLOCK_ROW_V3_NAME_LEN_OFFSET",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "field:BLOCK_ROW_V3_NAME_OFFSET",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "field:CODE_DETAIL_ROW_KEY_OFFSET",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "field:CODE_DETAIL_TABLE_NUM_OFFSET",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "field:DLL_NAME",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "field:EVENT_KEY_OFFSET",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "field:EVENT_TABLE_NUM_OFFSET",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "field:GN_CROSS_READ_NOT_SERVED",
+      "rule": "R7",
+      "count": 1,
+      "terminal": "Rust 内核（Java 回退通道删除，C7 已删主通道）",
+      "releaseCondition": "该符号从产品源码消失后删除本行（C7 已删 getBytesJava/tryNativeStructure 等）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "field:GN_EVENT_NO_KEY",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "field:GN_MEM_BAD_HANDLE",
+      "rule": "R7",
+      "count": 1,
+      "terminal": "Rust 内核（Java 回退通道删除，C7 已删主通道）",
+      "releaseCondition": "该符号从产品源码消失后删除本行（C7 已删 getBytesJava/tryNativeStructure 等）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "field:GN_MEM_BAD_ROW",
+      "rule": "R7",
+      "count": 1,
+      "terminal": "Rust 内核（Java 回退通道删除，C7 已删主通道）",
+      "releaseCondition": "该符号从产品源码消失后删除本行（C7 已删 getBytesJava/tryNativeStructure 等）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "field:GN_MEM_BAD_SUB_KEY",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "field:GN_MEM_BAD_SUB_KEY",
+      "rule": "R7",
+      "count": 1,
+      "terminal": "Rust 内核（Java 回退通道删除，C7 已删主通道）",
+      "releaseCondition": "该符号从产品源码消失后删除本行（C7 已删 getBytesJava/tryNativeStructure 等）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "field:GN_MEM_ILLEGAL_ARG",
+      "rule": "R7",
+      "count": 1,
+      "terminal": "Rust 内核（Java 回退通道删除，C7 已删主通道）",
+      "releaseCondition": "该符号从产品源码消失后删除本行（C7 已删 getBytesJava/tryNativeStructure 等）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "field:GN_MEM_INTERNAL",
+      "rule": "R7",
+      "count": 1,
+      "terminal": "Rust 内核（Java 回退通道删除，C7 已删主通道）",
+      "releaseCondition": "该符号从产品源码消失后删除本行（C7 已删 getBytesJava/tryNativeStructure 等）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "field:GN_MEM_MAPPED_BAD_SCHEME",
+      "rule": "R7",
+      "count": 1,
+      "terminal": "Rust 内核（Java 回退通道删除，C7 已删主通道）",
+      "releaseCondition": "该符号从产品源码消失后删除本行（C7 已删 getBytesJava/tryNativeStructure 等）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "field:GN_MEM_MAPPED_CYCLE",
+      "rule": "R7",
+      "count": 1,
+      "terminal": "Rust 内核（Java 回退通道删除，C7 已删主通道）",
+      "releaseCondition": "该符号从产品源码消失后删除本行（C7 已删 getBytesJava/tryNativeStructure 等）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "field:GN_MEM_MAPPED_OVERFLOW",
+      "rule": "R7",
+      "count": 1,
+      "terminal": "Rust 内核（Java 回退通道删除，C7 已删主通道）",
+      "releaseCondition": "该符号从产品源码消失后删除本行（C7 已删 getBytesJava/tryNativeStructure 等）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "field:GN_MEM_MAPPED_UNSUPPORTED",
+      "rule": "R7",
+      "count": 1,
+      "terminal": "Rust 内核（Java 回退通道删除，C7 已删主通道）",
+      "releaseCondition": "该符号从产品源码消失后删除本行（C7 已删 getBytesJava/tryNativeStructure 等）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "field:GN_MEM_NOT_IN_BLOCK",
+      "rule": "R7",
+      "count": 1,
+      "terminal": "Rust 内核（Java 回退通道删除，C7 已删主通道）",
+      "releaseCondition": "该符号从产品源码消失后删除本行（C7 已删 getBytesJava/tryNativeStructure 等）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "field:GN_MEM_STRUCT_JOIN",
+      "rule": "R7",
+      "count": 1,
+      "terminal": "Rust 内核（Java 回退通道删除，C7 已删主通道）",
+      "releaseCondition": "该符号从产品源码消失后删除本行（C7 已删 getBytesJava/tryNativeStructure 等）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "field:GN_MEM_STRUCT_MIRROR_DETACH",
+      "rule": "R7",
+      "count": 1,
+      "terminal": "Rust 内核（Java 回退通道删除，C7 已删主通道）",
+      "releaseCondition": "该符号从产品源码消失后删除本行（C7 已删 getBytesJava/tryNativeStructure 等）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "field:GN_MEM_STRUCT_MIRROR_NONE",
+      "rule": "R7",
+      "count": 1,
+      "terminal": "Rust 内核（Java 回退通道删除，C7 已删主通道）",
+      "releaseCondition": "该符号从产品源码消失后删除本行（C7 已删 getBytesJava/tryNativeStructure 等）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "field:GN_MEM_STRUCT_MIRROR_RELOAD_AND_DETACH_SECOND",
+      "rule": "R7",
+      "count": 1,
+      "terminal": "Rust 内核（Java 回退通道删除，C7 已删主通道）",
+      "releaseCondition": "该符号从产品源码消失后删除本行（C7 已删 getBytesJava/tryNativeStructure 等）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "field:GN_MEM_STRUCT_MIRROR_RELOAD_BOTH",
+      "rule": "R7",
+      "count": 1,
+      "terminal": "Rust 内核（Java 回退通道删除，C7 已删主通道）",
+      "releaseCondition": "该符号从产品源码消失后删除本行（C7 已删 getBytesJava/tryNativeStructure 等）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "field:GN_MEM_STRUCT_MIRROR_RELOAD",
+      "rule": "R7",
+      "count": 1,
+      "terminal": "Rust 内核（Java 回退通道删除，C7 已删主通道）",
+      "releaseCondition": "该符号从产品源码消失后删除本行（C7 已删 getBytesJava/tryNativeStructure 等）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "field:GN_MEM_STRUCT_REMOVE",
+      "rule": "R7",
+      "count": 1,
+      "terminal": "Rust 内核（Java 回退通道删除，C7 已删主通道）",
+      "releaseCondition": "该符号从产品源码消失后删除本行（C7 已删 getBytesJava/tryNativeStructure 等）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "field:GN_MEM_STRUCT_SPLIT",
+      "rule": "R7",
+      "count": 1,
+      "terminal": "Rust 内核（Java 回退通道删除，C7 已删主通道）",
+      "releaseCondition": "该符号从产品源码消失后删除本行（C7 已删 getBytesJava/tryNativeStructure 等）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "field:GN_MEM_STRUCT_TO_INITIALIZED",
+      "rule": "R7",
+      "count": 1,
+      "terminal": "Rust 内核（Java 回退通道删除，C7 已删主通道）",
+      "releaseCondition": "该符号从产品源码消失后删除本行（C7 已删 getBytesJava/tryNativeStructure 等）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "field:GN_MEM_STRUCT_TO_UNINITIALIZED",
+      "rule": "R7",
+      "count": 1,
+      "terminal": "Rust 内核（Java 回退通道删除，C7 已删主通道）",
+      "releaseCondition": "该符号从产品源码消失后删除本行（C7 已删 getBytesJava/tryNativeStructure 等）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "field:GN_MEM_UNAVAILABLE",
+      "rule": "R7",
+      "count": 1,
+      "terminal": "Rust 内核（Java 回退通道删除，C7 已删主通道）",
+      "releaseCondition": "该符号从产品源码消失后删除本行（C7 已删 getBytesJava/tryNativeStructure 等）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "field:SEG_KEY_HI_OFFSET",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "field:SEG_KEY_LO_OFFSET",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "field:SPAN_KEY_BYTES",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "field:STRUCT_BLOCK_REQ_SUB_KEYS_OFFSET",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "field:STRUCT_MUTATION_KEY_KIND_OFFSET",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "field:STRUCT_MUTATION_KEY_OFFSET",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "field:STRUCT_MUTATION_TABLE_OFFSET",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "field:STRUCT_PLAN_REQUEST_BLOCK_KEY_COUNT_OFFSET",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "field:STRUCT_PLAN_REQUEST_BLOCK_KEYS_OFFSET",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "field:STRUCT_PLAN_REQUEST_BLOCKS_TABLE_OFFSET",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "field:STRUCT_PLAN_REQUEST_SUB_KEY_COUNT_OFFSET",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "field:STRUCT_PLAN_REQUEST_SUB_KEYS_OFFSET",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "field:STRUCT_PLAN_REQUEST_SUBS_TABLE_OFFSET",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "field:STRUCT_RESULT_NEEDED_KEYS_OFFSET",
+      "rule": "R4",
+      "count": 1,
+      "terminal": "Rust 表结构（表名/列号常量归内核）",
+      "releaseCondition": "列号/表名常量改由内核导出后删除本行（C11 及以后）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "fileBytesHits",
+      "rule": "R7",
+      "count": 1,
+      "terminal": "Rust 内核（Java 回退通道删除，C7 已删主通道）",
+      "releaseCondition": "该符号从产品源码消失后删除本行（C7 已删 getBytesJava/tryNativeStructure 等）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "getBytesAt",
+      "rule": "R7",
+      "count": 3,
+      "terminal": "Rust 内核（Java 回退通道删除，C7 已删主通道）",
+      "releaseCondition": "该符号从产品源码消失后删除本行（C7 已删 getBytesJava/tryNativeStructure 等）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "getInto",
+      "rule": "R7",
+      "count": 8,
+      "terminal": "Rust 内核（Java 回退通道删除，C7 已删主通道）",
+      "releaseCondition": "该符号从产品源码消失后删除本行（C7 已删 getBytesJava/tryNativeStructure 等）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "initializedSegments",
+      "rule": "R7",
+      "count": 2,
+      "terminal": "Rust 内核（Java 回退通道删除，C7 已删主通道）",
+      "releaseCondition": "该符号从产品源码消失后删除本行（C7 已删 getBytesJava/tryNativeStructure 等）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "memEventDetail",
+      "rule": "R7",
+      "count": 3,
+      "terminal": "Rust 内核（Java 回退通道删除，C7 已删主通道）",
+      "releaseCondition": "该符号从产品源码消失后删除本行（C7 已删 getBytesJava/tryNativeStructure 等）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "pollEvents",
+      "rule": "R7",
+      "count": 2,
+      "terminal": "Rust 内核（Java 回退通道删除，C7 已删主通道）",
+      "releaseCondition": "该符号从产品源码消失后删除本行（C7 已删 getBytesJava/tryNativeStructure 等）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "putBytesAt",
+      "rule": "R7",
+      "count": 3,
+      "terminal": "Rust 内核（Java 回退通道删除，C7 已删主通道）",
+      "releaseCondition": "该符号从产品源码消失后删除本行（C7 已删 getBytesJava/tryNativeStructure 等）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "putImage",
+      "rule": "R7",
+      "count": 3,
+      "terminal": "Rust 内核（Java 回退通道删除，C7 已删主通道）",
+      "releaseCondition": "该符号从产品源码消失后删除本行（C7 已删 getBytesJava/tryNativeStructure 等）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "putInto",
+      "rule": "R7",
+      "count": 8,
+      "terminal": "Rust 内核（Java 回退通道删除，C7 已删主通道）",
+      "releaseCondition": "该符号从产品源码消失后删除本行（C7 已删 getBytesJava/tryNativeStructure 等）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "rebuildFromTables",
+      "rule": "R7",
+      "count": 4,
+      "terminal": "Rust 内核（Java 回退通道删除，C7 已删主通道）",
+      "releaseCondition": "该符号从产品源码消失后删除本行（C7 已删 getBytesJava/tryNativeStructure 等）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "setAddrIndex",
+      "rule": "R7",
+      "count": 2,
+      "terminal": "Rust 内核（Java 回退通道删除，C7 已删主通道）",
+      "releaseCondition": "该符号从产品源码消失后删除本行（C7 已删 getBytesJava/tryNativeStructure 等）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "setFileBytesChains",
+      "rule": "R7",
+      "count": 2,
+      "terminal": "Rust 内核（Java 回退通道删除，C7 已删主通道）",
+      "releaseCondition": "该符号从产品源码消失后删除本行（C7 已删 getBytesJava/tryNativeStructure 等）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "setMappedSubs",
+      "rule": "R7",
+      "count": 2,
+      "terminal": "Rust 内核（Java 回退通道删除，C7 已删主通道）",
+      "releaseCondition": "该符号从产品源码消失后删除本行（C7 已删 getBytesJava/tryNativeStructure 等）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "setSpanKeys",
+      "rule": "R7",
+      "count": 1,
+      "terminal": "Rust 内核（Java 回退通道删除，C7 已删主通道）",
+      "releaseCondition": "该符号从产品源码消失后删除本行（C7 已删 getBytesJava/tryNativeStructure 等）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "structAbort",
+      "rule": "R7",
+      "count": 2,
+      "terminal": "Rust 内核（Java 回退通道删除，C7 已删主通道）",
+      "releaseCondition": "该符号从产品源码消失后删除本行（C7 已删 getBytesJava/tryNativeStructure 等）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "structCommit",
+      "rule": "R7",
+      "count": 4,
+      "terminal": "Rust 内核（Java 回退通道删除，C7 已删主通道）",
+      "releaseCondition": "该符号从产品源码消失后删除本行（C7 已删 getBytesJava/tryNativeStructure 等）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "structPlan",
+      "rule": "R7",
+      "count": 6,
+      "terminal": "Rust 内核（Java 回退通道删除，C7 已删主通道）",
+      "releaseCondition": "该符号从产品源码消失后删除本行（C7 已删 getBytesJava/tryNativeStructure 等）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "zeroLength",
+      "rule": "R7",
+      "count": 2,
+      "terminal": "Rust 内核（Java 回退通道删除，C7 已删主通道）",
+      "releaseCondition": "该符号从产品源码消失后删除本行（C7 已删 getBytesJava/tryNativeStructure 等）"
+    },
+    {
+      "file": "NativeMemoryView.java",
+      "owner": "zeroLengthPut",
+      "rule": "R7",
+      "count": 2,
+      "terminal": "Rust 内核（Java 回退通道删除，C7 已删主通道）",
+      "releaseCondition": "该符号从产品源码消失后删除本行（C7 已删 getBytesJava/tryNativeStructure 等）"
+    },
+    {
+      "file": "SubMemoryBlock.java",
+      "owner": "<class>",
+      "rule": "R3",
+      "count": 1,
+      "terminal": "Rust DB 桥（db.* 引用随薄壳收敛清除）",
+      "releaseCondition": "该方法不再直接触碰 db.* 内部类型后删除本行（C11 及以后）"
+    },
+    {
+      "file": "SubMemoryBlock.java",
+      "owner": "compareTo",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "Rust 内核（语义分支随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "SubMemoryBlock.java",
+      "owner": "field:IOException",
+      "rule": "R5",
+      "count": 1,
+      "terminal": "Rust 内核（镜像/句柄/代际状态下沉）",
+      "releaseCondition": "状态字段移入内核后删除本行（C11 及以后）"
+    },
+    {
+      "file": "SubMemoryBlock.java",
+      "owner": "field:record",
+      "rule": "R3",
+      "count": 1,
+      "terminal": "Rust DB 桥（db.* 引用随薄壳收敛清除）",
+      "releaseCondition": "该方法不再直接触碰 db.* 内部类型后删除本行（C11 及以后）"
+    },
+    {
+      "file": "SubMemoryBlock.java",
+      "owner": "field:subBlockLength",
+      "rule": "R5",
+      "count": 1,
+      "terminal": "Rust 内核（镜像/句柄/代际状态下沉）",
+      "releaseCondition": "状态字段移入内核后删除本行（C11 及以后）"
+    },
+    {
+      "file": "SubMemoryBlock.java",
+      "owner": "field:subBlockOffset",
+      "rule": "R5",
+      "count": 1,
+      "terminal": "Rust 内核（镜像/句柄/代际状态下沉）",
+      "releaseCondition": "状态字段移入内核后删除本行（C11 及以后）"
+    },
+    {
+      "file": "SubMemoryBlock.java",
+      "owner": "SubMemoryBlock",
+      "rule": "R3",
+      "count": 1,
+      "terminal": "Rust DB 桥（db.* 引用随薄壳收敛清除）",
+      "releaseCondition": "该方法不再直接触碰 db.* 内部类型后删除本行（C11 及以后）"
+    },
+    {
+      "file": "UninitializedSubMemoryBlock.java",
+      "owner": "<class>",
+      "rule": "R3",
+      "count": 1,
+      "terminal": "Rust DB 桥（db.* 引用随薄壳收敛清除）",
+      "releaseCondition": "该方法不再直接触碰 db.* 内部类型后删除本行（C11 及以后）"
+    },
+    {
+      "file": "UninitializedSubMemoryBlock.java",
+      "owner": "getByte",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "Rust 内核（语义分支随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "UninitializedSubMemoryBlock.java",
+      "owner": "join",
+      "rule": "R1",
+      "count": 1,
+      "terminal": "Rust 内核（语义分支随语义下沉，LS-2 收口）",
+      "releaseCondition": "内核覆盖该方法语义并逐字节对拍通过后删除本行（C11 及以后）"
+    },
+    {
+      "file": "UninitializedSubMemoryBlock.java",
+      "owner": "split",
+      "rule": "R3",
+      "count": 1,
+      "terminal": "Rust DB 桥（db.* 引用随薄壳收敛清除）",
+      "releaseCondition": "该方法不再直接触碰 db.* 内部类型后删除本行（C11 及以后）"
+    },
+    {
+      "file": "UninitializedSubMemoryBlock.java",
+      "owner": "UninitializedSubMemoryBlock",
+      "rule": "R3",
+      "count": 1,
+      "terminal": "Rust DB 桥（db.* 引用随薄壳收敛清除）",
+      "releaseCondition": "该方法不再直接触碰 db.* 内部类型后删除本行（C11 及以后）"
+    }
+  ]
+}
