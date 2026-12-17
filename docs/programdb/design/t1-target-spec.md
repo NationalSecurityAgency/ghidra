@@ -349,7 +349,7 @@ Java 引擎是 oracle，但自 DA172 起**只存在于测试树**、不进产品
 4. **范围外延**：`Debug/*`、`VersionTracking`、`BSim`、`GhidraServer`、`Extensions/*` 是否纳入 T1（§2.3 建议不纳入）。
 5. **事件派发粒度**：O6 严格顺序 vs 批边界合并（与性能直接冲突）。（**2026-12-15 回填：已裁，DA174-Q1（2026-12-14）**——O6 取**严格逐事件顺序**；批量禁事件沿用 `setEventsEnabled` 既有语义（批内不产生事件）；队列不丢事件按 DA175（溢出显式失败或扩容）。本项不再未决。）
 6. **薄壳门禁规则与豁免清单**：§4.5 的具体静态规则、豁免表与 CI 落点。
-7. **线程模型**：JNI 附着/解附与 Rust 线程池的对应规则。
+7. ~~**线程模型**：JNI 附着/解附与 Rust 线程池的对应规则。~~ **2026-12-17 回填：已裁，DA200**——T1 采用「native 调用同步运行在调用方 Java 线程、不引入 Rust worker/线程池、无 JNI（FFM downcall）、无 Rust→Java 回调、句柄非线程安全并由 Java 锁串行化、锁序 Java→native 单向」的最小模型；落字 §9.2.4 与 `rust-core-boundary-contract.md` §10.6 不变量 8。本项不再未决。
 8. **性能护栏阈值**：另立单，不在本文固化。
 9. **第三方 Java 分析器的驱动协议**：调度器跨语言驱动 `Analyzer` 的具体协议（§5.4）。
 
@@ -394,6 +394,16 @@ owner 对 `t1-ls1-closeout-spec.md` 的实施单元 C7–C10 逐条裁决并落�
 | **C8** 恢复 mapped 子块创建 | mapped 建块回到上游形态：删掉 `MemoryMapDBAdapterV3.createBlock/createMappedBlock` 两处 `isMappedOracleForTests()` 守卫，恢复 `updateAddressMapForAllAddresses(startAddress, length)` 与 `createBitMappedBlock`/`createByteMappedBlock` 委托 | `mappedOracleForTests` 不再控制创建，只保留「强制 Java 读」（C7 后写 Java 路径已删）；建块行写仍由 Java，登记 §9.2.1 A02（终态 `gn_mem_struct_add_block`，后续 C11） |
 | **C7** 产品默认切原生、删除 switch-on Java 回退 | 开关退休：`ghidra.db.nativeMem.enabled` 常量名保留，显式 `false` 在构造期抛 `UnsupportedOperationException`（compatibility mode removed）；`manager==0 \|\| view==null` 抛 `UnsupportedOperationException`（native memory runtime unavailable） | `getBytesJava` / `setBytesJava` / `tryNativeStructure` / `getBlockDBNative` / `putByteJava` / `putBytesJava` / `nativeMemEnabled` 采样在产品源码中为 0；`tryNativeStructure` → `runStructure(op)`（void，成功返回/失败抛）；Java 结构算法与读写 Java 语义移入测试树（`JavaMemBlockStructureOracle` / `JavaMemoryWalk`）；读路径同样不得静默回退 |
 | **C9** 双层门禁 + CI | 扫描集合目录级（`mem/**/*.java` + 3 个 DB 桥类，另加 `db.Table` 仅供 R8/Scope-A）；角色 proxy/marshalling/value/evidence/l0-guard，未分类新文件直接 FAIL；Scope-A 符号白名单恒 0，Scope-B 用 `thin-shell-baseline.json` 棘轮（新命中/同键增长/条目失效均 FAIL） | `.github/workflows/thin-shell-gate.yml` 串起 `cargo fmt --check` → `cargo test --offline` → `check-header-exports.ps1` → `check-thin-shell.ps1 -Mode Ratchet` → C10 R8 扫描，并设为 required check；跨平台路径改为正斜杠，避免 Linux 下扫描集合为空假 PASS |
+
+#### 9.2.4 LS-1 收口裁定（DA198–DA202，2026-12-17）
+
+| 项 | 裁决 | 落字 |
+|---|---|---|
+| **DA198** DA194 重号 | 保留 `DA194 = C10`；T3 路线改号 **DA198**，T3 文档/契约注记同步改号并保留「原 DA194 因重号改号」注；`AbiVerifier.java` 注释不改（工具源码），登记残余 | `t1-ls1-closeout-spec.md` §9.0 |
+| **DA199** 多字节读/搜索 | **迁 Rust**（不登记终态 Java）：复用 `gn_mem_get_bytes_at`，新增 append-only `gn_mem_search_open/step/close` 与 `gn_mem_get_multibyte`；端序由壳传布尔值、内核组装；搜索游标绑定线程。**硬阻断 H1**＝§4.5 proxy 体禁循环 vs 取消需步进循环，裁定在 C9 角色表新增 `cursor-driver`（本轮不改脚本，列为前置） | 收口单 §9.1；契约 §10.6 第 10/11 条 |
+| **DA200** 线程模型 | 同步调用在调用方 Java 线程；T1 无 Rust worker/线程池/异步；无 JNI attach/detach（FFM downcall，`gn_last_error` thread_local）；句柄非线程安全，Java 锁串行化；锁序 Java→native 单向；无 Rust→Java 回调，事件轮询；搜索游标绑定线程并显式 close | 本节第 7 项；契约 §10.6 不变量 8 |
+| **DA201** `DBIndexedTableTest` 22/24 | 定性为内核 `key_shape` 不支持 **Binary indexed key（`0x35` = Long primary / Binary indexed）**，`-4=GN_E_ILLEGAL_ARG`；登记修复单元 **DBK-1**（owner=native field-key，终态=支持 `BINARY_OBJ(5)` Var key，解除=24/24 绿），**不声称已修、不阻断 LS-1** | 收口单 §9.3 |
+| **DA202** C2 577 与 owner 6 项 | 577 接受为**登记债务**；owner 6 项逐项给 owner/终态/解除条件；#4 新导出授权由 DA199 解除；#1/#3 门禁口径未校准，阻断「零债务」声明；A 桶剩余归 C2i–C2m/C11/A3，无登记项才是阻断 | 收口单 §9.4 |
 
 ---
 

@@ -180,6 +180,11 @@
 | DA196 | LS-1 C7 实施：产品默认原生、删除 switch-on Java 回退（2026-12-17） | [decision-log-da153-slices](decision-log-da153-slices.md) | `runStructure` 显式失败、`getBlockDBNative` 删除、Java 结构/读写语义迁测试树、开关退休（显式 false 构造期抛）；Scope-A=0、fallback/skipped 恒 0 |
 | DA197 | LS-1 C9 实施：双层门禁 + CI（2026-12-17） | [decision-log-da153-slices](decision-log-da153-slices.md) | 目录级扫描 + 角色 + 未分类 FAIL；Scope-A 恒 0；Scope-B 棘轮 baseline 517 键/842 命中；`thin-shell-gate.yml` 五步并设 required check |
 | DA-待定-m5 | M5 登记：C9 门禁收口（角色表/棘轮基线/生成物零容忍/CI + Java mem 回归）（2026-12-17） | [decision-log-da153-slices](decision-log-da153-slices.md) | 分支内编号，master 按规则发号；`M5` 为 Mode B 迁移里程碑（非 `LS-1-M1/M2/M3`）；不替代 C11；证据 `evidence/rust-core/m5/CONTRACT.md` |
+| DA198 | `DA194` 重号处置：保留 `DA194=C10`，T3 路线改号 `DA198`（2026-12-17） | [decision-log-da153-slices](decision-log-da153-slices.md) | 只改 docs；T3 设计文档/契约旧注改号并保留原号注记；`AbiVerifier.java` 注释为工具源码不改，登记残余 |
+| DA199 | LS-1 多字节读/搜索迁 Rust：复用 `gn_mem_get_bytes_at`，新增 append-only 搜索游标与多字节导出（2026-12-17） | [decision-log-da153-slices](decision-log-da153-slices.md) | 不登记终态 Java；端序由壳传布尔值、内核组装；H1（§4.5 proxy 禁循环 vs 取消）以 C9 新增 `cursor-driver` 角色解决，本轮不改脚本；未实现，登记修复单元 |
+| DA200 | LS-1 线程模型写死：同步调用方 Java 线程、无 Rust worker、FFM 无 JNI attach/detach、句柄非线程安全（2026-12-17） | [decision-log-da153-slices](decision-log-da153-slices.md) | 锁序 Java→native 单向；无 Rust→Java 回调；搜索游标/close 绑定线程；T1 §9.2 第 7 项关闭 |
+| DA201 | `DBIndexedTableTest` 22/24 定性：Binary indexed key `0x35` 不支持，登记修复单元 DBK-1（2026-12-17） | [decision-log-da153-slices](decision-log-da153-slices.md) | `-4=GN_E_ILLEGAL_ARG`；`key_shape` 不接受 `BINARY_OBJ(5)`；不声称已修、不阻断 LS-1；解除=24/24 绿 |
+| DA202 | LS-1 C2 剩余 577 与 owner 6 项处置：接受为登记债务，逐项给 owner/终态/解除条件（2026-12-17） | [decision-log-da153-slices](decision-log-da153-slices.md) | #4 新导出由 DA199 解除；#1/#3 门禁口径未校准，阻断「零债务」声明；A 桶剩余归 C2i–C2m/C11/A3；LS-1 片级可收口、T1 语义未全到位 |
 
 > **索引漂移登记（2026-12-14）**：本表缺 `DA161`–`DA170` 十行（正文已在 `decision-log-da120-152-slices.md`）。本轮只补 `DA171`–`DA173`，未代为回填前十条；回填由 owner 决定是否另立单。
 
