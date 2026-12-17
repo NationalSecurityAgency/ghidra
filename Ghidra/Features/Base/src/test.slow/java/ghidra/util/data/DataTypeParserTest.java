@@ -199,6 +199,29 @@ public class DataTypeParserTest extends AbstractEditorTest {
 	}
 
 	@Test
+	public void testArraySizeExpression() throws Exception {
+		checkArrayCount("byte[8*8]", 64);
+		checkArrayCount("word[2*45*1024]", 92160);
+		checkArrayCount("byte[0x10*2]", 32);
+		checkArrayCount("byte[0x40/4]", 16);
+		checkArrayCount("byte[(3+1)*2]", 8);
+		checkArrayCount("byte[ 2 * 3 ]", 6);
+		checkArrayCount("byte[2*3][4]", 6);
+		checkValidDt("byte[2*3]*");
+		checkArrayCount("byte*[2*2]", 4);
+		checkValidDt("String{4*2}");
+
+		checkInvalidDt("byte[8*]");
+		checkInvalidDt("byte[2*x]");
+		checkInvalidDt("byte[8*8");
+		checkInvalidDt("byte[2*3]]");
+		checkInvalidDt("byte[1<<40]");
+		checkInvalidDt("byte[1/0]");
+		checkInvalidDt("byte[2-3]");
+		checkInvalidDt("byte:2*2", AllowedDataTypes.SIZABLE_DYNAMIC_AND_BITFIELD);
+	}
+
+	@Test
 	public void testInvalidDataTypeSyntax() {
 		checkInvalidDt("aaa*{");
 		checkInvalidDt("byte*5");
@@ -279,6 +302,14 @@ public class DataTypeParserTest extends AbstractEditorTest {
 		checkValidDt("GIF-Image*[2]", AllowedDataTypes.STRINGS_AND_FIXED_LENGTH);
 		checkValidDt("GIF-Image*[2]", AllowedDataTypes.FIXED_LENGTH);
 
+	}
+
+	private void checkArrayCount(String dtString, int expectedCount) throws Exception {
+		DataTypeParser parser =
+			new DataTypeParser(programDTM, programDTM, dtmService, AllowedDataTypes.ALL);
+		DataType dt = parser.parse(dtString);
+		assertTrue(dtString, dt instanceof Array);
+		assertEquals(dtString, expectedCount, ((Array) dt).getNumElements());
 	}
 
 	private void checkValidDt(String dtString) {

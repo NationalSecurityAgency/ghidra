@@ -15,12 +15,15 @@
  */
 package ghidra.util.data;
 
+import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.List;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 
+import generic.expressions.ExpressionEvaluator;
+import generic.expressions.ExpressionException;
 import ghidra.app.plugin.core.datamgr.util.DataTypeUtils;
 import ghidra.app.services.DataTypeQueryService;
 import ghidra.program.database.data.DataTypeUtilities;
@@ -506,11 +509,21 @@ public class DataTypeParser {
 		List<String> list = new ArrayList<>();
 		int startIndex = 0;
 		int nextIndex = 1;
+		// array and element size specifications may contain an expression (e.g., [8*8]),
+		// so only split outside of [...] and {...}
+		char first = dataTypeModifiers.charAt(0);
+		int depth = (first == '[' || first == '{') ? 1 : 0;
 		while (nextIndex < dataTypeModifiers.length()) {
 			char c = dataTypeModifiers.charAt(nextIndex);
-			if (c == '*' || c == '[' || c == ':' || c == '{') {
+			if (depth == 0 && (c == '*' || c == '[' || c == ':' || c == '{')) {
 				list.add(dataTypeModifiers.substring(startIndex, nextIndex));
 				startIndex = nextIndex;
+			}
+			if (c == '[' || c == '{') {
+				++depth;
+			}
+			else if ((c == ']' || c == '}') && depth > 0) {
+				--depth;
 			}
 			++nextIndex;
 		}
@@ -545,6 +558,27 @@ public class DataTypeParser {
 			return Integer.parseInt(size.substring(2), 16);
 		}
 		return Integer.parseInt(size);
+	}
+
+	/**
+	 * Evaluates the size within an array or element size specification, which may be an
+	 * expression such as {@code 8*8} or {@code 0x40/4}.
+	 * @param size the size text
+	 * @return the size
+	 * @throws NumberFormatException if the size is not a valid expression or not an int value
+	 */
+	private static int parseExpressionSize(String size) {
+		BigInteger value;
+		try {
+			value = new ExpressionEvaluator().parseAsBigInteger(size);
+		}
+		catch (ExpressionException | ArithmeticException e) {
+			throw new NumberFormatException(e.getMessage());
+		}
+		if (value.bitLength() >= Integer.SIZE) {
+			throw new NumberFormatException("Size out of range: " + size);
+		}
+		return value.intValue();
 	}
 
 	private static interface DtPiece {
@@ -588,7 +622,7 @@ public class DataTypeParser {
 						elementCount = 0;
 					}
 					else {
-						elementCount = parseSize(elementCountStr);
+						elementCount = parseExpressionSize(elementCountStr);
 					}
 					return;
 				}
@@ -639,7 +673,7 @@ public class DataTypeParser {
 			if (piece.startsWith("{") && piece.endsWith("}")) {
 				String elementSizeStr = piece.substring(1, piece.length() - 1);
 				try {
-					elementSize = parseSize(elementSizeStr);
+					elementSize = parseExpressionSize(elementSizeStr);
 					return;
 				}
 				catch (NumberFormatException e) {
