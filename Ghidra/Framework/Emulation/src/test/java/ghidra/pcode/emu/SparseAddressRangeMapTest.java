@@ -77,4 +77,34 @@ public class SparseAddressRangeMapTest {
 		assertTrue(map.hasEntry(addr(0x20), "Good bye!"::equals));
 		assertTrue(map.hasEntry(addr(0x100), "Good bye!"::equals));
 	}
+
+	@Test
+	public void testAccessOverlap() {
+		SparseAddressRangeMap<String> map = new SparseAddressRangeMap<>();
+		map.put(range(4, 7), "read");
+		assertTrue(map.hasEntry(addr(0), 8, "read"::equals));
+		assertTrue(map.hasEntry(addr(3), 2, "read"::equals));
+		assertTrue(map.hasEntry(addr(7), 2, "read"::equals));
+		assertFalse(map.hasEntry(addr(0), 4, "read"::equals));
+		assertFalse(map.hasEntry(addr(8), 1, "read"::equals));
+		assertFalse(map.hasEntry(addr(0), 8, "write"::equals));
+	}
+
+	@Test
+	public void testAccessSpansPages() {
+		SparseAddressRangeMap<String> map = new SparseAddressRangeMap<>();
+		map.put(range(0x1000, 0x1001), "write");
+		assertTrue(map.hasEntry(addr(0xfff), 2, "write"::equals));
+		assertFalse(map.hasEntry(addr(0xffe), 2, "write"::equals));
+		assertTrue(map.hasEntry(addr(0xfff), 0x1002, "write"::equals));
+	}
+
+	@Test
+	public void testAccessAtEndOfSpace() {
+		SparseAddressRangeMap<String> map = new SparseAddressRangeMap<>();
+		map.put(range(0, 1), "read");
+		assertFalse(map.hasEntry(addr(-2), 4, "read"::equals));
+		map.put(range(-1, -1), "read");
+		assertTrue(map.hasEntry(addr(-2), 4, "read"::equals));
+	}
 }
