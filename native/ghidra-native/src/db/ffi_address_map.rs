@@ -115,6 +115,18 @@ fn with_store<R>(handle: u64, body: impl FnOnce(&Store) -> R) -> Result<R, i32> 
     }
 }
 
+/// Crate-internal read of one handle's snapshot (T1 LS-1 C11, A02).
+///
+/// The add-block kernel path needs the *rank* and space type behind an encoded
+/// key, which the decode export deliberately does not report (only the key
+/// kind, base index, offset, namespace and flags cross the ABI). This reuses
+/// the same immutable [`Store`] the exports read, adds no export and does not
+/// change `GN_ABI_VERSION`. `None` for a closed, unknown or cross-family
+/// handle, exactly like [`gn_addr_map_encode`].
+pub(crate) fn with_store_snapshot<R>(handle: u64, body: impl FnOnce(&Store) -> R) -> Option<R> {
+    with_store(handle, body).ok()
+}
+
 /// Register a snapshot and return its handle.
 #[no_mangle]
 pub extern "C" fn gn_addr_map_open(blob: *const u8, len: u32, out_handle: *mut u64) -> i32 {

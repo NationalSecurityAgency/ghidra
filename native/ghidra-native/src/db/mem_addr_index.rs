@@ -279,6 +279,68 @@ fn coalesce(blocks: &[Block]) -> Result<Vec<GnMemAddrRange>, &'static str> {
     Ok(ranges)
 }
 
+/// C11 (A02): register one block in the address index so a freshly created
+/// block's range joins `allAddrSet` without waiting for the shell's next
+/// `gn_mem_set_addr_index` push.
+///
+/// The descriptor is validated exactly like the whole-set push
+/// ([`Block::from_desc`]), a duplicate block id or an overlap with a
+/// registered block is refused, and the coalesced range view plus the
+/// generation are rebuilt from the same primitives. A refused descriptor
+/// changes nothing. No export and no ABI change.
+pub(crate) fn add_block_desc(bm: u64, desc: GnMemBlockDesc) -> Result<(), i32> {
+    let block = Block::from_desc(desc).map_err(illegal)?;
+    let mut map = indexes();
+    let entry = map.entry(bm).or_default();
+    if entry
+        .blocks
+        .iter()
+        .any(|other| other.block_id == block.block_id)
+    {
+        return Err(illegal("addr index: block id is already registered"));
+    }
+    let position = entry
+        .blocks
+        .iter()
+        .position(|other| ascending(&block, other))
+        .unwrap_or(entry.blocks.len());
+    if position > 0 {
+        let previous = entry.blocks[position - 1];
+        if previous.space_id == block.space_id
+            && overlaps(previous.hi(), block.base, block.signed_space)
+        {
+            return Err(illegal("addr index: block overlaps the preceding block"));
+        }
+    }
+    if position < entry.blocks.len() {
+        let next = entry.blocks[position];
+        if next.space_id == block.space_id && overlaps(block.hi(), next.base, next.signed_space) {
+            return Err(illegal("addr index: block overlaps the following block"));
+        }
+    }
+    entry.blocks.insert(position, block);
+    entry.ranges = coalesce(&entry.blocks).map_err(illegal)?;
+    entry.generation = entry.generation.wrapping_add(1);
+    Ok(())
+}
+
+/// C11: undo [`add_block_desc`] when the add-block commit fails after the
+/// projection was registered (rollback only; an unknown id is a no-op).
+pub(crate) fn remove_block_desc(bm: u64, block_id: i32) {
+    let mut map = indexes();
+    if let Some(entry) = map.get_mut(&bm) {
+        if let Some(position) = entry
+            .blocks
+            .iter()
+            .position(|block| block.block_id == block_id)
+        {
+            entry.blocks.remove(position);
+            entry.ranges = coalesce(&entry.blocks).unwrap_or_default();
+            entry.generation = entry.generation.wrapping_add(1);
+        }
+    }
+}
+
 /// Replace the whole address index atomically. Any invalid descriptor rejects
 /// the complete push and leaves both the index and generation untouched.
 #[no_mangle]

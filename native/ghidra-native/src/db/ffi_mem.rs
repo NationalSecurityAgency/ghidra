@@ -2315,6 +2315,19 @@ pub(crate) fn initialized_segments_snapshot(bm: u64) -> (u64, Vec<GnMemInitSeg>)
     (store.generation, collected)
 }
 
+/// C11 (A02): the Java space id of one address-map rank, taken from the
+/// rank/space-id array the shell bound with [`gn_mem_bind_sources`].
+///
+/// `None` when the store, its sources or the rank are unavailable: the kernel
+/// then has no space id and says so, instead of guessing one. No export, no ABI
+/// change.
+pub(crate) fn bound_space_id(bm: u64, rank: i32) -> Option<u32> {
+    let registry = stores();
+    let sources = registry.get(&bm)?.sources.as_ref()?;
+    let index = usize::try_from(rank).ok()?;
+    u32::try_from(*sources.space_ids.get(index)?).ok()
+}
+
 /// U7 (A14/A15): the encoded address of `block_id`'s `offset`, or `None` when
 /// the shell has not pushed that block's address facts
 /// (`gn_mem_set_block_addr`) or the result does not fit the 15/48 encoding.

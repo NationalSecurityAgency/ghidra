@@ -23,6 +23,12 @@
 //! * [`gn_mem_rebuild_from_tables`] is the `initializeBlocks()` half: it reloads
 //!   every block image from the two tables (and detaches images whose block row
 //!   is gone).
+//! * [`gn_mem_struct_add_block`] (C11, A02) is the *creation* half the structure
+//!   operations could not express: it writes one block row plus its sub rows,
+//!   registers the block's own range in the `Address Map` table, updates the
+//!   address-index projection and publishes the one `GN_EV_MEM_BLOCK_ADDED`
+//!   fact (`MemoryMapDBAdapterV3Base.createBlockBody` +
+//!   `updateAddressMapForAllAddresses` + `MemoryMapDB.fireBlockAdded`).
 //!
 //! The sub-block rows are authoritative; the planner reads them from the table
 //! instead of trusting the caller's `GnMemStructBlockReq` payload, which is why
@@ -40,13 +46,17 @@
 
 use std::collections::BTreeSet;
 use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::slice;
 use std::sync::atomic::{AtomicU64, Ordering as AtomicOrdering};
 use std::sync::{LazyLock, Mutex};
 
+use super::address_map;
 use super::events::{
-    GnMemEventDetail, GN_EVENT_NO_KEY, GN_EV_MEM_BLOCKS_JOINED, GN_EV_MEM_BLOCK_CHANGED,
-    GN_EV_MEM_BLOCK_REMOVED, GN_EV_MEM_BLOCK_SPLIT, GN_EV_MEM_BYTES_CHANGED,
+    encode_mem_address, GnMemEventDetail, GN_EVENT_NO_KEY, GN_EV_MEM_BLOCKS_JOINED,
+    GN_EV_MEM_BLOCK_ADDED, GN_EV_MEM_BLOCK_CHANGED, GN_EV_MEM_BLOCK_REMOVED, GN_EV_MEM_BLOCK_SPLIT,
+    GN_EV_MEM_BYTES_CHANGED,
 };
+use super::ffi_address_map::{self, gn_addr_map_key_range};
 use super::ffi_bmgr::with_bm;
 use super::ffi_chained::{
     gn_chained_append, gn_chained_close, gn_chained_create, gn_chained_delete, gn_chained_open,
@@ -54,15 +64,16 @@ use super::ffi_chained::{
 };
 use super::ffi_mem::{self, GnMemSub};
 use super::ffi_table::{
-    gn_table_delete, gn_table_get, gn_table_iter_close, gn_table_iter_next_page,
-    gn_table_iter_open, gn_table_put,
+    gn_table_alloc_key, gn_table_delete, gn_table_get, gn_table_iter_close,
+    gn_table_iter_next_page, gn_table_iter_open, gn_table_put,
 };
+use super::mem_addr_index::{self, GnMemBlockDesc};
 use super::row_codec_memory::{
     gn_mem_decode_block_row_v3, gn_mem_decode_sub_row_v3, gn_mem_encode_block_row_v3,
     gn_mem_encode_sub_row_v3, GnMemBlockRowV3, GnMemSubRowV3, GN_E_BUFFER_TOO_SMALL,
     GN_MEM_BAD_ROW, GN_MEM_ILLEGAL_ARG,
 };
-use crate::{set_err, GN_E_INTERNAL, GN_OK};
+use crate::{set_err, GN_E_ILLEGAL_ARG, GN_E_INTERNAL, GN_OK};
 
 /// `Memory.GBYTE` (`Memory.java:39-45`): the largest sub-block Java creates and
 /// the ceiling the Buffer merge is compared against.
@@ -2145,6 +2156,497 @@ pub extern "C" fn gn_mem_rebuild_from_tables(
             }
         }
         unsafe { *out_blocks = blocks.len() as i32 };
+        GN_OK
+    })
+}
+
+/* ------------------------------------------------------------------ *
+ * C11 (A02): add one block -- row + sub rows + Address Map + event 11
+ * ------------------------------------------------------------------ */
+
+/// The block address facts C11 derives from the row's persisted start column.
+///
+/// `MemoryMapDBAdapterV3Base.createMemoryBlockRecord` stores
+/// `addrMap.getKey(startAddr, true)` in `START_ADDR`, so the kernel decodes the
+/// key instead of trusting a caller-supplied offset. The rank/space type come
+/// from the same snapshot the exports read; the Java space id comes from the
+/// rank/space-id array the shell bound with `gn_mem_bind_sources`.
+struct BlockAddrFacts {
+    rank: i32,
+    space_type: i32,
+    /// Absolute space offset of the block's first byte.
+    start: i64,
+    /// Absolute space offset of the block's last byte (`start + length - 1`).
+    end: i64,
+    space_id: u32,
+    /// Whether the stored key was encoded with `absolute` (not image-base
+    /// relative) semantics: `getKeyRanges` has to use the same encoding.
+    absolute: bool,
+}
+
+fn illegal_arg(message: &str) -> i32 {
+    set_err(message, GN_E_ILLEGAL_ARG);
+    GN_E_ILLEGAL_ARG
+}
+
+/// Decode the block row's `START_ADDR` key into its address facts.
+///
+/// The base coverage check is `createBaseSegments`' half of Java's
+/// `updateAddressMapForAllAddresses`: the range's first and last 4 GiB base
+/// segments (image-base normalized in the default space, like
+/// `getNormalizedOffset`) must already be in the snapshot. A range that needs a
+/// base the shell has not created is refused, because allocating a base row is
+/// the Java-owned `ADDRESS MAP` write (`address_map.rs` models `create` as
+/// `NeedCreate`), never something the kernel may invent.
+fn block_addr_facts(
+    bm: u64,
+    addr_map: u64,
+    start_key: i64,
+    length: i64,
+) -> Result<BlockAddrFacts, i32> {
+    let decoded = match ffi_address_map::with_store_snapshot(addr_map, |store| {
+        let decoded = store.decode(start_key).ok()?;
+        let base = usize::try_from(decoded.base_index)
+            .ok()
+            .and_then(|index| store.bases.get(index))
+            .copied()?;
+        let space = store
+            .spaces
+            .iter()
+            .find(|space| space.rank == base.rank)
+            .copied()?;
+        if !matches!(
+            decoded.kind,
+            address_map::KIND_ABSOLUTE | address_map::KIND_RELOCATABLE
+        ) {
+            return None;
+        }
+        let start = base.offset.wrapping_add(decoded.offset);
+        let end = start.checked_add(length - 1)?;
+        // `getNormalizedOffset` for the default space, raw offsets otherwise.
+        let normalize = |offset: i64| -> i64 {
+            if decoded.kind == address_map::KIND_ABSOLUTE || base.rank != store.default_rank {
+                return offset;
+            }
+            let mut normalized = offset.wrapping_sub(store.base_image_offset);
+            if space.max_offset > 0 && normalized < 0 {
+                normalized = normalized.wrapping_add(space.max_offset).wrapping_add(1);
+            }
+            normalized
+        };
+        let mask = 0xffff_ffff_0000_0000u64 as i64;
+        let minimum_base = normalize(start) & mask;
+        let maximum_base = normalize(end) & mask;
+        // Java's `createBaseSegments` accepts at most two upper-half segments.
+        let segments = (
+            (minimum_base as u64 >> 32) as i64,
+            (maximum_base as u64 >> 32) as i64,
+        );
+        let span = if segments.0 <= segments.1 {
+            segments.1 - segments.0 + 1
+        } else {
+            segments.1 + (0x1_0000_0000i64 - segments.0) + 1
+        };
+        if span > 2 {
+            return None;
+        }
+        for required in [minimum_base, maximum_base] {
+            let present = store.bases.iter().any(|candidate| {
+                candidate.rank == base.rank && (candidate.offset & mask) == required
+            });
+            if !present {
+                return Some(Err(required));
+            }
+        }
+        Some(Ok((decoded, base, space, start, end)))
+    }) {
+        Some(Some(Ok(value))) => value,
+        Some(Some(Err(required))) => {
+            return Err(illegal_arg(&format!(
+                "the block range needs the address map base at {:#x}, which has no base row; \
+                 base creation is the shell's updateAddressMapForAllAddresses path",
+                required
+            )))
+        }
+        Some(None) => {
+            return Err(bad_row(
+                "the block row's start address key is not a decodable memory-space key",
+            ))
+        }
+        None => return Err(illegal_arg("invalid address map snapshot handle")),
+    };
+    let (decoded, base, space, start, end) = decoded;
+    let space_id = match ffi_mem::bound_space_id(bm, base.rank) {
+        Some(id) => id,
+        None => {
+            return Err(illegal_arg(
+                "the block's address-space id is unknown: gn_mem_bind_sources must be bound",
+            ))
+        }
+    };
+    Ok(BlockAddrFacts {
+        rank: base.rank,
+        space_type: space.type_,
+        start,
+        end,
+        space_id,
+        absolute: decoded.kind == address_map::KIND_ABSOLUTE,
+    })
+}
+
+/// `updateAddressMapForAllAddresses(start, length)`: the block's own range as
+/// address-map key ranges, encoded by the frozen `addr_map` snapshot handle.
+fn block_key_ranges(addr_map: u64, facts: &BlockAddrFacts) -> Result<Vec<(i64, i64)>, i32> {
+    let flags = address_map::DESC_FLAG_MEMORY;
+    let absolute = u8::from(facts.absolute);
+    let mut count = 0u32;
+    let rc = unsafe {
+        gn_addr_map_key_range(
+            addr_map,
+            facts.rank,
+            facts.space_type,
+            facts.start,
+            flags,
+            0,
+            facts.rank,
+            facts.space_type,
+            facts.end,
+            flags,
+            0,
+            absolute,
+            std::ptr::null_mut(),
+            0,
+            &mut count,
+        )
+    };
+    if rc != GN_OK {
+        return Err(rc);
+    }
+    if count == 0 {
+        return Ok(Vec::new());
+    }
+    let mut pairs = vec![0i64; count as usize * 2];
+    let mut fetched = count;
+    let rc = unsafe {
+        gn_addr_map_key_range(
+            addr_map,
+            facts.rank,
+            facts.space_type,
+            facts.start,
+            flags,
+            0,
+            facts.rank,
+            facts.space_type,
+            facts.end,
+            flags,
+            0,
+            absolute,
+            pairs.as_mut_ptr(),
+            pairs.len() as u32,
+            &mut fetched,
+        )
+    };
+    if rc != GN_OK {
+        return Err(rc);
+    }
+    Ok(pairs
+        .chunks_exact(2)
+        .map(|pair| (pair[0], pair[1]))
+        .collect())
+}
+
+/// The base index an address-map key names (`AddressMapDB`: bits 32..59).
+fn key_base_index(key: i64) -> i64 {
+    ((key as u64) >> 32) as i64 & 0x0fff_ffff
+}
+
+/// Undo the rows a failed add-block wrote, newest first.
+fn rollback_rows(written: &[(u64, i64)]) {
+    for (table, key) in written.iter().rev() {
+        let mut root = -1i32;
+        let mut deleted = 0u8;
+        unsafe {
+            gn_table_delete(*table, *key, &mut root, &mut deleted);
+        }
+    }
+}
+
+/// The address-index descriptor of the block the add creates.
+fn projection_desc(
+    block_id: i32,
+    row: &GnMemBlockRowV3,
+    subs: &[GnMemSubRowV3],
+    facts: &BlockAddrFacts,
+) -> GnMemBlockDesc {
+    let first = subs.first().map_or(0u8, |sub| sub.kind);
+    let mapped = first == KIND_BIT_MAPPED || first == KIND_BYTE_MAPPED;
+    let initialized = first == KIND_BUFFER || first == KIND_FILE_BYTES;
+    GnMemBlockDesc {
+        block_id,
+        space_id: facts.space_id,
+        base_offset: facts.start,
+        length: row.length as u64,
+        perm: u32::from(row.flags & 0x7),
+        flags: u32::from(mapped) | (u32::from(initialized) << 1),
+    }
+}
+
+/// C11 (A02): write one block row and its sub rows, register the block's own
+/// range in the `Address Map` table and publish exactly one
+/// `GN_EV_MEM_BLOCK_ADDED` (11) fact.
+///
+/// The frozen signature is W0's (`ls2-w0-interface-freeze.md` §2). The
+/// sequence mirrors `MemoryMapDBAdapterV3Base`:
+///
+/// * `createMemoryBlockRecord` / `createSubBlockRecord`: the bodies come from
+///   `row_codec_memory`'s V3 encoders, so they are byte-identical to
+///   `gn_mem_encode_block_row_v3` / `gn_mem_encode_sub_row_v3`; a sub row keeps
+///   the caller's `start_offset` and gets `parent_id` rewritten to the final
+///   block key (`createBlockBody`).
+/// * `memBlockTable.putRecord` / `subBlockTable.putRecord`: one `put` per row
+///   with the key `gn_table_getKey` hands out (`gn_table_alloc_key`); an
+///   explicit non-zero key is used as given.
+/// * `updateAddressMapForAllAddresses(startAddress, length)`: the block's own
+///   range is encoded into address-map key ranges through the `addr_map`
+///   snapshot handle (`gn_addr_map_key_range`, same absolute/relative encoding
+///   the stored key used) and every base row those ranges name must already be
+///   in `addr_map_table`. Base *creation* stays the shell's path: `address_map`
+///   models `create` as `NeedCreate` and UC-C1 keeps the `ADDRESS MAP` write in
+///   Java, so a range that needs a new base is refused explicitly instead of
+///   invented.
+/// * tree projection: the new block joins the address index
+///   (`mem_addr_index`), so `gn_mem_find_block` and `gn_mem_addr_set_ranges`
+///   see its range immediately.
+/// * event: exactly one `GN_EV_MEM_BLOCK_ADDED`, carrying the
+///   `(space << 48) | offset` start address; `seq`, `txn` and `visible` are
+///   stamped by the queue at the production point, so a disabled manager still
+///   records the fact and marks it invisible.
+///
+/// Every refusal is detected before the first row write, so a failed call
+/// leaves the two row tables, the `Address Map` table, the address index and
+/// the event queue untouched.
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub extern "C" fn gn_mem_struct_add_block(
+    bm: u64,
+    blocks_table: u64,
+    subs_table: u64,
+    addr_map_table: u64,
+    addr_map: u64,
+    row: *const GnMemBlockRowV3,
+    sub_count: i32,
+    subs: *const GnMemSubRowV3,
+    block_key: i64,
+    sub_keys: *const i64,
+    out_block_id: *mut i32,
+    out_sub_keys: *mut i64,
+) -> i32 {
+    ffi_body(|| {
+        if out_block_id.is_null() {
+            return illegal_arg("null out_block_id pointer");
+        }
+        unsafe { *out_block_id = 0 };
+        if row.is_null() {
+            return illegal_arg("null block row");
+        }
+        if sub_count < 0 {
+            return illegal_arg("negative sub-block count");
+        }
+        if sub_count as usize > MAX_SUBS {
+            return illegal_arg("too many sub-blocks");
+        }
+        if sub_count > 0 && (subs.is_null() || out_sub_keys.is_null()) {
+            return illegal_arg("null sub-block row array or out_sub_keys array");
+        }
+        if block_key < 0 {
+            return illegal_arg("negative block key");
+        }
+        let row = unsafe { &*row };
+        if row.length <= 0 {
+            return bad_row("block length must be positive");
+        }
+        let sub_rows: Vec<GnMemSubRowV3> = if sub_count == 0 {
+            Vec::new()
+        } else {
+            unsafe { slice::from_raw_parts(subs, sub_count as usize) }.to_vec()
+        };
+        let requested: Vec<i64> = if sub_count == 0 {
+            Vec::new()
+        } else if sub_keys.is_null() {
+            vec![0; sub_count as usize]
+        } else {
+            unsafe { slice::from_raw_parts(sub_keys, sub_count as usize) }.to_vec()
+        };
+        if let Err(code) = with_bm(bm, |_| Ok(())) {
+            return code;
+        }
+        // 1. Row validity. The V3 encoder is the single source of the byte
+        // layout, and the sub rows must tile the block exactly.
+        let block_body = match encode_block_row(row) {
+            Ok(body) => body,
+            Err(code) => return code,
+        };
+        let mut ordered: Vec<(i64, GnMemSubRowV3)> =
+            sub_rows.iter().map(|sub| (0i64, *sub)).collect();
+        ordered.sort_by_key(|(_, sub)| sub.start_offset);
+        if let Err(code) = check_coverage(0, row.length, &ordered) {
+            return code;
+        }
+        // 2. Address facts and the block's own Address Map key ranges.
+        let facts = match block_addr_facts(bm, addr_map, row.start_addr, row.length) {
+            Ok(facts) => facts,
+            Err(code) => return code,
+        };
+        let ranges = match block_key_ranges(addr_map, &facts) {
+            Ok(ranges) => ranges,
+            Err(code) => return code,
+        };
+        if ranges.is_empty() {
+            return illegal_arg(
+                "the block range has no address map key range: the range needs a base row \
+                 the shell has not created",
+            );
+        }
+        // Every base the ranges name must already be registered. Reading the
+        // table is the whole kernel-side half of `updateAddressMapForAllAddresses`
+        // when the bases exist, which is the case Java writes nothing for.
+        let addr_rows = match scan_table(addr_map_table) {
+            Ok(rows) => rows,
+            Err(code) => return code,
+        };
+        for (min, max) in &ranges {
+            for key in [*min, *max] {
+                let base = key_base_index(key);
+                if !addr_rows.iter().any(|(row_key, _)| *row_key == base) {
+                    return illegal_arg(&format!(
+                        "Address Map base row {} is missing; base creation is the shell's \
+                         updateAddressMapForAllAddresses path",
+                        base
+                    ));
+                }
+            }
+        }
+        // 3. Explicit keys must be free, and sub keys must be unique.
+        if block_key != 0 {
+            match read_body(blocks_table, block_key) {
+                Ok(None) => {}
+                Ok(Some(_)) => return illegal_arg("the requested block key already has a row"),
+                Err(code) => return code,
+            }
+        }
+        let mut seen = BTreeSet::new();
+        for key in &requested {
+            if *key == 0 {
+                continue;
+            }
+            if !seen.insert(*key) {
+                return illegal_arg("duplicate sub-block key in the request");
+            }
+            match read_body(subs_table, *key) {
+                Ok(None) => {}
+                Ok(Some(_)) => return illegal_arg("the requested sub-block key already has a row"),
+                Err(code) => return code,
+            }
+        }
+        // 4. Allocate the block key. `gn_table_alloc_key` is `Table.getKey()`:
+        // a pure read, so the key is only reserved by the row write that
+        // follows. An explicit non-zero key is used as given.
+        let final_key = if block_key != 0 {
+            block_key
+        } else {
+            let mut key = 0i64;
+            let rc = unsafe { gn_table_alloc_key(blocks_table, &mut key) };
+            if rc != GN_OK {
+                return rc;
+            }
+            key
+        };
+        let block_id = match i32::try_from(final_key) {
+            Ok(id) => id,
+            Err(_) => return illegal_arg("the block key does not fit the i32 block id"),
+        };
+        // 5. Tree projection: one descriptor, validated before the first row
+        // write, so a range the index refuses costs nothing.
+        let desc = projection_desc(block_id, row, &sub_rows, &facts);
+        if let Err(code) = mem_addr_index::add_block_desc(bm, desc) {
+            return code;
+        }
+        fn undo(written: &[(u64, i64)], bm: u64, block_id: i32) {
+            rollback_rows(written);
+            mem_addr_index::remove_block_desc(bm, block_id);
+        }
+        // 6. Rows: the block row first (its key is the sub rows' `parent_id`),
+        // then one alloc+put per sub row — the only order in which
+        // `gn_table_alloc_key` cannot hand out the same key twice.
+        let mut written: Vec<(u64, i64)> = Vec::new();
+        let rc = put_body(blocks_table, final_key, &block_body);
+        if rc != GN_OK {
+            undo(&written, bm, block_id);
+            return rc;
+        }
+        written.push((blocks_table, final_key));
+        let mut used: Vec<i64> = Vec::with_capacity(sub_rows.len());
+        for (index, source) in sub_rows.iter().enumerate() {
+            let key = if requested[index] != 0 {
+                requested[index]
+            } else {
+                let mut key = 0i64;
+                let rc = unsafe { gn_table_alloc_key(subs_table, &mut key) };
+                if rc != GN_OK {
+                    undo(&written, bm, block_id);
+                    return rc;
+                }
+                key
+            };
+            let mut sub_row = *source;
+            sub_row.parent_id = final_key;
+            let body = match encode_sub(&sub_row) {
+                Ok(body) => body,
+                Err(code) => {
+                    undo(&written, bm, block_id);
+                    return code;
+                }
+            };
+            let rc = put_body(subs_table, key, &body);
+            if rc != GN_OK {
+                undo(&written, bm, block_id);
+                return rc;
+            }
+            written.push((subs_table, key));
+            used.push(key);
+        }
+        // 7. Exactly one `GN_EV_MEM_BLOCK_ADDED`: the ids and the address are
+        // the committed ones, and the queue stamps `seq`/`txn`/`visible`.
+        let encoded =
+            encode_mem_address(i64::from(facts.space_id), facts.start).unwrap_or(GN_EVENT_NO_KEY);
+        let detail = GnMemEventDetail {
+            addr1: encoded,
+            addr2: GN_EVENT_NO_KEY,
+            block_id_old: 0,
+            block_id_new: i64::from(block_id),
+            ..GnMemEventDetail::default()
+        };
+        let published = with_bm(bm, |manager| {
+            manager.record_event_detailed(
+                GN_EV_MEM_BLOCK_ADDED,
+                i64::from(block_id),
+                encoded,
+                event_len(row.length),
+                detail,
+            );
+            Ok(())
+        });
+        if let Err(code) = published {
+            undo(&written, bm, block_id);
+            return code;
+        }
+        // 8. Report the keys actually used.
+        unsafe {
+            *out_block_id = block_id;
+            if sub_count > 0 {
+                std::ptr::copy_nonoverlapping(used.as_ptr(), out_sub_keys, sub_count as usize);
+            }
+        }
         GN_OK
     })
 }
