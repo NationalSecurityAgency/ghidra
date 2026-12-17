@@ -577,8 +577,8 @@ public class OperandReferenceAnalyzer extends AbstractAnalyzer {
 	 * Any externals directly jumped to should be looked at as a call.
 	 *
 	 * Note: this shouldn't affect jumps in thunks, but beware...
-	 * @param monitor
-	 * @throws CancelledException
+	 * @param monitor the monitor
+	 * @throws CancelledException if cancelled
 	 */
 	private boolean checkForExternalJump(Program program, Reference reference, TaskMonitor monitor)
 			throws CancelledException {
@@ -884,9 +884,9 @@ public class OperandReferenceAnalyzer extends AbstractAnalyzer {
 	 * It means that whatever laid things down here only knew that something was accessed of 
 	 * some size.
 	 *
-	 * @param program
-	 * @param start
-	 * @param lenBytes
+	 * @param program the program
+	 * @param start the start address
+	 * @param lenBytes the number of bytes
 	 * @return false if data couldn't be cleared away
 	 */
 	private boolean clearAllUndefined(Program program, Address start, int lenBytes) {
@@ -1058,9 +1058,9 @@ public class OperandReferenceAnalyzer extends AbstractAnalyzer {
 	/**
 	 * Check if there is a valid instruction at the target address
 	 *
-	 * @param pdis - pseudo disassembler
-	 * @param target - taraget address to disassemble
-	 * @return
+	 * @param pdis pseudo disassembler
+	 * @param target target address to disassemble
+	 * @return true if valid
 	 */
 	private boolean isValidInstruction(PseudoDisassembler pdis, Address target) {
 //		try {

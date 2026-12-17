@@ -129,7 +129,7 @@ public class BookmarkDBManager implements BookmarkManager, ErrorHandler, Program
 	 */
 	@Override
 	public void invalidateCache(boolean all) {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			cache.invalidate();
 			bookmarkAdapter.reloadTables();
 			refreshBookmarkTypes();
@@ -224,7 +224,7 @@ public class BookmarkDBManager implements BookmarkManager, ErrorHandler, Program
 
 	@Override
 	public BookmarkType defineType(String type, Icon icon, Color color, int priority) {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			String validatedType = StringUtils.trim(type);
 			if (StringUtils.isBlank(validatedType) || icon == null || color == null) {
 				throw new IllegalArgumentException(
@@ -247,7 +247,7 @@ public class BookmarkDBManager implements BookmarkManager, ErrorHandler, Program
 
 	@Override
 	public BookmarkType[] getBookmarkTypes() {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			Collection<BookmarkTypeDB> values = bookmarkTypes.getAllTypes();
 			BookmarkType[] bmTypes = new BookmarkType[values.size()];
 			values.toArray(bmTypes);
@@ -267,7 +267,7 @@ public class BookmarkDBManager implements BookmarkManager, ErrorHandler, Program
 
 	@Override
 	public Bookmark setBookmark(Address addr, String type, String category, String comment) {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			BookmarkTypeDB bmt = getBookmarkType(type, true);
 			int typeId = bmt.getTypeId();
 			BookmarkDB bm = (BookmarkDB) getBookmark(addr, type, category);
@@ -293,7 +293,7 @@ public class BookmarkDBManager implements BookmarkManager, ErrorHandler, Program
 
 	@Override
 	public Bookmark getBookmark(Address addr, String type, String category) {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			BookmarkTypeDB bmt = bookmarkTypes.get(type);
 			if (bmt != null && bmt.hasBookmarks() && category != null) {
 				int typeId = bmt.getTypeId();
@@ -316,7 +316,7 @@ public class BookmarkDBManager implements BookmarkManager, ErrorHandler, Program
 
 	@Override
 	public void removeBookmark(Bookmark bookmark) {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			if (bookmark instanceof BookmarkDB bm) {
 				bm.checkDeleted();
 				if (!bm.isOwnedBy(this)) {
@@ -348,7 +348,7 @@ public class BookmarkDBManager implements BookmarkManager, ErrorHandler, Program
 
 	@Override
 	public void removeBookmarks(String typeName) {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			try {
 				BookmarkTypeDB bmt = bookmarkTypes.get(typeName);
 				if (bmt != null && bmt.hasBookmarks()) {
@@ -368,7 +368,7 @@ public class BookmarkDBManager implements BookmarkManager, ErrorHandler, Program
 	@Override
 	public void removeBookmarks(String type, String category, TaskMonitor monitor)
 			throws CancelledException {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			BookmarkType bmt = getBookmarkType(type);
 			if (bmt == null || !bmt.hasBookmarks()) {
 				return;
@@ -414,7 +414,7 @@ public class BookmarkDBManager implements BookmarkManager, ErrorHandler, Program
 
 	@Override
 	public Bookmark[] getBookmarks(Address addr) {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			List<Bookmark> list = new ArrayList<>();
 			for (BookmarkTypeDB type : bookmarkTypes.getAllTypes()) {
 				if (type != null && type.hasBookmarks()) {
@@ -446,7 +446,7 @@ public class BookmarkDBManager implements BookmarkManager, ErrorHandler, Program
 
 	@Override
 	public Bookmark[] getBookmarks(Address address, String type) {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			Bookmark[] bookmarks = null;
 			List<Bookmark> list = new ArrayList<>();
 			BookmarkType bmt = getBookmarkType(type);
@@ -461,7 +461,7 @@ public class BookmarkDBManager implements BookmarkManager, ErrorHandler, Program
 
 	@Override
 	public boolean hasBookmarks(String type) {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			BookmarkType bmt = getBookmarkType(type);
 			if (bmt == null) {
 				return false;
@@ -472,7 +472,7 @@ public class BookmarkDBManager implements BookmarkManager, ErrorHandler, Program
 
 	@Override
 	public String[] getCategories(String type) {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			BookmarkType bmt = getBookmarkType(type);
 			if (bmt == null || !bmt.hasBookmarks()) {
 				return new String[0];
@@ -489,7 +489,7 @@ public class BookmarkDBManager implements BookmarkManager, ErrorHandler, Program
 
 	@Override
 	public AddressSetView getBookmarkAddresses(String type) {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			BookmarkType bmt = getBookmarkType(type);
 			if (bmt == null || !bmt.hasBookmarks()) {
 				return new AddressSet();
@@ -548,14 +548,14 @@ public class BookmarkDBManager implements BookmarkManager, ErrorHandler, Program
 
 	@Override
 	public int getBookmarkCount() {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			return bookmarkAdapter.getBookmarkCount();
 		}
 	}
 
 	@Override
 	public int getBookmarkCount(String type) {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			BookmarkType bmt = getBookmarkType(type);
 			if (bmt == null) {
 				return 0;
@@ -572,7 +572,7 @@ public class BookmarkDBManager implements BookmarkManager, ErrorHandler, Program
 
 	@Override
 	public Iterator<Bookmark> getBookmarksIterator(Address startAddress, boolean forward) {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			List<PeekableIterator<Bookmark>> list = new ArrayList<>();
 			for (BookmarkTypeDB type : bookmarkTypes.getAllTypes()) {
 				if (type != null && type.hasBookmarks()) {
@@ -587,14 +587,14 @@ public class BookmarkDBManager implements BookmarkManager, ErrorHandler, Program
 
 	@Override
 	public Iterator<Bookmark> getBookmarksIterator() {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			return new TotalIterator();
 		}
 	}
 
 	@Override
 	public void removeBookmarks(AddressSetView set, TaskMonitor monitor) throws CancelledException {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			for (BookmarkTypeDB type : bookmarkTypes.getAllTypes()) {
 				if (type.hasBookmarks()) {
 					removeBookmarks(set, type, null, monitor);
@@ -606,7 +606,7 @@ public class BookmarkDBManager implements BookmarkManager, ErrorHandler, Program
 	@Override
 	public void removeBookmarks(AddressSetView set, String type, TaskMonitor monitor)
 			throws CancelledException {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			BookmarkTypeDB bmt = (BookmarkTypeDB) getBookmarkType(type);
 			if (bmt != null && bmt.hasBookmarks()) {
 				removeBookmarks(set, bmt, null, monitor);
@@ -617,7 +617,7 @@ public class BookmarkDBManager implements BookmarkManager, ErrorHandler, Program
 	@Override
 	public void removeBookmarks(AddressSetView set, String type, String category,
 			TaskMonitor monitor) throws CancelledException {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			BookmarkTypeDB bmt = (BookmarkTypeDB) getBookmarkType(type);
 			if (bmt != null && bmt.hasBookmarks()) {
 				removeBookmarks(set, bmt, category, monitor);
@@ -660,7 +660,7 @@ public class BookmarkDBManager implements BookmarkManager, ErrorHandler, Program
 	@Override
 	public void moveAddressRange(Address fromAddr, Address toAddr, long length, TaskMonitor monitor)
 			throws CancelledException {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			cache.invalidate();
 			for (BookmarkTypeDB type : bookmarkTypes.getAllTypes()) {
 				if (type.hasBookmarks()) {
@@ -710,7 +710,7 @@ public class BookmarkDBManager implements BookmarkManager, ErrorHandler, Program
 		}
 
 		private void findNext() {
-			try (Closeable c = lock.read()) {
+			try (Closeable _ = lock.read()) {
 				while (nextBookmark == null && (forward ? it.hasNext() : it.hasPrevious())) {
 					DBRecord record = forward ? it.next() : it.previous();
 					nextBookmark = cache.getCachedInstance(record);

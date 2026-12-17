@@ -37,8 +37,11 @@ import ghidra.util.task.TaskMonitor;
 class StructureDB extends CompositeDB implements StructureInternal {
 
 	private int structLength;
-	private int structAlignment;  // reflects stored alignment, -1 if not yet stored
-	private int computedAlignment = -1; // lazy, cached alignment, -1 if not yet computed
+
+	// Note: These fields are used by read locks and are initialized lazily. This requires the use 
+	// of volatile to ensure thread visibility.
+	private volatile int structAlignment;  // reflects stored alignment, -1 if not yet stored
+	private volatile int computedAlignment = -1; // lazy, cached alignment, -1 if not yet computed
 
 	private int numComponents; // If packed, this does not include the undefined components.
 	private List<DataTypeComponentDB> components;
@@ -193,7 +196,7 @@ class StructureDB extends CompositeDB implements StructureInternal {
 			String comment, boolean validatePackAndNotify)
 			throws DataTypeDependencyException, IllegalArgumentException {
 
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 
 			if (validatePackAndNotify) {
@@ -252,7 +255,7 @@ class StructureDB extends CompositeDB implements StructureInternal {
 		if (len == structLength || isPackingEnabled()) {
 			return;
 		}
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 			if (len < structLength) {
 				// identify index of first defined-component to be removed
@@ -294,7 +297,7 @@ class StructureDB extends CompositeDB implements StructureInternal {
 		if (amount == 0 || isPackingEnabled()) {
 			return;
 		}
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 			doGrowStructure(amount);
 			repack(false, false);
@@ -320,7 +323,7 @@ class StructureDB extends CompositeDB implements StructureInternal {
 	@Override
 	public DataTypeComponent insert(int ordinal, DataType dataType, int length, String name,
 			String comment) {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 			if (ordinal < 0 || ordinal > numComponents) {
 				throw new IndexOutOfBoundsException(ordinal);
@@ -398,7 +401,7 @@ class StructureDB extends CompositeDB implements StructureInternal {
 			DataType baseDataType, int bitSize, String componentName, String comment)
 			throws InvalidDataTypeException, IndexOutOfBoundsException {
 
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 			if (ordinal < 0 || ordinal > numComponents) {
 				throw new IndexOutOfBoundsException(ordinal);
@@ -423,7 +426,7 @@ class StructureDB extends CompositeDB implements StructureInternal {
 	public DataTypeComponent insertBitFieldAt(int byteOffset, int byteWidth, int bitOffset,
 			DataType baseDataType, int bitSize, String componentName, String comment)
 			throws InvalidDataTypeException {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 			BitFieldDataType.checkBaseDataType(baseDataType);
 			baseDataType = baseDataType.clone(dataMgr);
@@ -543,7 +546,7 @@ class StructureDB extends CompositeDB implements StructureInternal {
 
 	@Override
 	public void delete(int ordinal) {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 			if (ordinal < 0 || ordinal >= numComponents) {
 				throw new IndexOutOfBoundsException(ordinal);
@@ -622,7 +625,7 @@ class StructureDB extends CompositeDB implements StructureInternal {
 			return;
 		}
 
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 
 			TreeSet<Integer> sortedOrdinals = new TreeSet<>(ordinals);
@@ -715,7 +718,7 @@ class StructureDB extends CompositeDB implements StructureInternal {
 
 	@Override
 	public boolean isPartOf(DataType dataType) {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			if (equals(dataType)) {
 				return true;
@@ -737,7 +740,7 @@ class StructureDB extends CompositeDB implements StructureInternal {
 
 	@Override
 	public int getNumComponents() {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			return numComponents;
 		}
@@ -745,7 +748,7 @@ class StructureDB extends CompositeDB implements StructureInternal {
 
 	@Override
 	public int getNumDefinedComponents() {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			return components.size();
 		}
@@ -753,7 +756,7 @@ class StructureDB extends CompositeDB implements StructureInternal {
 
 	@Override
 	public DataTypeComponentDB getDefinedComponent(int index) throws IndexOutOfBoundsException {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			if (index < 0 || index >= components.size()) {
 				throw new IndexOutOfBoundsException(index);
@@ -764,7 +767,7 @@ class StructureDB extends CompositeDB implements StructureInternal {
 
 	@Override
 	public DataTypeComponentDB getComponent(int ordinal) {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			if (ordinal < 0 || ordinal >= numComponents) {
 				throw new IndexOutOfBoundsException(ordinal);
@@ -796,7 +799,7 @@ class StructureDB extends CompositeDB implements StructureInternal {
 
 	@Override
 	public DataTypeComponent[] getComponents() {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			DataTypeComponent[] comps = new DataTypeComponent[numComponents];
 			for (int i = 0; i < comps.length; i++) {
@@ -884,7 +887,7 @@ class StructureDB extends CompositeDB implements StructureInternal {
 
 	@Override
 	public int getLength() {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			if (structLength == 0) {
 				return 1; // positive length required
@@ -900,7 +903,7 @@ class StructureDB extends CompositeDB implements StructureInternal {
 
 	@Override
 	public void clearComponent(int ordinal) {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 			if (isPackingEnabled()) {
 				delete(ordinal);
@@ -1014,7 +1017,7 @@ class StructureDB extends CompositeDB implements StructureInternal {
 
 	@Override
 	public void deleteAtOffset(int offset) {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 			if (offset < 0) {
 				throw new IllegalArgumentException("Offset cannot be negative.");
@@ -1052,7 +1055,7 @@ class StructureDB extends CompositeDB implements StructureInternal {
 
 	@Override
 	public void clearAtOffset(int offset) {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 			if (offset < 0) {
 				throw new IllegalArgumentException("Offset cannot be negative.");
@@ -1085,7 +1088,7 @@ class StructureDB extends CompositeDB implements StructureInternal {
 
 	@Override
 	public DataTypeComponent getDefinedComponentAtOrAfterOffset(int offset) {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			if (offset > structLength || offset < 0) {
 				return null;
@@ -1108,7 +1111,7 @@ class StructureDB extends CompositeDB implements StructureInternal {
 
 	@Override
 	public DataTypeComponent getComponentContaining(int offset) {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			if (offset > structLength || offset < 0) {
 				return null;
@@ -1136,7 +1139,7 @@ class StructureDB extends CompositeDB implements StructureInternal {
 
 	@Override
 	public List<DataTypeComponent> getComponentsContaining(int offset) {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			ArrayList<DataTypeComponent> list = new ArrayList<>();
 			if (offset > structLength || offset < 0) {
@@ -1197,7 +1200,7 @@ class StructureDB extends CompositeDB implements StructureInternal {
 
 	@Override
 	public DataTypeComponent getDataTypeAt(int offset) {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			DataTypeComponent dtc = getComponentContaining(offset);
 			if (dtc != null) {
 				DataType dt = dtc.getDataType();
@@ -1211,7 +1214,7 @@ class StructureDB extends CompositeDB implements StructureInternal {
 
 	@Override
 	public DataTypeComponentDB[] getDefinedComponents() {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			return components.toArray(new DataTypeComponentDB[components.size()]);
 		}
@@ -1250,7 +1253,7 @@ class StructureDB extends CompositeDB implements StructureInternal {
 			}
 		}
 
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 			dataType = validateDataType(dataType);
 
@@ -1378,7 +1381,7 @@ class StructureDB extends CompositeDB implements StructureInternal {
 	public DataTypeComponent replace(int ordinal, DataType dataType, int length,
 			String componentName, String comment)
 			throws IllegalArgumentException, IndexOutOfBoundsException {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 
 			if (ordinal < 0 || ordinal >= numComponents) {
@@ -1486,7 +1489,7 @@ class StructureDB extends CompositeDB implements StructureInternal {
 			throw new IllegalArgumentException("Offset cannot be negative.");
 		}
 
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 
 			if (offset >= structLength) {
@@ -1781,7 +1784,7 @@ class StructureDB extends CompositeDB implements StructureInternal {
 		if (deleting) {
 			return;
 		}
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 			boolean changed = false;
 			int n = components.size();
@@ -1851,7 +1854,7 @@ class StructureDB extends CompositeDB implements StructureInternal {
 		if (dt instanceof BitFieldDataType) {
 			return; // unsupported
 		}
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 			if (isPackingEnabled()) {
 				if (!repack(true, true)) {
@@ -1969,7 +1972,7 @@ class StructureDB extends CompositeDB implements StructureInternal {
 		if (deleting) {
 			return;
 		}
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 			if (isPackingEnabled()) {
 				repack(true, true);
@@ -2296,7 +2299,7 @@ class StructureDB extends CompositeDB implements StructureInternal {
 			return;
 		}
 		DataTypeUtilities.checkValidReplacement(oldDt, newDt);
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 			DataType replacementDt = newDt;
 			try {
@@ -2366,7 +2369,7 @@ class StructureDB extends CompositeDB implements StructureInternal {
 
 	@Override
 	public void deleteAll() {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 			for (DataTypeComponentDB dtc : components) {
 				doDelete(dtc);
@@ -2391,7 +2394,7 @@ class StructureDB extends CompositeDB implements StructureInternal {
 	@Override
 	protected boolean repack(boolean isAutoChange, boolean notify) {
 
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 
 			int oldLength = structLength;

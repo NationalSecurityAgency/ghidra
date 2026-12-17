@@ -26,7 +26,9 @@ import ghidra.util.Lock.Closeable;
  */
 public class NamespaceSymbol extends SymbolDB {
 
-	private NamespaceDB namespace;
+	// Note: this field is used by read locks and is initialized lazily. This requires the use of
+	// volatile to ensure thread visibility.
+	private volatile NamespaceDB namespace;
 
 	/**
 	 * Construct a new namespace symbol
@@ -54,7 +56,7 @@ public class NamespaceSymbol extends SymbolDB {
 
 	@Override
 	public Namespace getObject() {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			if (!refreshIfNeeded()) {
 				return null;
 			}

@@ -88,8 +88,9 @@ public class AddressRangeMapDB implements DBListener {
 	private Schema rangeMapSchema;
 	private Table rangeMapTable;
 
-	// caching, single value, so safer to check
-	private Pair<AddressRange, Field> lastValue;
+	// Note: this field is used by read locks and is initialized lazily. This requires the use of
+	// volatile to ensure thread visibility.
+	private volatile Pair<AddressRange, Field> lastValue;
 
 	private int modCount;
 
@@ -138,7 +139,7 @@ public class AddressRangeMapDB implements DBListener {
 	 * @throws DuplicateNameException if there is already range map with that name
 	 */
 	public boolean setName(String newName) throws DuplicateNameException {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			String newTableName = RANGE_MAP_TABLE_PREFIX + newName;
 			if (rangeMapTable == null || rangeMapTable.setName(newTableName)) {
 				tableName = newTableName;
@@ -182,7 +183,7 @@ public class AddressRangeMapDB implements DBListener {
 		if (localValue != null && localValue.first.contains(address)) {
 			return localValue.second;
 		}
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			if (rangeMapTable == null) {
 				return null;
 			}
@@ -217,7 +218,7 @@ public class AddressRangeMapDB implements DBListener {
 			return;
 		}
 		AddressRange.checkValidRange(startAddress, endAddress);
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			if (value == null && rangeMapTable == null) {
 				return;
 			}
@@ -250,7 +251,7 @@ public class AddressRangeMapDB implements DBListener {
 
 		DBHandle tmpDb = null;
 		AddressRangeMapDB tmpMap = null;
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			if (rangeMapTable == null) {
 				return;
 			}
@@ -313,7 +314,7 @@ public class AddressRangeMapDB implements DBListener {
 		if (isEmpty()) {
 			return set;
 		}
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			if (rangeMapTable == null) {
 				return set;
 			}
@@ -336,7 +337,7 @@ public class AddressRangeMapDB implements DBListener {
 		if (isEmpty()) {
 			return set;
 		}
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			if (rangeMapTable == null) {
 				return set;
 			}
@@ -414,7 +415,7 @@ public class AddressRangeMapDB implements DBListener {
 
 	@Override
 	public void dbRestored(DBHandle dbh) {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			clearCache();
 			findTable();
 		}
@@ -428,7 +429,7 @@ public class AddressRangeMapDB implements DBListener {
 	@Override
 	public void tableDeleted(DBHandle dbh, Table table) {
 		if (table == rangeMapTable) {
-			try (Closeable c = lock.write()) {
+			try (Closeable _ = lock.write()) {
 				clearCache();
 				rangeMapTable = null;
 			}
@@ -446,7 +447,7 @@ public class AddressRangeMapDB implements DBListener {
 	 * Deletes the database table used to store this range map.
 	 */
 	public void dispose() {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			if (rangeMapTable != null) {
 				try {
 					dbHandle.deleteTable(tableName);
@@ -465,7 +466,7 @@ public class AddressRangeMapDB implements DBListener {
 	 * to invalidate our cache and possibly have a wrapping record again.
 	 */
 	public void invalidate() {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			clearCache();
 			alreadyCheckedForWrappingRecord = false;
 		}
@@ -483,7 +484,7 @@ public class AddressRangeMapDB implements DBListener {
 		if (localValue != null && localValue.first.contains(address)) {
 			return localValue.first;
 		}
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			// look for a stored value range that contains that address
 			AddressRange range = findValueRangeContainingAddress(address);
 			if (range == null) {

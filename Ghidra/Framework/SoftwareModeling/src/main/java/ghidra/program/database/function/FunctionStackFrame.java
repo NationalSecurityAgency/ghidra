@@ -26,43 +26,49 @@ import ghidra.util.Lock.Closeable;
 import ghidra.util.exception.DuplicateNameException;
 import ghidra.util.exception.InvalidInputException;
 
+/**
+ * Function stack frame.
+ * <p>
+ * Program stack frame may contain compound variables which have a stack component
+ */
 class FunctionStackFrame implements StackFrame {
 
-	// NOTE: Program stack frame may contain compound variables which have a stack component
+	private Lock lock;
 
-	private Variable[] variables;
 	private FunctionDB function;
 	private boolean stackGrowsNegative;
-	private boolean invalid;
-	private Lock lock;
+
+	// Note: These fields are used by read locks and are initialized lazily. This requires the use 
+	// of volatile to ensure thread visibility.
+	private volatile Variable[] variables;
+	private volatile boolean invalid = true;
 
 	/**
 	 * Construct a function stack frame.
-	 * @param function
-	 * @param variables
+	 * @param function the function
 	 */
 	FunctionStackFrame(FunctionDB function) {
 		this.function = function;
 		stackGrowsNegative = function.getProgram().getCompilerSpec().stackGrowsNegative();
-		invalid = true;
 		lock = function.getFunctionManager().lock;
 	}
 
-	boolean checkIsValid() {
+	private boolean checkIsValid() {
 		if (function.isDeleted()) {
 			return false;
 		}
+
 		if (invalid) {
-			stackGrowsNegative =
-				function.getFunctionManager().getProgram().getCompilerSpec().stackGrowsNegative();
-			variables = function.getVariables(VariableFilter.COMPOUND_STACK_VARIABLE_FILTER);
-			Arrays.sort(variables, StackVariableComparator.get());
+			Variable[] newVariables =
+				function.getVariables(VariableFilter.COMPOUND_STACK_VARIABLE_FILTER);
+			Arrays.sort(newVariables, StackVariableComparator.get());
+			variables = newVariables;
 			invalid = false;
 		}
 		return true;
 	}
 
-	void checkDeleted() {
+	private void checkDeleted() {
 		if (!checkIsValid()) {
 			throw new ConcurrentModificationException("Object has been deleted.");
 		}
@@ -84,7 +90,7 @@ class FunctionStackFrame implements StackFrame {
 		// WARNING! Stack parameters will be created even if calling convention
 		// does not specify stack inputs
 
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 			if (dataType != null) {
 				dataType = dataType.clone(function.getProgram().getDataTypeManager());
@@ -117,9 +123,9 @@ class FunctionStackFrame implements StackFrame {
 
 			if ((var instanceof Parameter) && !function.hasCustomVariableStorage() &&
 				(!var.isStackVariable() || var.getStackOffset() != offset)) {
-				// TODO: setting custom storage here may lock in bad stack offsets created when FunctionDB
-				//   dynamically reshuffles storage to satisfy the insertParameter call above.
-				//   the setDataType method below only fixes 1 variable
+				// Note: setting custom storage here may lock in bad stack offsets created when 
+				//   FunctionDB dynamically re-shuffles storage to satisfy the insertParameter call 
+				//   above. the setDataType method below only fixes 1 variable
 				function.setCustomVariableStorage(true);
 				VariableStorage storage =
 					new VariableStorage(function.getProgram(), offset, var.getLength());
@@ -132,7 +138,7 @@ class FunctionStackFrame implements StackFrame {
 
 	@Override
 	public Variable[] getStackVariables() {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			checkIsValid();
 			Variable[] temp = new Variable[variables.length];
 			System.arraycopy(variables, 0, temp, 0, variables.length);
@@ -142,7 +148,7 @@ class FunctionStackFrame implements StackFrame {
 
 	@Override
 	public Variable[] getLocals() {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			checkIsValid();
 			ArrayList<Variable> list = new ArrayList<Variable>();
 			for (Variable variable : variables) {
@@ -157,7 +163,7 @@ class FunctionStackFrame implements StackFrame {
 
 	@Override
 	public Parameter[] getParameters() {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			checkIsValid();
 			ArrayList<Parameter> list = new ArrayList<Parameter>();
 			for (Variable variable : variables) {
@@ -172,14 +178,14 @@ class FunctionStackFrame implements StackFrame {
 
 	@Override
 	public int getFrameSize() {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			return getParameterSize() + getLocalSize();
 		}
 	}
 
 	@Override
 	public int getLocalSize() {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			checkIsValid();
 
 			int baseOffset = 0;
@@ -225,16 +231,16 @@ class FunctionStackFrame implements StackFrame {
 
 	@Override
 	public void setLocalSize(int size) {
-		// TODO: Has no real affect
+		// Note: jas no real affect
 		function.setLocalSize(size);
 	}
 
 	@Override
 	public int getParameterSize() {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			checkIsValid();
 
-			// NOTE: This logic is sensitive to the existance of Local variables at the incorrect
+			// NOTE: This logic is sensitive to the existence of Local variables at the incorrect
 			// stack offset placed before parameters.  This can occur when adjustments are made to
 			// the prototype model's stack pentry specification.  Unfortunately, the distinction
 			// between a parameter and a local is locked-in at the time of creation due to the
@@ -274,7 +280,7 @@ class FunctionStackFrame implements StackFrame {
 	 * @return the number of parameters which occupy stack storage
 	 */
 	int getParameterCount() {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			checkIsValid();
 			int cnt = 0;
 			for (Variable variable : variables) {
@@ -291,7 +297,7 @@ class FunctionStackFrame implements StackFrame {
 
 		// WARNING! removing Stack parameters from the stack frame will enable custom storage
 
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 			Variable var = getVariableContaining(offset);
 			if (var != null) {
@@ -309,43 +315,19 @@ class FunctionStackFrame implements StackFrame {
 		return baseOffset != null ? (int) baseOffset.longValue() : UNKNOWN_PARAM_OFFSET;
 	}
 
-//	/**
-//	 * @see ghidra.program.model.listing.StackFrame#setParameterOffset(int)
-//	 */
-//	@Override
-//	public void setParameterOffset(int offset) throws InvalidInputException {
-//		// don't set the parameter offset to an unknown offset
-//		if (offset == UNKNOWN_PARAM_OFFSET) {
-//			return;
-//		}
-//		function.setParameterOffset(offset);
-//	}
-
-	/*
-	 *  (non-Javadoc)
-	 * @see ghidra.program.model.listing.StackFrame#getReturnAddressOffset()
-	 */
 	@Override
 	public int getReturnAddressOffset() {
 		return function.getReturnAddressOffset();
 	}
 
-	/*
-	 *  (non-Javadoc)
-	 * @see ghidra.program.model.listing.StackFrame#setReturnAddressOffset(int)
-	 */
 	@Override
 	public void setReturnAddressOffset(int offset) {
 		function.setReturnAddressOffset(offset);
 	}
 
-	/*
-	 *  (non-Javadoc)
-	 * @see ghidra.program.model.listing.StackFrame#getVariableContaining(int)
-	 */
 	@Override
 	public Variable getVariableContaining(int offset) {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			checkIsValid();
 			Object key = Integer.valueOf(offset);
 			int index = Arrays.binarySearch(variables, key, StackVariableComparator.get());
@@ -367,98 +349,6 @@ class FunctionStackFrame implements StackFrame {
 		}
 	}
 
-	/**
-	 * Get the size of the negative portion of the stack
-	 *
-	 * @return the negative portion size
-	 */
-//	private int getNegativeSize() {
-//		int paramStart = function.getParameterOffset();
-//		if (variables.length == 0) {
-//			return (stackGrowsNegative ? 0 : -paramStart);
-//		}
-//
-//		if (variables[0].getStackOffset() >= 0) {
-//			return (stackGrowsNegative ? 0 : -paramStart);
-//		}
-//		return 0 - variables[0].getStackOffset();
-//	}
-
-	/**
-	 * Get the size of the positive portion of the stack (including 0)
-	 *
-	 * @return the positive portion size
-	 */
-//	private int getPositiveSize() {
-//		int paramStart = function.getParameterOffset();
-//		if (variables.length == 0) {
-//			return (stackGrowsNegative ? paramStart : 0);
-//		}
-//		StackVariable var = variables[variables.length - 1];
-//		if (var.getStackOffset() < 0) {
-//			return (stackGrowsNegative ? paramStart : 0);
-//		}
-//		return var.getStackOffset() + var.getLength();
-//	}
-
-	/**
-	 * Get a count of all the stack variables in the negative portion of the
-	 * frame. This EXCLUDES any variables defined before the parameter offset if
-	 * the parameter offset is negative.
-	 */
-//	private int getNegativeCount() {
-//		if (variables.length == 0) {
-//			return 0;
-//		}
-//		int paramStart = function.getParameterOffset();
-//		int length = variables.length;
-//
-//		// find the end of the negatives
-//		int index = 0;
-//		for (index = 0; index < length; index++) {
-//			int start = variables[index].getStackOffset();
-//			if (start >= 0 || start >= paramStart) {
-//				break;
-//			}
-//		}
-//		if (index == 0) {
-//			return 0;
-//		}
-//		return index;
-//	}
-
-	/**
-	 * Get all the stack variables in the postive portion of the stack.
-	 * This EXCLUDES any variables defined before the parameter offset if the
-	 * parameter offset is positive.
-	 *
-	 * @return an array of variables defined on the positive portion of the frame.
-	 */
-//	private int getPositiveCount() {
-//		if (variables.length == 0) {
-//			return 0;
-//		}
-//		int paramStart = function.getParameterOffset();
-//		int length = variables.length;
-//
-//		// find the end of the negatives
-//		int index = 0;
-//		for (index = 0; index < length; index++) {
-//			int start = variables[index].getStackOffset();
-//			if (start >= 0 && start >= paramStart) {
-//				break;
-//			}
-//		}
-//		if (index == length) {
-//			return 0;
-//		}
-//		return length - index;
-//	}
-
-	/**
-	 * Returns true if specified offset could correspond to a parameter
-	 * @param offset
-	 */
 	@Override
 	public boolean isParameterOffset(int offset) {
 		// If we have conventions, try to figure out where the parameters do start
@@ -492,21 +382,26 @@ class FunctionStackFrame implements StackFrame {
 		if (getClass() != obj.getClass()) {
 			return false;
 		}
-		FunctionStackFrame otherFrame = (FunctionStackFrame) obj;
 
-		if ((this.getLocalSize() != otherFrame.getLocalSize()) ||
-			(this.getParameterOffset() != otherFrame.getParameterOffset()) ||
-			(this.getReturnAddressOffset() != otherFrame.getReturnAddressOffset()) ||
-			(this.variables.length != otherFrame.variables.length)) {
+		FunctionStackFrame other = (FunctionStackFrame) obj;
+		if ((this.variables.length != other.variables.length) ||
+			(this.getLocalSize() != other.getLocalSize()) ||
+			(this.getParameterOffset() != other.getParameterOffset()) ||
+			(this.getReturnAddressOffset() != other.getReturnAddressOffset())) {
 			return false;
 		}
 
 		for (int i = 0; i < variables.length; i++) {
-			if (!variables[i].equals(otherFrame.variables[i])) {
+			if (!variables[i].equals(other.variables[i])) {
 				return false;
 			}
 		}
 		return true;
 	}
 
+	@Override
+	public int hashCode() {
+		throw new UnsupportedOperationException(
+			"Unstable equals() implemention; hashing unsupported");
+	}
 }

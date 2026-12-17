@@ -43,8 +43,6 @@ public class MemoryBlockDB implements MemoryBlock {
 	private long id;
 	private SubMemoryBlock lastSubBlock;
 
-	private List<MemoryBlockDB> mappedBlocks; // list of mapped blocks which map onto this block
-
 	MemoryBlockDB(MemoryMapDBAdapter adapter, DBRecord record, List<SubMemoryBlock> subBlocks) {
 		this.adapter = adapter;
 		this.record = record;
@@ -80,37 +78,6 @@ public class MemoryBlockDB implements MemoryBlock {
 		lastSubBlock = null;
 		Collections.sort(list);
 		subBlocks = list;
-		mappedBlocks = null;
-	}
-
-	/**
-	 * Add a block which is mapped onto this block
-	 * 
-	 * @param mappedBlock mapped memory block
-	 */
-	void addMappedBlock(MemoryBlockDB mappedBlock) {
-		if (mappedBlocks == null) {
-			mappedBlocks = new ArrayList<>();
-		}
-		mappedBlocks.add(mappedBlock);
-	}
-
-	/**
-	 * Clear list of blocks mapped onto this block
-	 */
-	void clearMappedBlockList() {
-		mappedBlocks = null;
-	}
-
-	/**
-	 * Get collection of blocks which map onto this block.
-	 * 
-	 * @return collection of blocks which map onto this block or null if none identified
-	 */
-	Collection<MemoryBlockDB> getMappedBlocks() {
-		// this call will force mapped blocks to be rebuilt if out of date
-		memMap.getMemoryAddressSetViews();
-		return mappedBlocks;
 	}
 
 	@Override
@@ -179,7 +146,7 @@ public class MemoryBlockDB implements MemoryBlock {
 	@Override
 	public void setName(String name) throws LockException {
 		String oldName = getName();
-		try (Closeable c = memMap.lock.write()) {
+		try (Closeable _ = memMap.lock.write()) {
 			checkValid();
 			if (oldName.equals(name)) {
 				return;
@@ -203,7 +170,7 @@ public class MemoryBlockDB implements MemoryBlock {
 
 	@Override
 	public void setComment(String comment) {
-		try (Closeable c = memMap.lock.write()) {
+		try (Closeable _ = memMap.lock.write()) {
 			checkValid();
 			try {
 				record.setString(MemoryMapDBAdapter.COMMENTS_COL, comment);
@@ -223,7 +190,7 @@ public class MemoryBlockDB implements MemoryBlock {
 
 	@Override
 	public void setRead(boolean r) {
-		try (Closeable c = memMap.lock.write()) {
+		try (Closeable _ = memMap.lock.write()) {
 			checkValid();
 			if (setFlagBit(READ, r)) {
 				memMap.fireBlockChanged(this);
@@ -238,7 +205,7 @@ public class MemoryBlockDB implements MemoryBlock {
 
 	@Override
 	public void setWrite(boolean w) {
-		try (Closeable c = memMap.lock.write()) {
+		try (Closeable _ = memMap.lock.write()) {
 			checkValid();
 			if (setFlagBit(WRITE, w)) {
 				memMap.fireBlockChanged(this);
@@ -253,7 +220,7 @@ public class MemoryBlockDB implements MemoryBlock {
 
 	@Override
 	public void setExecute(boolean x) {
-		try (Closeable c = memMap.lock.write()) {
+		try (Closeable _ = memMap.lock.write()) {
 			checkValid();
 			if (setFlagBit(EXECUTE, x)) {
 				memMap.blockExecuteChanged(this);
@@ -264,7 +231,7 @@ public class MemoryBlockDB implements MemoryBlock {
 
 	@Override
 	public void setPermissions(boolean read, boolean write, boolean execute) {
-		try (Closeable c = memMap.lock.write()) {
+		try (Closeable _ = memMap.lock.write()) {
 			checkValid();
 			boolean changed = setFlagBit(READ, read);
 			changed |= setFlagBit(WRITE, write);
@@ -283,7 +250,7 @@ public class MemoryBlockDB implements MemoryBlock {
 
 	@Override
 	public void setVolatile(boolean v) {
-		try (Closeable c = memMap.lock.write()) {
+		try (Closeable _ = memMap.lock.write()) {
 			checkValid();
 			if (setFlagBit(VOLATILE, v)) {
 				memMap.fireBlockChanged(this);
@@ -298,7 +265,7 @@ public class MemoryBlockDB implements MemoryBlock {
 
 	@Override
 	public void setArtificial(boolean a) {
-		try (Closeable c = memMap.lock.write()) {
+		try (Closeable _ = memMap.lock.write()) {
 			checkValid();
 			if (setFlagBit(ARTIFICIAL, a)) {
 				memMap.fireBlockChanged(this);
@@ -313,7 +280,7 @@ public class MemoryBlockDB implements MemoryBlock {
 
 	@Override
 	public void setSourceName(String sourceName) {
-		try (Closeable c = memMap.lock.write()) {
+		try (Closeable _ = memMap.lock.write()) {
 			checkValid();
 			try {
 				record.setString(MemoryMapDBAdapter.SOURCE_COL, sourceName);
@@ -349,7 +316,7 @@ public class MemoryBlockDB implements MemoryBlock {
 	@Override
 	public void putByte(Address addr, byte b) throws MemoryAccessException {
 		long offset = getBlockOffset(addr);
-		try (Closeable c = memMap.lock.write()) {
+		try (Closeable _ = memMap.lock.write()) {
 			checkValid();
 			memMap.checkMemoryWrite(this, addr, 1);
 			putByte(offset, b);
@@ -365,7 +332,7 @@ public class MemoryBlockDB implements MemoryBlock {
 	@Override
 	public int putBytes(Address addr, byte[] b, int off, int len)
 			throws IndexOutOfBoundsException, MemoryAccessException {
-		try (Closeable c = memMap.lock.write()) {
+		try (Closeable _ = memMap.lock.write()) {
 			checkValid();
 			memMap.checkMemoryWrite(this, addr, len);
 
@@ -485,7 +452,7 @@ public class MemoryBlockDB implements MemoryBlock {
 
 	private void putByte(long offset, byte b) throws MemoryAccessException {
 		SubMemoryBlock subBlock = getSubBlock(offset);
-		try (Closeable c = memMap.lock.write()) {
+		try (Closeable _ = memMap.lock.write()) {
 			subBlock.putByte(offset, b);
 		}
 		catch (IOException e) {

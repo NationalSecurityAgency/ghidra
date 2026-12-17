@@ -124,8 +124,6 @@ abstract public class DataTypeManagerDB implements DataTypeManager {
 	protected SourceArchiveAdapter sourceArchiveAdapter;
 
 	private CallingConventionDBAdapter callingConventionAdapter;
-	private TreeSet<String> knownCallingConventions;
-	private TreeSet<String> definedCallingConventions;
 
 	protected final boolean readOnlyMode;
 	protected final DBHandle dbHandle;
@@ -181,7 +179,12 @@ abstract public class DataTypeManagerDB implements DataTypeManager {
 
 	private boolean isBulkRemoving;
 
-	private DataOrganization dataOrganization;
+	// Note: These fields are used by read locks and are initialized lazily. This requires the use 
+	// of volatile to ensure thread visibility.
+	private volatile DataOrganization dataOrganization;
+	private volatile TreeSet<String> knownCallingConventions;
+	private volatile TreeSet<String> definedCallingConventions;
+
 	private ProgramArchitecture programArchitecture;
 	private VariableStorageManager variableStorageMgr;
 
@@ -647,7 +650,7 @@ abstract public class DataTypeManagerDB implements DataTypeManager {
 	 * The data organization will be obtained from the compiler spec specified by
 	 * the program architecture.  Fixup of all composites will be performed, if store is
 	 * true, to reflect any changes in the data organization.
-	 * The caller is resposible for ensuring that this setting is done consistent 
+	 * The caller is responsible for ensuring that this setting is done consistent 
 	 * with the {@link #addrMap} setting used during construction if applicable.
 	 * <br>
 	 * If not storing caller may need to check for data organization change to communicate

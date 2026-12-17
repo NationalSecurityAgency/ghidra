@@ -175,10 +175,24 @@ public abstract class DbObject {
 	 * 
 	 * @return true if the object is valid, else false if deleted
 	 */
-	synchronized boolean refreshIfNeeded(DBRecord record) {
-		if (needsRefreshing()) {
-			doRefresh(record);
+	boolean refreshIfNeeded(DBRecord record) {
+
+		// Check the volatile mod count outside of the synchronized block to avoid the overhead.
+		// This method is typically called with a read lock. If we need refreshing, then we will
+		// enter the synchronized block to ensure update atomicity. We assume that any writes made 
+		// via doRefresh() will be visible to read lock holders since this method is reading a 
+		// volatile variable.
+		if (!needsRefreshing()) {
+			return !deleted;
 		}
+
+		synchronized (this) {
+			// check again while holding the synchronized lock
+			if (needsRefreshing()) {
+				doRefresh(record);
+			}
+		}
+
 		return !deleted;
 	}
 
@@ -203,14 +217,13 @@ public abstract class DbObject {
 	 */
 	private void doRefresh(DBRecord record) {
 		if (refreshing) {
-			// NOTE: We need to correct such recursion cases which should be
-			// avoided since object is not in a valid state until refresh completed.
+			// NOTE: avoid recursion cases, which should be avoided since object is not in a valid 
+			// state until refresh completed.
 			return;
 		}
 		refreshing = true;
 		try {
 			if (refresh(record)) {
-				// Object is valid
 				setValid();
 			}
 			else {
@@ -233,14 +246,13 @@ public abstract class DbObject {
 	 * @return true if object is valid or false if deleted
 	 */
 	protected boolean validate(Lock lock) {
-		if (isValid()) {
-			return true;
-		}
 		if (deleted) {
 			return false;
 		}
-
-		try (Closeable c = lock.read()) {
+		if (isValid()) {
+			return true;
+		}
+		try (Closeable _ = lock.read()) {
 			return refreshIfNeeded();
 		}
 	}

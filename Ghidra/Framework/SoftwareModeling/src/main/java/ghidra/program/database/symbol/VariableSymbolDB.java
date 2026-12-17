@@ -38,7 +38,10 @@ import ghidra.util.task.TaskMonitor;
  */
 public class VariableSymbolDB extends SymbolDB {
 
-	private VariableStorage variableStorage;
+	// Note: this field is used by read locks and is initialized lazily. This requires the use of
+	// volatile to ensure thread visibility.
+	private volatile VariableStorage variableStorage;
+
 	private VariableStorageManagerDB variableMgr;
 	private SymbolType type;
 
@@ -64,17 +67,14 @@ public class VariableSymbolDB extends SymbolDB {
 	}
 
 	public VariableStorage getVariableStorage() {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
-			VariableStorage local = variableStorage;
-			if (local == null) {
-				local = computeVariableStorage();
-			}
-			return local;
+			computeVariableStorage();
+			return variableStorage;
 		}
 	}
 
-	private synchronized VariableStorage computeVariableStorage() {
+	private VariableStorage computeVariableStorage() {
 		VariableStorage local = variableStorage;
 		if (local != null) {
 			return local;
@@ -120,13 +120,13 @@ public class VariableSymbolDB extends SymbolDB {
 
 	@Override
 	public boolean equals(Object obj) {
-		// TODO: not sure what constitutes equality since address will differ
+		// not sure what constitutes equality since address will differ
 		return obj == this;
 	}
 
 	@Override
 	public boolean delete() {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			if (refreshIfNeeded()) {
 				FunctionDB fun = getFunction();
 				if (fun != null) {
@@ -192,7 +192,6 @@ public class VariableSymbolDB extends SymbolDB {
 	@Override
 	protected String doGetName() {
 		if (!refreshIfNeeded()) {
-			// TODO: SCR
 			return "[Invalid VariableSymbol - Deleted!]";
 		}
 
@@ -216,9 +215,8 @@ public class VariableSymbolDB extends SymbolDB {
 			return SymbolUtilities.getDefaultLocalName(getProgram(), storage, getFirstUseOffset());
 		}
 
-		// TODO: we use to check for a default name and regenerate new default name but we should
+		// Note: we used to check for a default name and regenerate new default name but we should
 		// not need to do this if source remains at default
-
 		return super.doGetName();
 	}
 
@@ -261,7 +259,7 @@ public class VariableSymbolDB extends SymbolDB {
 	 * @param dt data-type
 	 */
 	public void setStorageAndDataType(VariableStorage newStorage, DataType dt) {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 
 			long dataTypeID = symbolMgr.getProgram().getDataTypeManager().getResolvedID(dt);
@@ -309,7 +307,7 @@ public class VariableSymbolDB extends SymbolDB {
 
 	@Override
 	public Reference[] getReferences(TaskMonitor monitor) {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			ReferenceManager rm = symbolMgr.getReferenceManager();
 			return rm.getReferencesTo(getObject());
@@ -326,7 +324,7 @@ public class VariableSymbolDB extends SymbolDB {
 	 * @return the symbol data
 	 */
 	protected int getVariableOffset() {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			if (record != null) {
 				return record.getIntValue(SymbolDatabaseAdapter.SYMBOL_VAROFFSET_COL);
@@ -342,7 +340,7 @@ public class VariableSymbolDB extends SymbolDB {
 	 * @param offset the value to set as the symbols variable offset. 
 	 */
 	public void setVariableOffset(int offset) {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 			if (record != null) {
 				record.setIntValue(SymbolDatabaseAdapter.SYMBOL_VAROFFSET_COL, offset);
@@ -364,7 +362,7 @@ public class VariableSymbolDB extends SymbolDB {
 	 * @param comment variable comment
 	 */
 	public void setSymbolComment(String comment) {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 			record.setString(SymbolDatabaseAdapter.SYMBOL_COMMENT_COL, comment);
 			updateRecord();

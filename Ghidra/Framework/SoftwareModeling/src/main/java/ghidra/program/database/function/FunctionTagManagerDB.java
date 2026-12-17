@@ -46,7 +46,9 @@ public class FunctionTagManagerDB implements FunctionTagManager, ErrorHandler {
 
 	private DbCache<FunctionTagDB> cache;
 
-	private Map<FunctionTag, Counter> tagCountCache;
+	// Note: These fields are used by read locks and are initialized lazily. This requires the use 
+	// of volatile to ensure thread visibility.
+	private volatile Map<FunctionTag, Counter> tagCountCache;
 
 	protected final Lock lock;
 
@@ -57,8 +59,7 @@ public class FunctionTagManagerDB implements FunctionTagManager, ErrorHandler {
 	 * @param openMode either READ_ONLY, UPDATE, or UPGRADE
 	 * @param lock the program synchronization lock
 	 * @param monitor the task monitor to use while upgrading.
-	 * @throws VersionException if the database is incompatible with the current
-	 * schema
+	 * @throws VersionException if the database is incompatible with the current schema
 	 * @throws IOException if there is a problem accessing the database.
 	 * @throws CancelledException if the program loading is cancelled
 	 */
@@ -83,7 +84,7 @@ public class FunctionTagManagerDB implements FunctionTagManager, ErrorHandler {
 
 	@Override
 	public FunctionTagDB getFunctionTag(String name) {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			DBRecord rec = functionTagAdapter.getRecord(name);
 			if (rec != null) {
 				return cache.getCachedInstance(rec);
@@ -103,7 +104,7 @@ public class FunctionTagManagerDB implements FunctionTagManager, ErrorHandler {
 	@Override
 	public boolean isTagAssigned(String name) {
 
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			FunctionTag tag = getFunctionTag(name);
 			if (tag == null) {
 				return false;
@@ -120,7 +121,7 @@ public class FunctionTagManagerDB implements FunctionTagManager, ErrorHandler {
 	@Override
 	public FunctionTag createFunctionTag(String name, String comment) {
 
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			// First make sure a tag doesn't already exist with this name. If it does,
 			// just return it.
 			FunctionTagDB tag = getFunctionTag(name);
@@ -144,7 +145,7 @@ public class FunctionTagManagerDB implements FunctionTagManager, ErrorHandler {
 
 	boolean isTagApplied(long functionId, long tagId) {
 
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			return functionTagMappingAdapter.getRecord(functionId, tagId) != null;
 		}
 		catch (IOException e) {
@@ -154,7 +155,7 @@ public class FunctionTagManagerDB implements FunctionTagManager, ErrorHandler {
 	}
 
 	void applyFunctionTag(long functionId, long tagId) {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			FunctionTag tag = getFunctionTag(tagId);
 			if (tag == null) {
 				return; // shouldn't happen
@@ -212,7 +213,7 @@ public class FunctionTagManagerDB implements FunctionTagManager, ErrorHandler {
 	@Override
 	public List<? extends FunctionTag> getAllFunctionTags() {
 
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			List<FunctionTag> tags = new ArrayList<>();
 			RecordIterator records = functionTagAdapter.getRecords();
 			while (records.hasNext()) {
@@ -239,7 +240,7 @@ public class FunctionTagManagerDB implements FunctionTagManager, ErrorHandler {
 	/**
 	 * Sends a notification when a tag has been changed (edited or deleted).
 	 *
-	 * @param type {@link ChangeManager} change type
+	 * @param eventType {@link ChangeManager} change type
 	 * @param tag the tag that was changed
 	 * @param oldValue the old value
 	 * @param newValue the new value
@@ -327,10 +328,8 @@ public class FunctionTagManagerDB implements FunctionTagManager, ErrorHandler {
 
 	@Override
 	public int getUseCount(FunctionTag tag) {
-		try (Closeable c = lock.read()) {
-			if (tagCountCache == null) {
-				buildTagCountCache();
-			}
+		try (Closeable _ = lock.read()) {
+			buildTagCountCache();
 			Counter counter = tagCountCache.get(tag);
 			return counter.count();
 		}
@@ -341,6 +340,10 @@ public class FunctionTagManagerDB implements FunctionTagManager, ErrorHandler {
 	}
 
 	private void buildTagCountCache() throws IOException {
+		if (tagCountCache != null) {
+			return;
+		}
+
 		Map<FunctionTag, Counter> map = LazyMap.lazyMap(new HashMap<>(), () -> new Counter());
 		RecordIterator records = functionTagMappingAdapter.getRecords();
 		while (records.hasNext()) {

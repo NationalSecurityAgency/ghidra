@@ -35,7 +35,10 @@ public class VTMatchDB extends DbObject implements VTMatch {
 	private DBRecord record;
 	private final VTMatchSetDB matchSet;
 	private VTSessionDB session;
-	private VTAssociation association;
+
+	// Note: this field is used by read locks and is initialized lazily. These requires the use of
+	// volatile to ensure thread visibility.
+	private volatile VTAssociation association;
 
 	protected Lock lock;
 
@@ -100,7 +103,7 @@ public class VTMatchDB extends DbObject implements VTMatch {
 
 	@Override
 	public void setTag(VTMatchTag tag) {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 			if (record == null) {
 				return;
@@ -136,7 +139,7 @@ public class VTMatchDB extends DbObject implements VTMatch {
 
 	@Override
 	public VTAssociation getAssociation() {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			if (association == null) {
 				association = loadAssociation();

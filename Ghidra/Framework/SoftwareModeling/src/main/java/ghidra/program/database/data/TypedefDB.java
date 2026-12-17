@@ -29,14 +29,14 @@ import ghidra.util.exception.DuplicateNameException;
 
 /**
  * Database implementation for a Typedef data type.
- *
- *
  */
 class TypedefDB extends DataTypeDB implements TypeDef {
 
 	private TypedefDBAdapter adapter;
 
-	private SettingsDefinition[] settingsDef; // lazy initialization
+	// Note: this field is used by read locks and is initialized lazily. This requires the use of
+	// volatile to ensure thread visibility.
+	private volatile SettingsDefinition[] settingsDef;
 
 	/**
 	 * Constructor
@@ -63,7 +63,7 @@ class TypedefDB extends DataTypeDB implements TypeDef {
 		if (isAutoNamed()) {
 			return;
 		}
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 
 			String oldName = getName();
@@ -99,7 +99,7 @@ class TypedefDB extends DataTypeDB implements TypeDef {
 
 	@Override
 	public boolean isAutoNamed() {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			int flags = getFlags();
 			return (flags & TypedefDBAdapter.TYPEDEF_FLAG_AUTONAME) != 0;
@@ -173,7 +173,7 @@ class TypedefDB extends DataTypeDB implements TypeDef {
 		if (deleting) {
 			return;
 		}
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 			if (dt == getDataType()) {
 				notifySizeChanged(true);
@@ -187,7 +187,7 @@ class TypedefDB extends DataTypeDB implements TypeDef {
 		if (deleting) {
 			return;
 		}
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 			if (dt == getDataType()) {
 				notifyAlignmentChanged(true);
@@ -197,7 +197,7 @@ class TypedefDB extends DataTypeDB implements TypeDef {
 
 	@Override
 	public DataType getBaseDataType() {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			DataType dataType = getDataType();
 			if (dataType instanceof TypeDef) {
@@ -209,7 +209,7 @@ class TypedefDB extends DataTypeDB implements TypeDef {
 
 	@Override
 	public DataType getDataType() {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			long dataTypeID = record.getLongValue(TypedefDBAdapter.TYPEDEF_DT_ID_COL);
 			DataType dt = dataMgr.getDataType(dataTypeID);
@@ -259,7 +259,7 @@ class TypedefDB extends DataTypeDB implements TypeDef {
 			return true;
 		}
 
-		// TODO: add pointer-post-resolve logic with resolving bypass (similar to StructureDB components)
+		// Fix me: add pointer-post-resolve logic with resolving bypass (similar to StructureDB components)
 
 		DataType dataType = getDataType();
 		DataType otherDataType = td.getDataType();
@@ -297,7 +297,7 @@ class TypedefDB extends DataTypeDB implements TypeDef {
 		if (deleting) {
 			return;
 		}
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 			if (oldDt == getDataType()) {
 				DataTypeUtilities.checkValidReplacement(oldDt, newDt);
@@ -335,7 +335,7 @@ class TypedefDB extends DataTypeDB implements TypeDef {
 		if (deleting) {
 			return;
 		}
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 			if (dt == getDataType()) {
 				dataMgr.addDataTypeToDelete(this, key);
@@ -349,7 +349,7 @@ class TypedefDB extends DataTypeDB implements TypeDef {
 		if (deleting) {
 			return;
 		}
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 			if (dt == getDataType()) {
 				updateAutoName(true);
@@ -384,19 +384,23 @@ class TypedefDB extends DataTypeDB implements TypeDef {
 
 	@Override
 	public SettingsDefinition[] getSettingsDefinitions() {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
+
 			if (settingsDef == null) {
+
 				DataType dt = getDataType();
 				SettingsDefinition[] settingsDefinitions = dt.getSettingsDefinitions();
 				TypeDefSettingsDefinition[] typeDefSettingsDefinitions =
 					dt.getTypeDefSettingsDefinitions();
-				settingsDef = new SettingsDefinition[settingsDefinitions.length +
-					typeDefSettingsDefinitions.length];
-				System.arraycopy(settingsDefinitions, 0, settingsDef, 0,
+				SettingsDefinition[] newSettingsDef =
+					new SettingsDefinition[settingsDefinitions.length +
+						typeDefSettingsDefinitions.length];
+				System.arraycopy(settingsDefinitions, 0, newSettingsDef, 0,
 					settingsDefinitions.length);
-				System.arraycopy(typeDefSettingsDefinitions, 0, settingsDef,
+				System.arraycopy(typeDefSettingsDefinitions, 0, newSettingsDef,
 					settingsDefinitions.length, typeDefSettingsDefinitions.length);
+				settingsDef = newSettingsDef;
 			}
 			return settingsDef;
 		}
@@ -491,7 +495,7 @@ class TypedefDB extends DataTypeDB implements TypeDef {
 
 	@Override
 	protected void setUniversalID(UniversalID id) {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 			record.setLongValue(TypedefDBAdapter.TYPEDEF_UNIVERSAL_DT_ID_COL, id.getValue());
 			adapter.updateRecord(record, false);
@@ -509,7 +513,7 @@ class TypedefDB extends DataTypeDB implements TypeDef {
 
 	@Override
 	protected void setSourceArchiveID(UniversalID id) {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 			record.setLongValue(TypedefDBAdapter.TYPEDEF_SOURCE_ARCHIVE_ID_COL, id.getValue());
 			adapter.updateRecord(record, false);
@@ -522,7 +526,7 @@ class TypedefDB extends DataTypeDB implements TypeDef {
 
 	@Override
 	public void setLastChangeTime(long lastChangeTime) {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 			record.setLongValue(TypedefDBAdapter.TYPEDEF_LAST_CHANGE_TIME_COL, lastChangeTime);
 			adapter.updateRecord(record, false);
@@ -535,7 +539,7 @@ class TypedefDB extends DataTypeDB implements TypeDef {
 
 	@Override
 	public void setLastChangeTimeInSourceArchive(long lastChangeTimeInSourceArchive) {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 			record.setLongValue(TypedefDBAdapter.TYPEDEF_SOURCE_SYNC_TIME_COL,
 				lastChangeTimeInSourceArchive);
@@ -555,7 +559,7 @@ class TypedefDB extends DataTypeDB implements TypeDef {
 		if (dataType == this) {
 			return;
 		}
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			TypeDef td = (TypeDef) dataType;
 			dataTypeReplaced(getDataType(), td.getDataType());
 			TypedefDataType.copyTypeDefSettings(td, this, true);
@@ -611,7 +615,7 @@ class TypedefDB extends DataTypeDB implements TypeDef {
 	}
 
 	boolean updateAutoName(boolean notify) {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 
 			if (!isAutoNamed()) {

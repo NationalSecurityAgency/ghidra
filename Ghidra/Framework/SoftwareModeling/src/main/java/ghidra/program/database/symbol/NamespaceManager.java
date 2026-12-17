@@ -23,8 +23,8 @@ import org.apache.commons.collections4.map.LRUMap;
 import db.*;
 import db.util.ErrorHandler;
 import ghidra.framework.data.OpenMode;
-import ghidra.program.database.ProgramDBModule;
 import ghidra.program.database.ProgramDB;
+import ghidra.program.database.ProgramDBModule;
 import ghidra.program.database.map.AddressMap;
 import ghidra.program.database.util.AddressRangeMapDB;
 import ghidra.program.model.address.*;
@@ -43,7 +43,6 @@ public class NamespaceManager implements ProgramDBModule {
 	private static final String NAMESPACE_MAP_NAME = "SCOPE ADDRESSES";
 	private AddressRangeMapDB namespaceMap;
 	private ErrorHandler errHandler;
-	private AddressMap addrMap;
 	private SymbolManager symbolMgr;
 	private Namespace globalNamespace;
 	private Lock lock;
@@ -63,7 +62,6 @@ public class NamespaceManager implements ProgramDBModule {
 			OpenMode openMode, Lock lock, TaskMonitor monitor) throws VersionException {
 
 		this.errHandler = errHandler;
-		this.addrMap = addrMap;
 		this.lock = lock;
 
 		if (handle.getTable("Scope") != null) {
@@ -72,13 +70,12 @@ public class NamespaceManager implements ProgramDBModule {
 
 		namespaceMap = new AddressRangeMapDB(handle, addrMap, lock, NAMESPACE_MAP_NAME, errHandler,
 			LongField.INSTANCE, true);
-
 	}
 
 	@Override
 	public void deleteAddressRange(Address startAddr, Address endAddr, TaskMonitor monitor)
 			throws CancelledException {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			namespaceMap.clearRange(startAddr, endAddr);
 			clearCache();
 		}
@@ -130,7 +127,7 @@ public class NamespaceManager implements ProgramDBModule {
 			throw new IllegalArgumentException(
 				"Namespace body size must be less than 0x7fffffff byte addresses");
 		}
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			AddressSetView oldBody = removeBody(namespace);
 			AddressRange range = overlapsNamespace(set);
 			if (range != null) {
@@ -158,7 +155,7 @@ public class NamespaceManager implements ProgramDBModule {
 	 * @return old body
 	 */
 	public AddressSetView removeBody(Namespace namespace) {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			AddressSetView set = getAddressSet(namespace);
 			AddressRangeIterator iter = set.getAddressRanges();
 			while (iter.hasNext()) {
@@ -217,7 +214,7 @@ public class NamespaceManager implements ProgramDBModule {
 	 * @return a LongField function key iterator.
 	 */
 	public Iterator<Namespace> getNamespacesOverlapping(AddressSetView set) {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			LinkedHashSet<Long> idSet = new LinkedHashSet<Long>();
 			AddressRangeIterator rangeIter = set.getAddressRanges();
 			while (rangeIter.hasNext()) {
@@ -255,7 +252,7 @@ public class NamespaceManager implements ProgramDBModule {
 	 * @return body for the given namespace
 	 */
 	public AddressSetView getAddressSet(Namespace namespace) {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			AddressSet addressSet = bodyCache.get(namespace);
 			if (addressSet != null) {
 				return addressSet;
@@ -263,19 +260,24 @@ public class NamespaceManager implements ProgramDBModule {
 
 			symbolMgr.checkValidNamespaceArgument(namespace);
 
-			AddressSetView mySet = getAddressSet(namespace.getID());
-			AddressSet set = new AddressSet(mySet);
-			SymbolIterator it = symbolMgr.getSymbols(namespace);
-			while (it.hasNext()) {
-				Symbol s = it.next();
-				Object obj = s.getObject();
-				if (obj instanceof Namespace) {
-					set.add(((Namespace) obj).getBody());
-				}
-			}
-			bodyCache.put(namespace, set);
-			return set;
+			return loadAddresses(namespace);
 		}
+	}
+
+	// synchronized to prevent work duplication when loaded 
+	private synchronized AddressSetView loadAddresses(Namespace ns) {
+		AddressSetView mySet = getAddressSet(ns.getID());
+		AddressSet set = new AddressSet(mySet);
+		SymbolIterator it = symbolMgr.getSymbols(ns);
+		while (it.hasNext()) {
+			Symbol s = it.next();
+			Object obj = s.getObject();
+			if (obj instanceof Namespace) {
+				set.add(((Namespace) obj).getBody());
+			}
+		}
+		bodyCache.put(ns, set);
+		return set;
 	}
 
 	private AddressSetView getAddressSet(long namespaceID) {
@@ -285,7 +287,7 @@ public class NamespaceManager implements ProgramDBModule {
 	@Override
 	public void moveAddressRange(Address fromAddr, Address toAddr, long length, TaskMonitor monitor)
 			throws AddressOverflowException, CancelledException {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			Address rangeEnd = fromAddr.addNoWrap(length - 1);
 
 			AddressSet addrSet = new AddressSet(fromAddr, rangeEnd);
