@@ -102,6 +102,15 @@ public class FindNoReturnFunctionsAnalyzer extends AbstractAnalyzer {
 	public boolean added(Program prog, AddressSetView set, TaskMonitor monitor, MessageLog log)
 			throws CancelledException {
 
+		// Repairing flow damage can run analysis again, which re-enters this method on the same
+		// analyzer instance.  Save this call's state so the nested call does not clear it.
+		Program outerProgram = this.program;
+		TaskMonitor outerMonitor = this.monitor;
+		List<NoReturnLocations> outerReasonList = this.reasonList;
+		Address outerLastGetNextFuncAddress = lastGetNextFuncAddress;
+		Address outerNextFunction = nextFunction;
+		boolean outerIsX86 = isX86;
+
 		try {
 			this.program = prog;
 			this.monitor = monitor;
@@ -147,9 +156,12 @@ public class FindNoReturnFunctionsAnalyzer extends AbstractAnalyzer {
 			}
 		}
 		finally {
-			this.program = null;
-			this.monitor = null;
-			this.reasonList = null;
+			this.program = outerProgram;
+			this.monitor = outerMonitor;
+			this.reasonList = outerReasonList;
+			lastGetNextFuncAddress = outerLastGetNextFuncAddress;
+			nextFunction = outerNextFunction;
+			isX86 = outerIsX86;
 		}
 		return true;
 	}
