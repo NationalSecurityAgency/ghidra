@@ -73,6 +73,21 @@ class NativeEventDispatcher {
 	/** Maximum kernel events taken by one poll round (§5.3, keeps the U8 cap). */
 	static final int EVENT_POLL_CAP = 64;
 
+	/**
+	 * Maximum number of poll rounds one drain may run. A drain ends when a poll comes back
+	 * empty, but a handler may append facts of its own while the drain is running (the block
+	 * added handler writes the tree projection, which queues row facts), so the round count is
+	 * bounded: reaching the bound with facts still queued is an explicit failure, never a
+	 * silent return with a non-empty queue.
+	 */
+	static final int MAX_DRAIN_BATCHES = 1024;
+
+	/**
+	 * Overrides {@link #MAX_DRAIN_BATCHES} for one JVM. A missing, malformed or non-positive
+	 * value keeps the default.
+	 */
+	static final String MAX_DRAIN_BATCHES_PROPERTY = "ghidra.db.native.dispatch.maxBatches";
+
 	/** A kind handler returns {@code true} when the event was delivered/handled. */
 	@FunctionalInterface
 	interface EventHandler {
@@ -140,6 +155,8 @@ class NativeEventDispatcher {
 	 * @return the number of events delivered to a product/code path (visible handled
 	 *         events, plus invisible BYTES events taken invalidate-only); deduplicated
 	 *         kernel RESTORED copies and unhandled kinds are not counted here
+	 * @throws IllegalStateException when {@link #MAX_DRAIN_BATCHES} rounds ran and the
+	 *         queue is still not empty
 	 */
 	int dispatchAll() {
 		MemoryMapDB memory = program.getMemory();
@@ -156,10 +173,15 @@ class NativeEventDispatcher {
 	 * {@code program.getMemory()}, but the LS-1 detached-map scaffold feeds a second
 	 * manager through the same path. Handlers and detail lookups run against the given
 	 * instance, never against the program's own manager.
+	 * <p>
+	 * Only an empty poll ends the drain ({@link #MAX_DRAIN_BATCHES} bounds the rounds so a
+	 * handler that keeps appending facts fails loudly instead of looping).
 	 * @param memory the memory instance whose kernel queue is drained
 	 * @return the number of events delivered to a product/code path (visible handled
 	 *         events, plus invisible BYTES events taken invalidate-only); deduplicated
 	 *         kernel RESTORED copies and unhandled kinds are not counted here
+	 * @throws IllegalStateException when {@link #MAX_DRAIN_BATCHES} rounds ran and the
+	 *         queue is still not empty
 	 */
 	int dispatchAll(MemoryMapDB memory) {
 		if (memory == null || !memory.isNativeMemoryRuntimeActive()) {
@@ -170,23 +192,53 @@ class NativeEventDispatcher {
 		if (manager == 0 || view == null) {
 			return 0;
 		}
+		int maxBatches = resolveMaxDrainBatches();
 		int delivered = 0;
+		int batches = 0;
 		while (true) {
 			List<NativeMemoryView.EventRecord> batch =
 				view.pollEvents(manager, EVENT_POLL_CAP, false);
 			if (batch == null || batch.isEmpty()) {
 				break;
 			}
+			batches++;
 			for (NativeMemoryView.EventRecord event : batch) {
 				if (route(memory, view, manager, event)) {
 					delivered++;
 				}
 			}
-			if (batch.size() < EVENT_POLL_CAP) {
+			if (batches >= maxBatches) {
+				int remaining = queuedEventCount(view, manager);
+				if (remaining > 0) {
+					throw new IllegalStateException("native event drain stopped at the batch " +
+						"limit with facts still queued: batches=" + batches + " maxBatches=" +
+						maxBatches + " delivered=" + delivered + " remaining=" + remaining);
+				}
 				break;
 			}
 		}
 		return delivered;
+	}
+
+	/** @return {@link #MAX_DRAIN_BATCHES}, or its positive override property value */
+	private static int resolveMaxDrainBatches() {
+		String value = System.getProperty(MAX_DRAIN_BATCHES_PROPERTY);
+		if (value == null) {
+			return MAX_DRAIN_BATCHES;
+		}
+		try {
+			int parsed = Integer.parseInt(value.trim());
+			return parsed > 0 ? parsed : MAX_DRAIN_BATCHES;
+		}
+		catch (NumberFormatException e) {
+			return MAX_DRAIN_BATCHES;
+		}
+	}
+
+	/** @return the number of facts still queued for the manager, or -1 when the query fails */
+	private static int queuedEventCount(NativeMemoryView view, long manager) {
+		int[] count = new int[1];
+		return view.eventCount(manager, count, false) == 0 ? count[0] : -1;
 	}
 
 	private boolean route(MemoryMapDB memory, NativeMemoryView view, long manager,
