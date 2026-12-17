@@ -25,6 +25,7 @@ import db.*;
 import ghidra.program.database.map.AddressMapDB;
 import ghidra.program.model.address.*;
 import ghidra.program.model.mem.MemoryBlockType;
+import ghidra.util.Msg;
 import ghidra.util.exception.*;
 
 /**
@@ -38,6 +39,15 @@ abstract class MemoryMapDBAdapterV3Base extends MemoryMapDBAdapter {
 	private static final int V3_VERSION = 3;
 	private static final String TABLE_NAME = "Memory Blocks";
 	private static final String SUB_BLOCK_TABLE_NAME = "Sub Memory Blocks";
+
+	/**
+	 * The {@code Address Map} table name ({@code AddressMapDBAdapter.TABLE_NAME}). The
+	 * adapter that owns it is package-private in {@code ghidra.program.database.map}, and
+	 * the kernel's add-block call verifies the block range's base rows against this table,
+	 * so the name is repeated here. A memory map opened on its own handle (the LS-1 scratch
+	 * harness) has no such table and keeps the Java row writer.
+	 */
+	private static final String ADDRESS_MAP_TABLE_NAME = "ADDRESS MAP";
 
 	static final int V3_NAME_COL = 0;
 	static final int V3_COMMENTS_COL = 1;
@@ -81,6 +91,14 @@ abstract class MemoryMapDBAdapterV3Base extends MemoryMapDBAdapter {
 
 	private List<MemoryBlockDB> memoryBlocks = new ArrayList<>(); // sorted list of blocks
 	private long maxSubBlockSize;
+
+	/**
+	 * T1 LS-1 C11 (A02) evidence flag: {@code true} when the last block creation wrote its
+	 * block row and sub rows through {@code gn_mem_struct_add_block} instead of the Java row
+	 * writer. The shell reads it to avoid a second block-added notification (the kernel
+	 * publishes exactly one), and tests assert which route ran.
+	 */
+	private boolean lastCreateWentThroughKernel;
 
 	MemoryMapDBAdapterV3Base(DBHandle dbHandle, MemoryMapDB memMap, long maxSubBlockSize,
 			boolean create) throws VersionException, IOException {
@@ -161,6 +179,103 @@ abstract class MemoryMapDBAdapterV3Base extends MemoryMapDBAdapter {
 		memoryBlocks.add(-insertionIndex - 1, newBlock);
 	}
 
+	/**
+	 * C11 (A02) evidence: whether the last block creation wrote its rows through the kernel.
+	 * @return {@code true} when {@code gn_mem_struct_add_block} wrote the rows, {@code false}
+	 *         when the Java row writer did (no native route, or a kernel refusal)
+	 */
+	boolean lastCreateWentThroughKernel() {
+		return lastCreateWentThroughKernel;
+	}
+
+	/**
+	 * C11 (A02): writes one block row and its sub rows with a single
+	 * {@code gn_mem_struct_add_block} call, which also registers the block's own range in
+	 * the {@code Address Map} table, publishes exactly one {@code GN_EV_MEM_BLOCK_ADDED}
+	 * (11) fact and projects the range into the address index. A kernel refusal writes
+	 * nothing, so the caller's Java row writer is a safe fallback.
+	 * <p>
+	 * The base rows the range needs are the caller's
+	 * {@code updateAddressMapForAllAddresses} duty and must already exist. The object cache,
+	 * the {@code SubMemoryBlock} list and the Buffer/FileBytes chains stay here: the
+	 * sub-blocks are rebuilt from the rows the kernel wrote.
+	 *
+	 * @param name block name
+	 * @param startAddress block start
+	 * @param length block length
+	 * @param flags block flags
+	 * @param subs the sub rows tiling the block; their parent id is ignored
+	 * @return the new block, or {@code null} when the native route is unavailable or the
+	 *         kernel refused the add (nothing was written either way)
+	 * @throws IOException if the kernel reported a row it wrote but the row cannot be read
+	 */
+	private MemoryBlockDB createBlockRowsThroughKernel(String name, Address startAddress,
+			long length, int flags, NativeMemoryView.DecodedSubRow[] subs) throws IOException {
+		NativeMemoryView view = nativeRowCodec();
+		if (view == null) {
+			return null;
+		}
+		long manager = dbHandle.getNativeBufferMgrHandle();
+		long blocksTable = NativeMemoryView.nativeTableHandle(memBlockTable);
+		long subsTable = NativeMemoryView.nativeTableHandle(subBlockTable);
+		long addrMapTable =
+			NativeMemoryView.nativeTableHandle(dbHandle.getTable(ADDRESS_MAP_TABLE_NAME));
+		if (manager == 0 || blocksTable == 0 || subsTable == 0 || addrMapTable == 0) {
+			return null;
+		}
+		byte[] snapshot;
+		try {
+			snapshot = addrMap.nativeSnapshotForMem();
+		}
+		catch (RuntimeException e) {
+			Msg.debug(this, "C11: address map snapshot unavailable, writing rows in Java: " + e);
+			return null;
+		}
+		bindNativeSources(manager, snapshot);
+		NativeMemoryView.AddBlock added = view.addBlockNative(manager, blocksTable, subsTable,
+			addrMapTable, snapshot, name, null, null, flags, addrMap.getKey(startAddress, true),
+			length, getSegment(startAddress), subs);
+		if (!added.ok()) {
+			Msg.debug(this, "C11: gn_mem_struct_add_block refused, writing rows in Java: " +
+				view.lastError());
+			return null;
+		}
+		DBRecord blockRecord = memBlockTable.getRecord(added.blockId());
+		if (blockRecord == null) {
+			throw new IOException("C11: the kernel reported block " + added.blockId() +
+				" but its row is not readable");
+		}
+		List<SubMemoryBlock> subBlocks = new ArrayList<>(added.subKeys().length);
+		for (long key : added.subKeys()) {
+			DBRecord subRecord = subBlockTable.getRecord(key);
+			if (subRecord == null) {
+				throw new IOException(
+					"C11: the kernel reported sub row " + key + " but its row is not readable");
+			}
+			subBlocks.add(createSubBlock(subRecord));
+		}
+		MemoryBlockDB newBlock = new MemoryBlockDB(this, blockRecord, subBlocks);
+		cacheNewBlock(newBlock);
+		lastCreateWentThroughKernel = true;
+		return newBlock;
+	}
+
+	/**
+	 * Binds the sources the kernel resolves a row's address-space id through
+	 * ({@code gn_mem_bind_sources}). The first block of a program is created before any
+	 * image push, so nothing has bound them yet and the kernel would refuse the row with
+	 * {@code -4}. The facts are the ones the first image push binds
+	 * ({@code NativeImageSources}), and the call is idempotent.
+	 * @param manager native buffer manager handle
+	 * @param snapshot the address-map snapshot the row's start key was encoded with
+	 */
+	private void bindNativeSources(long manager, byte[] snapshot) {
+		FileBytesAdapter fileBytes = memMap.getFileBytesAdapterForNativeSources();
+		NativeMemBindings.bindSources(manager, nativeSubBlockTableRoot(),
+			fileBytes == null ? -1 : fileBytes.getNativeTableRoot(), snapshot,
+			addrMap.nativeSpaceIdsForMem(), addrMap.nativeSpecialIdsForMem());
+	}
+
 	private void removeCachedBlock(MemoryBlockDB deletedBlock) {
 		int index = Collections.binarySearch(memoryBlocks, deletedBlock);
 		if (index < 0) {  // should not find direct hit
@@ -173,38 +288,55 @@ abstract class MemoryMapDBAdapterV3Base extends MemoryMapDBAdapter {
 	MemoryBlockDB createInitializedBlock(String name, Address startAddr, InputStream is,
 			long length, int flags) throws AddressOverflowException, IOException {
 
+		lastCreateWentThroughKernel = false;
 		// TODO verify that it is necessary to pre-define all segments in the address map
 		updateAddressMapForAllAddresses(startAddr, length);
 
-		List<SubMemoryBlock> subBlocks = new ArrayList<>();
+		int numFullBlocks = (int) (length / maxSubBlockSize);
+		int lastSubBlockSize = (int) (length % maxSubBlockSize);
+		List<DBBuffer> buffers = new ArrayList<>();
+		List<NativeMemoryView.DecodedSubRow> rows = new ArrayList<>();
+		long blockOffset = 0;
 		try {
-			DBRecord blockRecord = createMemoryBlockRecord(name, startAddr, length, flags);
-			long key = blockRecord.getKey();
-			int numFullBlocks = (int) (length / maxSubBlockSize);
-			int lastSubBlockSize = (int) (length % maxSubBlockSize);
-			long blockOffset = 0;
 			for (int i = 0; i < numFullBlocks; i++) {
-				subBlocks.add(createBufferSubBlock(key, blockOffset, maxSubBlockSize, is));
+				buffers.add(createBuffer(maxSubBlockSize, is));
+				rows.add(new NativeMemoryView.DecodedSubRow(0, V3_SUB_TYPE_BUFFER, maxSubBlockSize,
+					blockOffset, buffers.get(buffers.size() - 1).getId(), 0));
 				blockOffset += maxSubBlockSize;
 			}
 			if (lastSubBlockSize > 0) {
-				subBlocks.add(createBufferSubBlock(key, blockOffset, lastSubBlockSize, is));
+				buffers.add(createBuffer(lastSubBlockSize, is));
+				rows.add(new NativeMemoryView.DecodedSubRow(0, V3_SUB_TYPE_BUFFER,
+					lastSubBlockSize, blockOffset, buffers.get(buffers.size() - 1).getId(), 0));
 			}
-			memBlockTable.putRecord(blockRecord);
-
-			MemoryBlockDB newBlock = new MemoryBlockDB(this, blockRecord, subBlocks);
-			cacheNewBlock(newBlock);
-			return newBlock;
 		}
 		catch (IOCancelledException e) {
-			// clean up any created DBBufferss
-			for (SubMemoryBlock subMemoryBlock : subBlocks) {
-				BufferSubMemoryBlock bufferSubMemoryBlock = (BufferSubMemoryBlock) subMemoryBlock;
-				subBlockTable.deleteRecord(bufferSubMemoryBlock.getKey());
-				bufferSubMemoryBlock.buf.delete();
+			// clean up any created DBBuffers
+			for (DBBuffer buffer : buffers) {
+				buffer.delete();
 			}
 			throw e;
 		}
+
+		MemoryBlockDB kernelBlock = createBlockRowsThroughKernel(name, startAddr, length, flags,
+			rows.toArray(new NativeMemoryView.DecodedSubRow[rows.size()]));
+		if (kernelBlock != null) {
+			return kernelBlock;
+		}
+
+		List<SubMemoryBlock> subBlocks = new ArrayList<>(buffers.size());
+		DBRecord blockRecord = createMemoryBlockRecord(name, startAddr, length, flags);
+		long key = blockRecord.getKey();
+		for (int i = 0; i < buffers.size(); i++) {
+			NativeMemoryView.DecodedSubRow row = rows.get(i);
+			DBRecord subRecord = createSubBlockRecord(key, row.startOffset(), row.length(),
+				V3_SUB_TYPE_BUFFER, buffers.get(i).getId(), 0);
+			subBlocks.add(new BufferSubMemoryBlock(this, subRecord));
+		}
+		memBlockTable.putRecord(blockRecord);
+		MemoryBlockDB newBlock = new MemoryBlockDB(this, blockRecord, subBlocks);
+		cacheNewBlock(newBlock);
+		return newBlock;
 	}
 
 	@Override
@@ -229,7 +361,17 @@ abstract class MemoryMapDBAdapterV3Base extends MemoryMapDBAdapter {
 	@Override
 	MemoryBlockDB createInitializedBlock(String name, Address startAddr, DBBuffer buf, int flags)
 			throws AddressOverflowException, IOException {
+		lastCreateWentThroughKernel = false;
 		updateAddressMapForAllAddresses(startAddr, buf.length());
+
+		MemoryBlockDB kernelBlock =
+			createBlockRowsThroughKernel(name, startAddr, buf.length(), flags,
+				new NativeMemoryView.DecodedSubRow[] {
+					new NativeMemoryView.DecodedSubRow(0, V3_SUB_TYPE_BUFFER, buf.length(), 0,
+						buf.getId(), 0) });
+		if (kernelBlock != null) {
+			return kernelBlock;
+		}
 
 		List<SubMemoryBlock> subBlocks = new ArrayList<>();
 		DBRecord blockRecord = createMemoryBlockRecord(name, startAddr, buf.length(), flags);
@@ -248,7 +390,17 @@ abstract class MemoryMapDBAdapterV3Base extends MemoryMapDBAdapter {
 
 	MemoryBlockDB createUninitializedBlock(String name, Address startAddress, long length,
 			int flags) throws IOException, AddressOverflowException {
+		lastCreateWentThroughKernel = false;
 		updateAddressMapForAllAddresses(startAddress, length);
+
+		MemoryBlockDB kernelBlock =
+			createBlockRowsThroughKernel(name, startAddress, length, flags,
+				new NativeMemoryView.DecodedSubRow[] {
+					new NativeMemoryView.DecodedSubRow(0, V3_SUB_TYPE_UNINITIALIZED, length, 0, 0,
+						0) });
+		if (kernelBlock != null) {
+			return kernelBlock;
+		}
 
 		List<SubMemoryBlock> subBlocks = new ArrayList<>();
 		DBRecord blockRecord = createMemoryBlockRecord(name, startAddress, length, flags);
@@ -263,8 +415,16 @@ abstract class MemoryMapDBAdapterV3Base extends MemoryMapDBAdapter {
 		return newBlock;
 	}
 
+	/**
+	 * Creates the block row of a block whose sub rows already exist (the split/clone shape:
+	 * the sub-block objects carry their committed rows, and this call only rewrites their
+	 * parent id and starting offset). {@code gn_mem_struct_add_block} cannot express it - it
+	 * writes the sub rows itself and refuses keys that are already occupied - so the row is
+	 * written here and {@link #lastCreateWentThroughKernel} stays {@code false}.
+	 */
 	MemoryBlockDB createBlockBody(String name, Address startAddress, long length, int flags,
 			List<SubMemoryBlock> splitBlocks) throws IOException {
+		lastCreateWentThroughKernel = false;
 		DBRecord blockRecord = createMemoryBlockRecord(name, startAddress, length, flags);
 		long key = blockRecord.getKey();
 
@@ -297,7 +457,18 @@ abstract class MemoryMapDBAdapterV3Base extends MemoryMapDBAdapter {
 			FileBytes fileBytes, long offset, int flags)
 			throws IOException, AddressOverflowException {
 
+		lastCreateWentThroughKernel = false;
 		updateAddressMapForAllAddresses(startAddress, length);
+
+		MemoryBlockDB kernelBlock =
+			createBlockRowsThroughKernel(name, startAddress, length, flags,
+				new NativeMemoryView.DecodedSubRow[] {
+					new NativeMemoryView.DecodedSubRow(0, V3_SUB_TYPE_FILE_BYTES, length, 0,
+						(int) fileBytes.getId(), offset) });
+		if (kernelBlock != null) {
+			return kernelBlock;
+		}
+
 		List<SubMemoryBlock> subBlocks = new ArrayList<>();
 		DBRecord blockRecord = createMemoryBlockRecord(name, startAddress, length, flags);
 		long key = blockRecord.getKey();
@@ -318,13 +489,23 @@ abstract class MemoryMapDBAdapterV3Base extends MemoryMapDBAdapter {
 		// C8: the mapped creation path is restored byte for byte against upstream. The mapped
 		// block's own range is pre-registered in the address map before the rows are written,
 		// exactly as the initialized/uninitialized/file-bytes paths above do.
+		lastCreateWentThroughKernel = false;
 		updateAddressMapForAllAddresses(startAddress, length);
+
+		long encoded = addrMap.getKey(mappedAddress, true);
+		MemoryBlockDB kernelBlock =
+			createBlockRowsThroughKernel(name, startAddress, length, flags,
+				new NativeMemoryView.DecodedSubRow[] {
+					new NativeMemoryView.DecodedSubRow(0, type, length, 0, mappingScheme,
+						encoded) });
+		if (kernelBlock != null) {
+			return kernelBlock;
+		}
 
 		List<SubMemoryBlock> subBlocks = new ArrayList<>();
 		DBRecord blockRecord = createMemoryBlockRecord(name, startAddress, length, flags);
 		long key = blockRecord.getKey();
 
-		long encoded = addrMap.getKey(mappedAddress, true);
 		DBRecord subRecord = createSubBlockRecord(key, 0, length, type, mappingScheme, encoded);
 		subBlocks.add(createSubBlock(subRecord));
 
@@ -528,14 +709,6 @@ abstract class MemoryMapDBAdapterV3Base extends MemoryMapDBAdapter {
 			default:
 				throw new AssertException("Unhandled sub block type: " + byteValue);
 		}
-	}
-
-	private SubMemoryBlock createBufferSubBlock(long parentKey, long offset, long length,
-			InputStream is) throws IOException {
-		DBBuffer buffer = createBuffer(length, is);
-		DBRecord record =
-			createSubBlockRecord(parentKey, offset, length, V3_SUB_TYPE_BUFFER, buffer.getId(), 0);
-		return new BufferSubMemoryBlock(this, record);
 	}
 
 	private DBBuffer createBuffer(long length, InputStream is) throws IOException {

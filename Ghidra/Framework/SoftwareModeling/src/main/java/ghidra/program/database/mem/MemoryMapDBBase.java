@@ -1134,6 +1134,27 @@ class MemoryMapDBBase {
 	}
 
 
+	/**
+	 * C11 (A02): delivers the block-added notification for a block the adapter just created.
+	 * <p>
+	 * When the adapter wrote the rows through {@code gn_mem_struct_add_block}, the kernel
+	 * published exactly one {@code GN_EV_MEM_BLOCK_ADDED} (11) fact for that block, and the
+	 * dispatcher turns it into the same notification (tree projection plus the product
+	 * events). Firing it here as well would double it, so the kernel path only drains the
+	 * queue. On the Java row-write fallback no kernel fact exists and the notification is
+	 * fired here as before.
+	 * 
+	 * @param newBlock the block the adapter created
+	 */
+	private void fireBlockAddedAfterCreate(MemoryBlock newBlock) {
+		if (adapter instanceof MemoryMapDBAdapterV3Base v3 && v3.lastCreateWentThroughKernel()) {
+			dispatchNativeEvents();
+			return;
+		}
+		fireBlockAdded(newBlock);
+	}
+
+
 	private void fireBlockSplit(MemoryBlockDB originalBlock, MemoryBlockDB newBlock) {
 		program.setChanged(ProgramEvent.MEMORY_BLOCK_SPLIT, null, null, originalBlock, newBlock);
 		program.fireEvent(new DomainObjectChangeRecord(DomainObjectEvent.RESTORED));
@@ -1349,7 +1370,7 @@ class MemoryMapDBBase {
 					adapter.createInitializedBlock(name, start, is, length, MemoryBlock.READ);
 				addToAllAddressSet(newBlock.getStart(), newBlock.getEnd());
 				initializeBlocks();
-				fireBlockAdded(newBlock);
+				fireBlockAddedAfterCreate(newBlock);
 				return newBlock;
 			}
 			catch (IOCancelledException e) {
@@ -1389,7 +1410,7 @@ class MemoryMapDBBase {
 					fileBytes, offset, MemoryBlock.READ);
 				addToAllAddressSet(newBlock.getStart(), newBlock.getEnd());
 				initializeBlocks();
-				fireBlockAdded(newBlock);
+				fireBlockAddedAfterCreate(newBlock);
 				return newBlock;
 			}
 			catch (IOException e) {
@@ -1439,7 +1460,7 @@ class MemoryMapDBBase {
 					size, null, false, MemoryBlock.READ, 0);
 				addToAllAddressSet(newBlock.getStart(), newBlock.getEnd());
 				initializeBlocks();
-				fireBlockAdded(newBlock);
+				fireBlockAddedAfterCreate(newBlock);
 				return newBlock;
 			}
 			catch (IOException e) {
@@ -1469,7 +1490,7 @@ class MemoryMapDBBase {
 					start, length, mappedAddress, false, MemoryBlock.READ, 0);
 				addToAllAddressSet(newBlock.getStart(), newBlock.getEnd());
 				initializeBlocks();
-				fireBlockAdded(newBlock);
+				fireBlockAddedAfterCreate(newBlock);
 				return newBlock;
 			}
 			catch (IOException e) {
@@ -1510,7 +1531,7 @@ class MemoryMapDBBase {
 					start, length, mappedAddress, false, MemoryBlock.READ, mappingScheme);
 				addToAllAddressSet(newBlock.getStart(), newBlock.getEnd());
 				initializeBlocks();
-				fireBlockAdded(newBlock);
+				fireBlockAddedAfterCreate(newBlock);
 				return newBlock;
 			}
 			catch (IOException e) {
@@ -1555,7 +1576,7 @@ class MemoryMapDBBase {
 					mappedAddr, block.isInitialized(), block.getFlags(), mappingScheme);
 				addToAllAddressSet(newBlock.getStart(), newBlock.getEnd());
 				initializeBlocks();
-				fireBlockAdded(newBlock);
+				fireBlockAddedAfterCreate(newBlock);
 				return newBlock;
 			}
 			catch (IOException e) {

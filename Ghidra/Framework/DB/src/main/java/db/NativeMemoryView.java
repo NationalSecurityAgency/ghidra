@@ -554,6 +554,9 @@ public final class NativeMemoryView {
 	private final MethodHandle memStructPlan;
 	private final MethodHandle memStructCommit;
 	private final MethodHandle memStructAbort;
+	private final MethodHandle memStructAddBlock;
+	private final MethodHandle addrMapOpen;
+	private final MethodHandle addrMapClose;
 	private final MethodHandle memRebuildFromTables;
 	private final MethodHandle memSetFileBytesChains;
 	private final MethodHandle memHasFileBytesChains;
@@ -677,6 +680,21 @@ public final class NativeMemoryView {
 		this.memStructAbort = NativeDll.bind(symbols, "gn_mem_struct_abort",
 			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
 				ValueLayout.JAVA_LONG));
+		this.memStructAddBlock = NativeDll.bind(symbols, "gn_mem_struct_add_block",
+			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
+				ValueLayout.JAVA_LONG, ValueLayout.JAVA_LONG, ValueLayout.JAVA_LONG,
+				ValueLayout.JAVA_LONG, ValueLayout.ADDRESS, ValueLayout.JAVA_INT,
+				ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.ADDRESS,
+				ValueLayout.ADDRESS, ValueLayout.ADDRESS));
+		// C11 opens the address-map snapshot the block row's start key was encoded with for
+		// the duration of one add. Opening it here instead of reusing the address-map client
+		// keeps the call alive whenever the kernel itself is loaded, which is the only
+		// precondition the add has beyond the row tables.
+		this.addrMapOpen = NativeDll.bind(symbols, "gn_addr_map_open",
+			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS,
+				ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
+		this.addrMapClose = NativeDll.bind(symbols, "gn_addr_map_close",
+			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG));
 		this.memRebuildFromTables = NativeDll.bind(symbols, "gn_mem_rebuild_from_tables",
 			FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
 				ValueLayout.JAVA_LONG, ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
@@ -2291,15 +2309,7 @@ public final class NativeMemoryView {
 		byte[] sb = source == null ? null : source.getBytes(StandardCharsets.UTF_8);
 		try (Arena arena = Arena.ofConfined()) {
 			MemorySegment row = arena.allocate(BLOCK_ROW_V3_BYTES, BLOCK_ROW_V3_ALIGN);
-			putUtf8(arena, row, BLOCK_ROW_V3_NAME_OFFSET, BLOCK_ROW_V3_NAME_LEN_OFFSET, nb);
-			putUtf8(arena, row, BLOCK_ROW_V3_COMMENTS_OFFSET,
-				BLOCK_ROW_V3_COMMENTS_LEN_OFFSET, cb);
-			putUtf8(arena, row, BLOCK_ROW_V3_SOURCE_OFFSET, BLOCK_ROW_V3_SOURCE_LEN_OFFSET,
-				sb);
-			row.set(ValueLayout.JAVA_BYTE, BLOCK_ROW_V3_FLAGS_OFFSET, (byte) flags);
-			row.set(ValueLayout.JAVA_LONG, BLOCK_ROW_V3_START_ADDR_OFFSET, startAddr);
-			row.set(ValueLayout.JAVA_LONG, BLOCK_ROW_V3_LENGTH_OFFSET, length);
-			row.set(ValueLayout.JAVA_INT, BLOCK_ROW_V3_SEGMENT_OFFSET, segment);
+			putBlockRow(arena, row, nb, cb, sb, flags, startAddr, length, segment);
 			MemorySegment lenOut = arena.allocate(ValueLayout.JAVA_INT, 4);
 			int cap = 64;
 			for (int attempt = 0; attempt < 2; attempt++) {
@@ -2390,12 +2400,7 @@ public final class NativeMemoryView {
 			int data1, long data2) {
 		try (Arena arena = Arena.ofConfined()) {
 			MemorySegment row = arena.allocate(SUB_ROW_V3_BYTES, SUB_ROW_V3_ALIGN);
-			row.set(ValueLayout.JAVA_LONG, SUB_ROW_V3_PARENT_ID_OFFSET, parentId);
-			row.set(ValueLayout.JAVA_BYTE, SUB_ROW_V3_KIND_OFFSET, (byte) kind);
-			row.set(ValueLayout.JAVA_LONG, SUB_ROW_V3_LENGTH_OFFSET, length);
-			row.set(ValueLayout.JAVA_LONG, SUB_ROW_V3_START_OFFSET_OFFSET, startOffset);
-			row.set(ValueLayout.JAVA_INT, SUB_ROW_V3_DATA1_OFFSET, data1);
-			row.set(ValueLayout.JAVA_LONG, SUB_ROW_V3_DATA2_OFFSET, data2);
+			putSubRow(row, 0, parentId, kind, length, startOffset, data1, data2);
 			MemorySegment lenOut = arena.allocate(ValueLayout.JAVA_INT, 4);
 			int cap = 64;
 			for (int attempt = 0; attempt < 2; attempt++) {
@@ -2513,6 +2518,36 @@ public final class NativeMemoryView {
 	}
 
 	/**
+	 * Fill one {@code gn_mem_block_row_v3} at offset 0 of {@code row} (header :2040-2051).
+	 * The strings stay in the arena; the kernel copies the row before it returns.
+	 */
+	private static void putBlockRow(Arena arena, MemorySegment row, byte[] name, byte[] comments,
+			byte[] source, int flags, long startAddr, long length, int segment) {
+		putUtf8(arena, row, BLOCK_ROW_V3_NAME_OFFSET, BLOCK_ROW_V3_NAME_LEN_OFFSET, name);
+		putUtf8(arena, row, BLOCK_ROW_V3_COMMENTS_OFFSET, BLOCK_ROW_V3_COMMENTS_LEN_OFFSET,
+			comments);
+		putUtf8(arena, row, BLOCK_ROW_V3_SOURCE_OFFSET, BLOCK_ROW_V3_SOURCE_LEN_OFFSET, source);
+		row.set(ValueLayout.JAVA_BYTE, BLOCK_ROW_V3_FLAGS_OFFSET, (byte) flags);
+		row.set(ValueLayout.JAVA_LONG, BLOCK_ROW_V3_START_ADDR_OFFSET, startAddr);
+		row.set(ValueLayout.JAVA_LONG, BLOCK_ROW_V3_LENGTH_OFFSET, length);
+		row.set(ValueLayout.JAVA_INT, BLOCK_ROW_V3_SEGMENT_OFFSET, segment);
+	}
+
+	/**
+	 * Fill one {@code gn_mem_sub_row_v3} at {@code at} bytes into {@code rows}
+	 * (header :2053-2060), so a single segment can carry an array of them.
+	 */
+	private static void putSubRow(MemorySegment rows, long at, long parentId, int kind,
+			long length, long startOffset, int data1, long data2) {
+		rows.set(ValueLayout.JAVA_LONG, at + SUB_ROW_V3_PARENT_ID_OFFSET, parentId);
+		rows.set(ValueLayout.JAVA_BYTE, at + SUB_ROW_V3_KIND_OFFSET, (byte) kind);
+		rows.set(ValueLayout.JAVA_LONG, at + SUB_ROW_V3_LENGTH_OFFSET, length);
+		rows.set(ValueLayout.JAVA_LONG, at + SUB_ROW_V3_START_OFFSET_OFFSET, startOffset);
+		rows.set(ValueLayout.JAVA_INT, at + SUB_ROW_V3_DATA1_OFFSET, data1);
+		rows.set(ValueLayout.JAVA_LONG, at + SUB_ROW_V3_DATA2_OFFSET, data2);
+	}
+
+	/**
 	 * Read a string the kernel's decode pointed at inside the caller's body plane.
 	 * A negative length is SQL NULL; a zero length is the empty string.
 	 */
@@ -2570,6 +2605,39 @@ public final class NativeMemoryView {
 		}
 	}
 
+	private int callStructAddBlock(long manager, long blocksTable, long subsTable,
+			long addrMapTable, long addrMap, MemorySegment row, int subCount,
+			MemorySegment subRows, MemorySegment blockOut, MemorySegment keyOut) {
+		try {
+			return (int) memStructAddBlock.invokeExact(manager, blocksTable, subsTable,
+				addrMapTable, addrMap, row, subCount, subRows, 0L, MemorySegment.NULL, blockOut,
+				keyOut);
+		}
+		catch (Throwable t) {
+			throw new IllegalStateException("gn_mem_struct_add_block: " + t, t);
+		}
+	}
+
+	private int callAddrMapOpen(MemorySegment blob, int length, MemorySegment out) {
+		try {
+			return (int) addrMapOpen.invokeExact(blob, length, out);
+		}
+		catch (Throwable t) {
+			throw new IllegalStateException("gn_addr_map_open: " + t, t);
+		}
+	}
+
+	private void callAddrMapClose(long handle) {
+		try {
+			int status = (int) addrMapClose.invokeExact(handle);
+			if (status != GN_OK) {
+				Msg.debug(NativeMemoryView.class, "gn_addr_map_close returned " + status);
+			}
+		}
+		catch (Throwable t) {
+			throw new IllegalStateException("gn_addr_map_close: " + t, t);
+		}
+	}
 	/* ==================== diagnostics ==================== */
 
 	/**
@@ -2904,6 +2972,129 @@ public final class NativeMemoryView {
 			Msg.debug(NativeMemoryView.class, "gn_mem_struct_abort failed: " + t);
 			failLocally(GN_MEM_INTERNAL);
 			return GN_MEM_INTERNAL;
+		}
+	}
+
+	/**
+	 * Result of {@link #addBlockNative}. {@code status} is {@code 0} when the kernel wrote
+	 * the block row and every sub row; a refusal wrote nothing (the kernel rolls a partial
+	 * write back) and reports {@code blockId == -1} with an empty {@code subKeys}.
+	 * @param status kernel status code
+	 * @param blockId the key the block row was written with, {@code -1} on refusal
+	 * @param subKeys the keys the sub rows were written with, empty on refusal
+	 */
+	public record AddBlock(int status, int blockId, long[] subKeys) {
+		/** @return true when the kernel wrote the block row and all its sub rows */
+		public boolean ok() {
+			return status == GN_OK;
+		}
+	}
+
+	/**
+	 * Write one V3 {@code Memory Blocks} row and its {@code Sub Memory Blocks} rows with a
+	 * single kernel call ({@code gn_mem_struct_add_block}, header :2739-2750). The kernel
+	 * allocates both keys, rewrites each sub row's {@code parent_id} to the final block key,
+	 * verifies the block's own {@code Address Map} key range, publishes exactly one
+	 * {@code GN_EV_MEM_BLOCK_ADDED} (11) fact and adds the range to the address-index
+	 * projection; a failure removes everything it wrote.
+	 * <p>
+	 * Base rows stay the shell's duty: {@code updateAddressMapForAllAddresses} must have run
+	 * before this call, or the kernel refuses with {@code -4} instead of inventing a base.
+	 * The caller keeps the object cache, the {@code SubMemoryBlock} list and the
+	 * Buffer/FileBytes chains.
+	 *
+	 * @param manager native buffer manager handle
+	 * @param blocksTable native {@code Memory Blocks} projection handle
+	 * @param subsTable native {@code Sub Memory Blocks} projection handle
+	 * @param addrMapTable native {@code Address Map} projection handle
+	 * @param addrMapSnapshot the address-map snapshot the row's start key was encoded with
+	 * @param name block name, or null for SQL NULL
+	 * @param comments comments, or null for SQL NULL
+	 * @param source source name, or null for SQL NULL
+	 * @param flags block flags
+	 * @param startAddr block start address key
+	 * @param length block length
+	 * @param segment segment id
+	 * @param subs the sub rows; {@code parentId} is ignored and rewritten by the kernel
+	 * @return the keys the kernel used, or the refusal in {@code status}
+	 */
+	public AddBlock addBlockNative(long manager, long blocksTable, long subsTable,
+			long addrMapTable, byte[] addrMapSnapshot, String name, String comments,
+			String source, int flags, long startAddr, long length, int segment,
+			DecodedSubRow[] subs) {
+		if (manager == 0 || blocksTable == 0 || subsTable == 0 || addrMapTable == 0
+				|| addrMapSnapshot == null || addrMapSnapshot.length == 0 || subs == null) {
+			failLocally(GN_MEM_ILLEGAL_ARG);
+			return new AddBlock(GN_MEM_ILLEGAL_ARG, -1, new long[0]);
+		}
+		byte[] nb = name == null ? null : name.getBytes(StandardCharsets.UTF_8);
+		byte[] cb = comments == null ? null : comments.getBytes(StandardCharsets.UTF_8);
+		byte[] sb = source == null ? null : source.getBytes(StandardCharsets.UTF_8);
+		try (Arena arena = Arena.ofConfined()) {
+			MemorySegment blob = arena.allocate(addrMapSnapshot.length, 1);
+			MemorySegment.copy(addrMapSnapshot, 0, blob, ValueLayout.JAVA_BYTE, 0,
+				addrMapSnapshot.length);
+			MemorySegment mapOut = arena.allocate(ValueLayout.JAVA_LONG);
+			int rc = callAddrMapOpen(blob, addrMapSnapshot.length, mapOut);
+			if (rc != GN_OK) {
+				failFromKernel(rc);
+				return new AddBlock(rc, -1, new long[0]);
+			}
+			long addrMap = mapOut.get(ValueLayout.JAVA_LONG, 0);
+			try {
+				MemorySegment row = arena.allocate(BLOCK_ROW_V3_BYTES, BLOCK_ROW_V3_ALIGN);
+				putBlockRow(arena, row, nb, cb, sb, flags, startAddr, length, segment);
+				MemorySegment subRows = allocateSubRows(arena, subs);
+				MemorySegment blockOut = arena.allocate(ValueLayout.JAVA_INT);
+				MemorySegment keyOut = arena.allocate((long) Math.max(1, subs.length) * Long.BYTES,
+					Long.BYTES);
+				int status = callStructAddBlock(manager, blocksTable, subsTable, addrMapTable,
+					addrMap, row, subs.length, subRows, blockOut, keyOut);
+				if (status != GN_OK) {
+					failFromKernel(status);
+					return new AddBlock(status, -1, new long[0]);
+				}
+				int blockId = blockOut.get(ValueLayout.JAVA_INT, 0);
+				long[] keys = new long[subs.length];
+				for (int i = 0; i < keys.length; i++) {
+					keys[i] = keyOut.get(ValueLayout.JAVA_LONG_UNALIGNED, (long) i * Long.BYTES);
+				}
+				succeed();
+				return new AddBlock(status, blockId, keys);
+			}
+			finally {
+				closeAddrMap(addrMap);
+			}
+		}
+		catch (IllegalStateException e) {
+			Msg.debug(NativeMemoryView.class, "gn_mem_struct_add_block failed: " + e);
+			failLocally(GN_MEM_INTERNAL);
+			return new AddBlock(GN_MEM_INTERNAL, -1, new long[0]);
+		}
+	}
+
+	/** Encode the sub rows of one {@link #addBlockNative} call into a plain array. */
+	private static MemorySegment allocateSubRows(Arena arena, DecodedSubRow[] subs) {
+		if (subs.length == 0) {
+			return MemorySegment.NULL;
+		}
+		MemorySegment rows = arena.allocate((long) subs.length * SUB_ROW_V3_BYTES,
+			SUB_ROW_V3_ALIGN);
+		for (int i = 0; i < subs.length; i++) {
+			DecodedSubRow sub = subs[i];
+			putSubRow(rows, (long) i * SUB_ROW_V3_BYTES, 0, sub.kind(), sub.length(),
+				sub.startOffset(), sub.data1(), sub.data2());
+		}
+		return rows;
+	}
+
+	/** Release the snapshot handle of one {@link #addBlockNative}; never masks the add. */
+	private void closeAddrMap(long handle) {
+		try {
+			callAddrMapClose(handle);
+		}
+		catch (IllegalStateException e) {
+			Msg.debug(NativeMemoryView.class, "gn_addr_map_close failed: " + e);
 		}
 	}
 
