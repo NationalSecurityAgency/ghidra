@@ -245,6 +245,10 @@
 	local tmp:2 = KReg_reg[0,16] | KReg_rm[0,16];
 	ZF = (tmp == 0);
 	CF = (tmp == 0xffff);
+	AF = 0;
+	OF = 0;
+	PF = 0;
+	SF = 0;
 }
 
 # KORTESTW/KORTESTB/KORTESTQ/KORTESTD 3-503 PAGE 1073 LINE 56387
@@ -253,6 +257,10 @@
 	local tmp:1 = KReg_reg[0,8] | KReg_rm[0,8];
 	ZF = (tmp == 0);
 	CF = (tmp == 0xff);
+	AF = 0;
+	OF = 0;
+	PF = 0;
+	SF = 0;
 }
 
 # KORTESTW/KORTESTB/KORTESTQ/KORTESTD 3-503 PAGE 1073 LINE 56389
@@ -261,6 +269,10 @@
 	local tmp:8 = KReg_reg[0,64] | KReg_rm[0,64];
 	ZF = (tmp == 0);
 	CF = (tmp == 0xffffffffffffffff);
+	AF = 0;
+	OF = 0;
+	PF = 0;
+	SF = 0;
 }
 
 # KORTESTW/KORTESTB/KORTESTQ/KORTESTD 3-503 PAGE 1073 LINE 56391
@@ -269,6 +281,10 @@
 	local tmp:4 = KReg_reg[0,32] | KReg_rm[0,32];
 	ZF = (tmp == 0);
 	CF = (tmp == 0xffffffff);
+	AF = 0;
+	OF = 0;
+	PF = 0;
+	SF = 0;
 }
 
 # KSHIFTLW/KSHIFTLB/KSHIFTLQ/KSHIFTLD 3-505 PAGE 1075 LINE 56481
