@@ -902,6 +902,41 @@ public class DBHandle {
 	}
 
 	/**
+	 * Copy the current committed image without creating a database transaction or assigning
+	 * a new database ID. The copy preserves source undo and redo history and is intended
+	 * for read-only use, not as the basis of an independently editable database.
+	 * @param file absent destination in a private scratch directory owned by the caller
+	 * @param monitor copy monitor
+	 * @throws IOException if a transaction is active or the image cannot be copied
+	 * @throws CancelledException if the copy is cancelled
+	 */
+	public synchronized void copyCommittedSnapshot(File file, TaskMonitor monitor)
+			throws IOException, CancelledException {
+		checkIsClosed();
+		if (txStarted || !bufferMgr.atCheckpoint()) {
+			throw new IOException("Cannot copy the database while a transaction is active");
+		}
+		if (file.exists()) {
+			throw new DuplicateFileException(file + " already exists");
+		}
+		LocalBufferFile output = new LocalBufferFile(file, bufferMgr.getBufferSize());
+		boolean success = false;
+		try {
+			// Successful transaction completion has already flushed the master table.
+			bufferMgr.saveAs(output, false, monitor);
+			success = true;
+		}
+		finally {
+			if (success) {
+				output.dispose();
+			}
+			else {
+				output.delete();
+			}
+		}
+	}
+
+	/**
 	 * Save the database to the specified buffer file.
 	 * @param file buffer file to be created
 	 * @param associateWithNewFile if true the outFile will be associated with this DBHandle as the 
