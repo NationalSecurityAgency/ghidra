@@ -25,6 +25,7 @@ public class SparseAddressRangeMap<V> {
 	public static final long PAGE_BITS = 12;
 	public static final long PAGE_MASK = -1L << PAGE_BITS;
 	public static final long OFF_MASK = ~PAGE_MASK;
+	public static final long PAGE_SIZE = 1L << PAGE_BITS;
 
 	private static class Space<V> {
 		private final Map<Long, Page<V>> pages = new HashMap<>();
@@ -46,12 +47,17 @@ public class SparseAddressRangeMap<V> {
 			return pageMax.put(entry);
 		}
 
-		boolean hasEntry(Address address, Predicate<V> predicate) {
-			Page<V> page = pages.get(getPageIndex(address));
-			if (page == null) {
-				return false;
+		boolean hasEntry(Address start, Address end, Predicate<V> predicate) {
+			long last = end.getOffset() & PAGE_MASK;
+			for (long base = start.getOffset() & PAGE_MASK;; base += PAGE_SIZE) {
+				Page<V> page = pages.get(base >> PAGE_BITS);
+				if (page != null && page.hasEntry(start, end, predicate)) {
+					return true;
+				}
+				if (base == last) {
+					return false;
+				}
 			}
-			return page.hasEntry(address, predicate);
 		}
 	}
 
@@ -72,20 +78,38 @@ public class SparseAddressRangeMap<V> {
 			return entry;
 		}
 
-		boolean hasEntry(Address address, Predicate<V> predicate) {
-			for (Entry<AddressRange, V> ent : entries) {
-				AddressRange range = ent.getKey();
-				if (range.contains(address)) {
-					if (predicate.test(ent.getValue())) {
-						return true;
-					}
-					continue;
-				}
-				if (address.compareTo(range.getMinAddress()) < 0) {
-					return false;
+		boolean hasEntry(Address start, Address end, Predicate<V> predicate) {
+			/*
+			 * Entries are sorted by min address, so only those before the insertion point of end
+			 * can intersect [start, end]. Ranges may overlap and vary in length, so a nearer entry
+			 * that misses does not rule out a farther one. Scan back from the insertion point.
+			 */
+			for (int i = upperBound(end) - 1; i >= 0; i--) {
+				Entry<AddressRange, V> ent = entries.get(i);
+				if (ent.getKey().getMaxAddress().compareTo(start) >= 0 &&
+					predicate.test(ent.getValue())) {
+					return true;
 				}
 			}
 			return false;
+		}
+
+		/**
+		 * Find the index of the first entry whose min address is greater than the given address
+		 */
+		private int upperBound(Address address) {
+			Entry<AddressRange, V> key =
+				new AbstractMap.SimpleImmutableEntry<>(new AddressRangeImpl(address, address), null);
+			int index = Collections.binarySearch(entries, key, ENTRY_COMPARATOR);
+			if (index < 0) {
+				return -index - 1;
+			}
+			// binarySearch may land on any of several entries with the same min address
+			while (index < entries.size() &&
+				entries.get(index).getKey().getMinAddress().equals(address)) {
+				index++;
+			}
+			return index;
 		}
 	}
 
@@ -100,11 +124,23 @@ public class SparseAddressRangeMap<V> {
 	}
 
 	public boolean hasEntry(Address address, Predicate<V> predicate) {
+		return hasEntry(address, 1, predicate);
+	}
+
+	public boolean hasEntry(Address address, int size, Predicate<V> predicate) {
 		Space<V> space = spaces.get(address.getAddressSpace());
-		if (space == null) {
+		if (space == null || size <= 0) {
 			return false;
 		}
-		return space.hasEntry(address, predicate);
+		Address end;
+		try {
+			end = address.addNoWrap(size - 1);
+		}
+		catch (AddressOverflowException e) {
+			// Do not report a hit at the beginning of the space for an overflowing access.
+			end = address.getAddressSpace().getMaxAddress();
+		}
+		return space.hasEntry(address, end, predicate);
 	}
 
 	public void clear() {

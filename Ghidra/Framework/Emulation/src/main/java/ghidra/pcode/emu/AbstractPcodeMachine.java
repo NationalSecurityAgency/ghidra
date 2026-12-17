@@ -354,7 +354,8 @@ public abstract class AbstractPcodeMachine<T> implements PcodeMachine<T> {
 		}
 		try {
 			long concrete = arithmetic.toLong(offset, Purpose.LOAD);
-			if (accessBreakpoints.hasEntry(space.getAddress(concrete), AccessKind::trapsRead)) {
+			Address address = space.getAddress(concrete);
+			if (accessBreakpoints.hasEntry(address, size, AccessKind::trapsRead)) {
 				throw new InterruptPcodeExecutionException(null, null);
 			}
 		}
@@ -377,9 +378,9 @@ public abstract class AbstractPcodeMachine<T> implements PcodeMachine<T> {
 			return;
 		}
 		try {
-			long concrete = arithmetic.toLong(offset, Purpose.LOAD);
+			long concrete = arithmetic.toLong(offset, Purpose.STORE);
 			Address address = space.getAddress(concrete);
-			if (accessBreakpoints.hasEntry(address, AccessKind::trapsWrite)) {
+			if (accessBreakpoints.hasEntry(address, size, AccessKind::trapsWrite)) {
 				throw new InterruptPcodeExecutionException(null, null);
 			}
 		}
