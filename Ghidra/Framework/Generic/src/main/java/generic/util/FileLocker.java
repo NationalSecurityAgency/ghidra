@@ -50,12 +50,16 @@ public class FileLocker {
 	}
 
 	public boolean lock() {
-		if (existingLockProperties == null) {
-			return createLockFile();
-		}
+		return canLock() && createLockFile();
+	}
 
-		// can't create a primitive lock if one already exists
-		return false;
+	/**
+	 * Checks whether the lock information read at construction permits a lock attempt.
+	 * This does not reserve the lock. Callers must still check the result of {@link #lock()}.
+	 * @return true if no existing lock prevents acquisition
+	 */
+	public boolean canLock() {
+		return existingLockProperties == null;
 	}
 
 	public boolean isLocked() {
