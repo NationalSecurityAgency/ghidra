@@ -8,19 +8,19 @@
 <binaryimage arch="x86:LE:64:default:gcc">
 <bytechunk space="ram" offset="0x100000" readonly="true">
 534883ec444889fbc704241400000048
-8d3c2466e8e90f488d7c240466e8e80f
-c7449c4464000000488d7c2404e8ce0f
-00004883c4445bc35301f701d701cf44
-01c7428d1c0f488d7c2410e8b00f0000
-89d85bc34883ec08488d7c2410e89e0f
-00004883c408c3534883c4804889fb48
-89e7e8910f0000c7449cf82c01000048
-89e7e8790f00004883ec805bc3
+8d3c24e8e80f0000488d7c2404e8e60f
+0000c7449c4464000000488d7c2404e8
+ce0f00004883c4445bc35301f701d701
+cf4401c7428d1c0f488d7c2410e8ae0f
+000089d85bc34883ec08488d7c2410e8
+9c0f00004883c408c3534883c4804889
+fb4889e7e88f0f0000c7449cf82c0100
+004889e7e8770f00004883ec805bc3
 </bytechunk>
 <symbol space="ram" offset="0x100000" name="arraybottom"/>
-<symbol space="ram" offset="0x100038" name="paramnodirect"/>
-<symbol space="ram" offset="0x100054" name="positivestack"/>
-<symbol space="ram" offset="0x100067" name="arrayslack"/>
+<symbol space="ram" offset="0x10003a" name="paramnodirect"/>
+<symbol space="ram" offset="0x100056" name="positivestack"/>
+<symbol space="ram" offset="0x100069" name="arrayslack"/>
 </binaryimage>
 <script>
   <com>map fun r0x101000 read</com>
