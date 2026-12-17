@@ -264,7 +264,7 @@ public class ObjcMessageAnalyzer extends AbstractAnalyzer {
 						params.add(
 							new ParameterImpl("message_ref", dataTypes.messageRefPtr, program));
 						break;
-					case String s when isStub:
+					case String _ when isStub:
 						params.add(new ParameterImpl("self", dataTypes.id, program));
 						break;
 					default:
@@ -408,7 +408,8 @@ public class ObjcMessageAnalyzer extends AbstractAnalyzer {
 			}
 		}
 
-		if (!mem.getBlock(objcClassSymbols.getFirst().getAddress()).isExternalBlock()) {
+		MemoryBlock block = mem.getBlock(objcClassSymbols.getFirst().getAddress());
+		if (block == null || !block.isExternalBlock()) {
 			return;
 		}
 
