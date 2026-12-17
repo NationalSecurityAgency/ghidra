@@ -2712,6 +2712,42 @@ GN_API int32_t gn_mem_sub_block_plan_mapped(int64_t total_len, int64_t max_sub_b
                                             uint8_t kind, int32_t data1, int64_t data2_base,
                                             gn_mem_sub_block_spec *out_specs, int32_t out_cap,
                                             int32_t *out_count);
+
+/* T1 LS-1 C11 (A02): create one block row and its sub rows, register the
+ * block's own range in the `Address Map` table, and publish exactly one
+ * GN_EV_MEM_BLOCK_ADDED (11) fact. Append-only (DA192 precedent): no existing
+ * struct, export or error code changes and `GN_ABI_VERSION` is not bumped.
+ *
+ * The row bodies are encoded with the same V3 codecs as
+ * gn_mem_encode_block_row_v3 / gn_mem_encode_sub_row_v3, so a caller that
+ * already holds a row sees byte-identical bodies. `subs[i].parent_id` is
+ * ignored and rewritten to the final block key; `start_offset` is kept. Keys
+ * come from the table allocator unless the caller supplies them (`block_key`
+ * 0 and `sub_keys[j]` 0 both mean "allocate").
+ *
+ * `addr_map` is the gn_addr_map_open snapshot used to encode the block range
+ * (`gn_addr_map_key_range`); `addr_map_table` is the `Address Map` table the
+ * range's base rows are verified against. Base-row creation stays the shell's
+ * `updateAddressMapForAllAddresses` duty: a range that needs a base row the
+ * table does not have is refused with GN_E_ILLEGAL_ARG (-4) before any write,
+ * never invented here.
+ *
+ * Order of work (a refusal never leaves a half-written block): argument check
+ * (-4), key allocation, block row, sub rows, address-map range check, the
+ * event, then the address-set projection. A failure after the first row write
+ * removes the rows it wrote and the projection entry it added. */
+GN_API int32_t gn_mem_struct_add_block(gn_handle bm,
+                                       uint64_t blocks_table,
+                                       uint64_t subs_table,
+                                       uint64_t addr_map_table,
+                                       gn_handle addr_map,
+                                       const gn_mem_block_row_v3 *row,
+                                       int32_t sub_count,
+                                       const gn_mem_sub_row_v3 *subs,
+                                       int64_t block_key,
+                                       const int64_t *sub_keys,
+                                       int32_t *out_block_id,
+                                       int64_t *out_sub_keys);
 #ifdef __cplusplus
 } /* extern "C" */
 #endif
