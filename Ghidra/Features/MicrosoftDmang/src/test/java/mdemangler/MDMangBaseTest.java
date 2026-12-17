@@ -3580,7 +3580,25 @@ public class MDMangBaseTest extends AbstractGenericTest {
 
 	}
 
-	//TODO: Are there others, such as $K, $L, $M, $N, $O, $P ???
+	//TODO: Are there others, such as $K, $L, $N, $O, $P ???
+
+	//manufactured symbol: $M
+	@Test
+	public void testSpecialTemplateParameters_dollarM() throws Exception {
+		mangled = "??$name@$MH0A@@@QAA@XZ";
+		msTruth = "public: __cdecl name<0>(void)";
+		mdTruth = msTruth;
+		demangleAndTest();
+	}
+
+	//manufactured symbol: $M counterpoint -- $0 in place of $MH0
+	@Test
+	public void testSpecialTemplateParameters_dollarM_counterpoint() throws Exception {
+		mangled = "??$name@$0A@@@QAA@XZ";
+		msTruth = "public: __cdecl name<0>(void)";
+		mdTruth = msTruth;
+		demangleAndTest();
+	}
 
 	//real symbol: $Q
 	@Test
