@@ -1208,7 +1208,7 @@ void Funcdata::linkProtoPartial(Varnode *vn)
   Varnode *nameRep = rootHigh->getNameRepresentative();
   Symbol *sym = linkSymbol(nameRep);
   if (sym == (Symbol *)0) return;
-  rootHigh->establishGroupSymbolOffset();
+  if (!rootHigh->establishGroupSymbolOffset()) return;
   SymbolEntry *entry = sym->getFirstWholeMap();
   vn->setSymbolEntry(entry);
 }

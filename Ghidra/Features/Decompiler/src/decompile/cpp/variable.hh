@@ -181,7 +181,7 @@ public:
   Varnode *getInstance(int4 i) const { return inst[i]; }	///< Get the i-th member Varnode
   void finalizeDatatype(TypeFactory *typeFactory);		///< Set a final data-type matching the associated Symbol
   void groupWith(int4 off,HighVariable *hi2);		///< Put \b this and another HighVariable in the same intersection group
-  void establishGroupSymbolOffset(void);	///< Transfer \b symbol offset of \b this to the VariableGroup
+  bool establishGroupSymbolOffset(void);	///< Transfer \b symbol offset of \b this to the VariableGroup
 
   /// \brief Print details of the cover for \b this (for debug purposes)
   ///
