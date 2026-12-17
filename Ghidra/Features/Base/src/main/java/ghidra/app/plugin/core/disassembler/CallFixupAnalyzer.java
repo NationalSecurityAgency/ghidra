@@ -135,21 +135,50 @@ public class CallFixupAnalyzer extends AbstractAnalyzer {
 
 		// Identified the locations, now fix them.
 		//   Adding in any locations that have been protected from clearing for this analysis run
-		protectedLocs.add(analysisMgr.getProtectedLocations());
+		AddressSetView protectedLocations = analysisMgr.getProtectedLocations();
+		if (Boolean.getBoolean("ghidra.analysis.trace") && protectedLocations != null) {
+			ghidra.util.Msg.info(this, "Merging protected locations: %d address ranges"
+					.formatted(protectedLocations.getNumAddressRanges()));
+		}
+		protectedLocs.add(Boolean.getBoolean("ghidra.analysis.trace")
+				? traceProtectedRanges(protectedLocations) : protectedLocations);
 		repairDamage(program, repairedCallLocations, protectedLocs, monitor);
 		codeChangeSet.add(repairedCallLocations);
 
 		// for the places that were fixed, add in the functions they are found in
+		long total = codeChangeSet.getNumAddresses();
+		long completed = 0;
+		long started = System.nanoTime();
+		long lastReport = started;
+		monitor.initialize(total);
+		if (Boolean.getBoolean("ghidra.analysis.trace")) {
+			ghidra.util.Msg.info(this, "Starting call fixup scan of " + total + " addresses");
+		}
 		AddressIterator addresses = codeChangeSet.getAddresses(true);
 		for (Address address : addresses) {
 			monitor.checkCancelled();
 
+			Address cursor = address;
 			Function func = program.getFunctionManager().getFunctionContaining(address);
 			if (func != null) {
 				address = func.getEntryPoint();
 			}
 
 			funcsToFixupSet.addRange(address, address);
+			if ((++completed & 1023) == 0 || completed == total) {
+				monitor.setProgress(completed);
+				long now = System.nanoTime();
+				if (now - lastReport >= 5_000_000_000L || completed == total) {
+					String status = "Call fixup address scan: %d/%d (%.1f%%), cursor=%s, phase ETA %.0fs"
+							.formatted(completed, total, completed * 100.0 / total,
+								cursor, (now - started) * 1e-9 * (total - completed) / completed);
+					monitor.setMessage(status);
+					if (Boolean.getBoolean("ghidra.analysis.trace")) {
+						ghidra.util.Msg.info(this, status);
+					}
+					lastReport = now;
+				}
+			}
 		}
 
 		for (Function function : nonFixedFuncs) {
@@ -172,6 +201,41 @@ public class CallFixupAnalyzer extends AbstractAnalyzer {
 		}
 
 		return true;
+	}
+
+	private AddressSetView traceProtectedRanges(AddressSetView locations) {
+		return new AddressSetViewAdapter(locations) {
+			@Override
+			public AddressRangeIterator getAddressRanges() {
+				AddressRangeIterator ranges = super.getAddressRanges();
+				return new AddressRangeIterator() {
+					final long total = locations.getNumAddressRanges();
+					final long start = System.nanoTime();
+					long previous = start;
+					long count;
+
+					@Override
+					public boolean hasNext() {
+						return ranges.hasNext();
+					}
+
+					@Override
+					public AddressRange next() {
+						AddressRange range = ranges.next();
+						long now = System.nanoTime();
+						count++;
+						if (now - previous >= 5_000_000_000L || count == total) {
+							ghidra.util.Msg.info(CallFixupAnalyzer.this,
+								"Protected range %d/%d (%.1f%%) %s, input scan ETA %.1fs"
+									.formatted(count, total, 100.0 * count / total, range,
+										(now - start) * 1e-9 * (total - count) / count));
+							previous = now;
+						}
+						return range;
+					}
+				};
+			}
+		};
 	}
 
 	private void addInThunkedFunctionsToList(Program program, AddressSetView initialSet,

@@ -28,6 +28,7 @@ import ghidra.app.plugin.core.codebrowser.CodeBrowserPlugin;
 import ghidra.app.plugin.core.disassembler.DisassemblerPlugin;
 import ghidra.app.plugin.core.navigation.NextPrevAddressPlugin;
 import ghidra.app.services.ProgramManager;
+import ghidra.app.util.importer.AnalysisProgressMonitor;
 import ghidra.framework.cmd.BackgroundCommand;
 import ghidra.framework.options.Options;
 import ghidra.framework.plugintool.PluginTool;
@@ -86,6 +87,27 @@ public class AutoAnalysisWorkerTest extends AbstractGhidraHeadedIntegrationTest 
 		ProgramManager pm = tool.getService(ProgramManager.class);
 		pm.openProgram(program.getDomainFile());
 		addrFactory = program.getAddressFactory();
+	}
+
+	@Test
+	public void testProgressWithCancellationOnlyMonitor() throws Exception {
+		TaskMonitorAdapter delegate = new TaskMonitorAdapter(true);
+		try (var progress = new AnalysisProgressMonitor("analysis test", delegate)) {
+			progress.initialize(10, "Resolving references");
+			progress.setProgress(3);
+			progress.incrementProgress(1);
+			String report = (String) invokeInstanceMethod("snapshot", progress);
+			assertTrue(report, report.contains("Resolving references, phase 4/10"));
+			assertTrue(report, report.contains("phase ETA"));
+
+			progress.setIndeterminate(true);
+			report = (String) invokeInstanceMethod("snapshot", progress);
+			assertTrue(report, report.contains("phase progress unknown"));
+			assertFalse(report, report.contains("phase ETA"));
+
+			delegate.cancel();
+			assertThrows(CancelledException.class, progress::checkCancelled);
+		}
 	}
 
 	private AnalysisWorker worker = new AnalysisWorker() {
