@@ -1303,6 +1303,9 @@ bool Funcdata::opNormalizeFlip(PcodeOp *cbranch)
   if (!boolVn->isWritten()) return false;
   if (boolVn->loneDescend() != cbranch) return false;
   PcodeOp *condOp = boolVn->getDef();
+  if (condOp->getOpcode()->isFloatingPointOp() &&
+      !glb->nan_ignore_all && !glb->nan_ignore_compare)
+    return false;
   OpCode opc = condOp->getOpcode()->getBooleanFlip();
   if (opc == CPUI_MAX) return false;
   bool flipyes = condOp->getOpcode()->isBooleanFlipReorder();
