@@ -1176,7 +1176,8 @@ void JumpBasic::calcRange(Varnode *vn,CircleRange &rng) const
 
 /// \brief Return \b true if the \b newRange is preferred over the current range
 ///
-/// If the ranges are equal keep the old. Prefer a range with a smaller step,min,or size.
+/// If the ranges are equal keep the old. Prefer a range with a smaller step or min, then a Varnode
+/// with a LOAD between it and the BRANCHIND, then a Varnode with a smaller size.
 /// \param pos is the position of Varnode associated with the \b newRange
 /// \param newRange is the new range
 /// \return \b true if the new range is preferred
@@ -1188,6 +1189,9 @@ bool JumpBasic::isPreferredRange(int4 pos,const CircleRange &newRange)
     return (newRange.getStep() < oldRange.getStep());
   if (oldRange.getMin() != newRange.getMin())
     return (newRange.getMin() < oldRange.getMin());
+  bool newLoad = pathMeld.isLoadInPath(pos);
+  if (newLoad != pathMeld.isLoadInPath(varnodeIndex))
+    return newLoad;		// Prefer the index into a table over the value read from it
   int4 oldSize = pathMeld.getVarnode(varnodeIndex)->getSize();
   int4 newSize = pathMeld.getVarnode(pos)->getSize();
   return (newSize < oldSize);
