@@ -896,11 +896,13 @@ public class PreProcessor {
 			fn = fn.substring(1, fn.indexOf('>', 1));
 		}
 
-		FileInputStream fis = null;
-		File iFile = null;
+		// A file that exists as named, relative to an include path or to the current file,
+		// comes before a file that is only found by the fallbacks in getFile()
+		File iFile = findExactFile(fn);
+		FileInputStream fis = getFIS(iFile);
 		int i;
 		
-		for (i = 0; i < pathList.size(); i++) {
+		for (i = 0; fis == null && i < pathList.size(); i++) {
 			iFile = getFile(pathList.elementAt(i), fn, xsym);
 			// don't include the same file name
 			if (iFile != null
@@ -934,6 +936,22 @@ public class PreProcessor {
 				addParseMessage(null, "Include depth " + fileStack.size() + ": Done!");
 			}
 		}
+	}
+
+	private File findExactFile(String filename) {
+		List<String> dirs = new ArrayList<String>(pathList);
+		dirs.add(new File(fileStack.peek()).getParent());
+		for (String dir : dirs) {
+			if (dir == null) {
+				continue;
+			}
+			File file = new File(dir + File.separator + filename);
+			// don't include the same file name
+			if (file.isFile() && !file.getAbsolutePath().equals(fileStack.peek())) {
+				return file;
+			}
+		}
+		return null;
 	}
 
 	private File getFile(String parent, String filename) {
