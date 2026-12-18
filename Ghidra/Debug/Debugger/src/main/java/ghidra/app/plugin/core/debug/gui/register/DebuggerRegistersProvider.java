@@ -480,10 +480,10 @@ public class DebuggerRegistersProvider extends ComponentProviderAdapter
 
 		@Override
 		protected boolean validateSelection(DataType dataType, TableModel model) {
-			if (!(model instanceof RegistersTableModel rModel)) {
+			if (!(table.getModel() instanceof RowObjectTableModel<?> rModel)) {
 				return false;
 			}
-			RegisterRow row = rModel.getModelData().get(table.getEditingRow());
+			RegisterRow row = (RegisterRow) rModel.getRowObject(table.getEditingRow());
 			if (row == null) {
 				return false;
 			}

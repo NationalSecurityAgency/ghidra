@@ -18,8 +18,11 @@ package ghidra.app.plugin.core.debug.gui.register;
 import static ghidra.lifecycle.Unfinished.*;
 import static org.junit.Assert.*;
 
+import java.awt.Container;
 import java.math.BigInteger;
 import java.util.List;
+
+import javax.swing.JTextField;
 
 import org.junit.Ignore;
 import org.junit.Test;
@@ -34,6 +37,7 @@ import ghidra.debug.api.control.ControlMode;
 import ghidra.docking.settings.FormatSettingsDefinition;
 import ghidra.docking.settings.Settings;
 import ghidra.program.model.data.*;
+import ghidra.program.model.lang.Register;
 import ghidra.trace.database.ToyDBTraceBuilder;
 import ghidra.trace.database.listing.DBTraceCodeSpace;
 import ghidra.trace.model.Lifespan;
@@ -228,6 +232,69 @@ public class DebuggerTraceRegistersProviderTest extends AbstractDebuggerRegister
 		assertNotNull(regCode);
 		TraceData data = regCode.data().getForRegister(getPlatform(), 0L, pc);
 		assertTypeEquals(PointerDataType.dataType, data.getDataType());
+	}
+
+	@Test
+	public void testModifyTypeWithFilterAffectsTrace() throws Exception {
+		traceManager.openTrace(tb.trace);
+		TraceThread thread = addThread();
+		Register r2l = tb.language.getRegister("r2l");
+		Register r2h = tb.language.getRegister("r2h");
+		try (Transaction tx = tb.startTransaction()) {
+			TraceCodeSpace regCode =
+				tb.trace.getCodeManager().getCodeRegisterSpace(thread, true);
+			regCode.definedData()
+					.create(getPlatform(), Lifespan.nowOn(0), r2h, SignedDWordDataType.dataType);
+		}
+		activateThread(thread);
+		traceManager.activateSnap(5);
+		waitForDomainObject(tb.trace);
+
+		RegisterRow row = findRegisterRow(r2l);
+		int unfilteredCount = runSwing(() -> registersProvider.regsTable.getRowCount());
+		int unfilteredIndex = runSwing(() -> registersProvider.regsFilterPanel.getViewRow(row));
+		runSwing(() -> registersProvider.regsFilterPanel.setFilterText("r2"));
+		waitForPass(() -> assertTrue(registersProvider.regsTable.getRowCount() < unfilteredCount));
+		int viewRow = runSwing(() -> registersProvider.regsFilterPanel.getViewRow(row));
+		assertTrue("Expected a nonzero filtered row, got " + viewRow, viewRow > 0);
+		assertNotEquals("Filtering must move r2l", unfilteredIndex, viewRow);
+		RegisterRow unfilteredRow =
+			runSwing(() -> registersProvider.regsTableModel.getRowObject(viewRow));
+		// Looking up the filtered index in the unfiltered model must give the wrong width.
+		assertNotEquals(r2l.getMinimumByteSize(),
+			unfilteredRow.getRegister().getMinimumByteSize());
+		int typeColumn = runSwing(() -> registersProvider.regsTable
+				.convertColumnIndexToView(RegisterTableColumns.TYPE.ordinal()));
+		runSwing(() -> {
+			registersProvider.regsTable.setRowSelectionInterval(viewRow, viewRow);
+			assertEquals("r2l", registersProvider.regsFilterPanel.getSelectedItem().getName());
+			assertTrue(registersProvider.regsTable.editCellAt(viewRow, typeColumn));
+			assertTrue(registersProvider.regsTable.isEditing());
+			assertEquals("r2l", registersProvider.regsFilterPanel
+					.getRowObject(registersProvider.regsTable.getEditingRow()).getName());
+			JTextField field =
+				findComponent((Container) registersProvider.regsTable.getEditorComponent(),
+					JTextField.class);
+			assertNotNull(field);
+			field.setText("dword");
+			assertTrue(registersProvider.regsTable.getCellEditor().stopCellEditing());
+			assertFalse(registersProvider.regsTable.isEditing());
+		});
+		waitForDomainObject(tb.trace);
+
+		runSwing(() -> registersProvider.regsFilterPanel.setFilterText(""));
+		waitForPass(() -> assertEquals(unfilteredCount, registersProvider.regsTable.getRowCount()));
+		TraceCodeSpace regCode =
+			tb.trace.getCodeManager().getCodeRegisterSpace(thread, false);
+		TraceData data = regCode.data().getForRegister(getPlatform(), 5, r2l);
+		assertNotNull(data);
+		assertTypeEquals(DWordDataType.dataType, data.getDataType());
+		assertTypeEquals(DWordDataType.dataType, row.getDataType());
+		assertNull(regCode.data().getForRegister(getPlatform(), 0, r2l));
+		assertTypeEquals(SignedDWordDataType.dataType,
+			regCode.data().getForRegister(getPlatform(), 5, r2h).getDataType());
+		assertTypeEquals(SignedDWordDataType.dataType, findRegisterRow(r2h).getDataType());
+		assertNull(unfilteredRow.getDataType());
 	}
 
 	@Test
