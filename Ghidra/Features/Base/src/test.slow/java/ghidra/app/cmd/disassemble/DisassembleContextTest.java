@@ -26,10 +26,12 @@ import ghidra.program.disassemble.DisassemblerContextImpl;
 import ghidra.program.model.address.Address;
 import ghidra.program.model.address.AddressSpace;
 import ghidra.program.model.lang.Register;
+import ghidra.program.model.listing.Instruction;
 import ghidra.program.model.listing.Program;
 import ghidra.program.model.listing.ProgramContext;
 import ghidra.program.util.ProgramContextImpl;
 import ghidra.test.AbstractGhidraHeadedIntegrationTest;
+import ghidra.test.ToyProgramBuilder;
 
 /**
  * Test for the {@link ghidra.app.cmd.label.CreateNamespacesCmd} class.
@@ -409,4 +411,47 @@ public class DisassembleContextTest extends AbstractGhidraHeadedIntegrationTest 
 		// default value still intact
 		assertNull(retainedContext.getValue(tmodeReg, addr, false));
 	}
+	@Test
+	public void testDelaySlotWithNonFlowContext() throws Exception {
+		assertDelaySlotFallthrough(true);
+	}
+
+	@Test
+	public void testDelaySlotWithoutNonFlowContext() throws Exception {
+		assertDelaySlotFallthrough(false);
+	}
+
+	private void assertDelaySlotFallthrough(boolean contextDependent) throws Exception {
+		ToyProgramBuilder builder = new ToyProgramBuilder("DelaySlotContext", true, true, null);
+		Program toyProgram = builder.getProgram();
+		int transaction = toyProgram.startTransaction("Create delay slot");
+		try {
+			builder.createMemory(".text", "0", 0x100);
+			builder.addBytesCallWithDelaySlot(0x10, 0x30);
+			builder.addBytesReturn(0x14);
+			builder.addBytesReturn(0x30);
+			Address callAddress = builder.getAddress(0x10);
+			Address slotAddress = builder.getAddress(0x12);
+			Address fallthrough = builder.getAddress(0x14);
+			if (contextDependent) {
+				builder.addBytesCopInstruction(0x12);
+				toyProgram.getProgramContext().setValue(toyProgram.getRegister("nfctx"),
+					slotAddress, slotAddress, BigInteger.valueOf(3));
+			}
+			DisassembleCommand command = new DisassembleCommand(callAddress, null, true);
+			assertTrue(command.applyTo(toyProgram));
+			Instruction call = toyProgram.getListing().getInstructionAt(callAddress);
+			assertNotNull(call);
+			assertEquals(4, call.getDefaultFallThroughOffset());
+			assertEquals(fallthrough, call.getDefaultFallThrough());
+			assertEquals(1, call.getDelaySlotDepth());
+			assertNotNull(toyProgram.getListing().getInstructionAt(slotAddress));
+			assertNotNull(toyProgram.getListing().getInstructionAt(fallthrough));
+		}
+		finally {
+			toyProgram.endTransaction(transaction, true);
+			builder.dispose();
+		}
+	}
+
 }
