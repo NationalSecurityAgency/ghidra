@@ -4977,9 +4977,13 @@ define pcodeop skinit;
 @endif
 
 @ifdef IA64
-:SYSCALL            is $(LONGMODE_ON) & vexMode=0 & byte=0x0f; byte=0x05                     {
-                                                                  RCX = inst_next; R11 = rflags;
-                                                                  syscall(); }
+:SYSCALL            is $(LONGMODE_ON) & vexMode=0 & byte=0x0f; byte=0x05 {
+  RCX = inst_next;
+  packflags(rflags);
+  packeflags(rflags);
+  R11 = rflags;
+  syscall();
+}
 @endif
 
 
