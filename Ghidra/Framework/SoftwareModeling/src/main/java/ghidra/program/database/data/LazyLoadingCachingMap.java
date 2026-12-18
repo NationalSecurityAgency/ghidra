@@ -121,11 +121,14 @@ public abstract class LazyLoadingCachingMap<K, V> {
 		// It should be safe here since it creates a new map and then in one operation it sets it
 		// as the map to be used elsewhere.
 
-		try (Closeable c = lock.read()) {
-			map = getMap();
-			if (map == null) {
-				map = loadMap();
-				softRef = new SoftReference<>(map);
+		try (Closeable _ = lock.read()) {
+
+			synchronized (this) {
+				map = getMap();
+				if (map == null) {
+					map = loadMap();
+					softRef = new SoftReference<>(map);
+				}
 			}
 			return map;
 		}

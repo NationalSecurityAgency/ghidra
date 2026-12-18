@@ -57,8 +57,10 @@ public class InstructionDB extends CodeUnitDB implements Instruction, Instructio
 	private final static Object[] EMPTY_OBJ_ARRAY = new Object[0];
 	private volatile boolean clearingFallThroughs = false;
 
-	private ParserContext parserContext;	// uses lazy initialization
-	private String mnemonicString;			// uses lazy initialization
+	// Note: These fields are used by read locks and are initialized lazily. This requires the use 
+	// of volatile to ensure thread visibility.
+	private volatile ParserContext parserContext;
+	private volatile String mnemonicString;
 
 	/**
 	 * Construct a new InstructionDB.
@@ -157,7 +159,7 @@ public class InstructionDB extends CodeUnitDB implements Instruction, Instructio
 		if (!proto.hasDelaySlots()) {
 			return 0;
 		}
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			return proto.getDelaySlotDepth(this);
 		}
 	}
@@ -187,7 +189,7 @@ public class InstructionDB extends CodeUnitDB implements Instruction, Instructio
 		if (!isLengthOverridden()) {
 			return getBytes();
 		}
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			int len = proto.getLength();
 			byte[] b = new byte[len];
@@ -200,7 +202,7 @@ public class InstructionDB extends CodeUnitDB implements Instruction, Instructio
 
 	@Override
 	public Address getFallFrom() {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			// check if the instruction before this is in a delay slot
 			// If it is then back up until hit an instruction that claims
@@ -324,7 +326,7 @@ public class InstructionDB extends CodeUnitDB implements Instruction, Instructio
 		}
 
 		// always reflects current flowOverride
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			return proto.getOperandRefType(opIndex, this, new InstructionPcodeOverride(this));
 		}
@@ -337,7 +339,7 @@ public class InstructionDB extends CodeUnitDB implements Instruction, Instructio
 
 	@Override
 	public String getDefaultOperandRepresentation(int opIndex) {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			List<Object> opList = getDefaultOperandRepresentationList(opIndex);
 			if (opList == null) {
@@ -363,7 +365,7 @@ public class InstructionDB extends CodeUnitDB implements Instruction, Instructio
 
 	@Override
 	public List<Object> getDefaultOperandRepresentationList(int opIndex) {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			return proto.getOpRepresentationList(opIndex, this);
 		}
@@ -371,7 +373,7 @@ public class InstructionDB extends CodeUnitDB implements Instruction, Instructio
 
 	@Override
 	public int getOperandType(int opIndex) {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			int optype = proto.getOpType(opIndex, this);
 
@@ -397,7 +399,7 @@ public class InstructionDB extends CodeUnitDB implements Instruction, Instructio
 			return EMPTY_OBJ_ARRAY;
 		}
 
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			return proto.getOpObjects(opIndex, this);
 		}
@@ -421,7 +423,7 @@ public class InstructionDB extends CodeUnitDB implements Instruction, Instructio
 			return null;
 		}
 
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			return proto.getRegister(opIndex, this);
 		}
@@ -429,7 +431,7 @@ public class InstructionDB extends CodeUnitDB implements Instruction, Instructio
 
 	@Override
 	public Object[] getInputObjects() {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			return proto.getInputObjects(this);
 		}
@@ -437,7 +439,7 @@ public class InstructionDB extends CodeUnitDB implements Instruction, Instructio
 
 	@Override
 	public Object[] getResultObjects() {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			return proto.getResultObjects(this);
 		}
@@ -455,7 +457,7 @@ public class InstructionDB extends CodeUnitDB implements Instruction, Instructio
 			return null;
 		}
 
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			Reference ref = refMgr.getPrimaryReferenceFrom(address, opIndex);
 			if (ref != null) {
@@ -474,7 +476,7 @@ public class InstructionDB extends CodeUnitDB implements Instruction, Instructio
 
 	@Override
 	public String toString() {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			StringBuffer stringBuffer = new StringBuffer();
 			stringBuffer.append(getMnemonicString());
@@ -506,7 +508,7 @@ public class InstructionDB extends CodeUnitDB implements Instruction, Instructio
 		if (curMnemonic != null) {
 			return curMnemonic;
 		}
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			mnemonicString = proto.getMnemonic(this);
 			return mnemonicString;
@@ -525,7 +527,7 @@ public class InstructionDB extends CodeUnitDB implements Instruction, Instructio
 			return null;
 		}
 
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			return proto.getScalar(opIndex, this);
 		}
@@ -554,7 +556,7 @@ public class InstructionDB extends CodeUnitDB implements Instruction, Instructio
 		if (flow == null) {
 			flow = FlowOverride.NONE;
 		}
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 			if (flow == flowOverride) {
 				return;
@@ -611,7 +613,7 @@ public class InstructionDB extends CodeUnitDB implements Instruction, Instructio
 
 	@Override
 	public PcodeOp[] getPcode(boolean includeOverrides) {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			if (!includeOverrides) {
 				return proto.getPcode(this, null);
@@ -622,7 +624,7 @@ public class InstructionDB extends CodeUnitDB implements Instruction, Instructio
 
 	@Override
 	public PcodeOp[] getPcode(int opIndex) {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			// assumes operand pcode not affected by flow override
 			return proto.getPcode(this, opIndex);
@@ -694,7 +696,7 @@ public class InstructionDB extends CodeUnitDB implements Instruction, Instructio
 
 	@Override
 	public void clearFallThroughOverride() {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 			if (!isFallThroughOverridden()) {
 				return;
@@ -709,7 +711,7 @@ public class InstructionDB extends CodeUnitDB implements Instruction, Instructio
 
 	@Override
 	public void setFallThrough(Address fallThroughAddr) {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 			Address defaultFallThrough = proto.getFallThrough(this);
 			if (addrsEqual(fallThroughAddr, defaultFallThrough)) {
@@ -731,7 +733,7 @@ public class InstructionDB extends CodeUnitDB implements Instruction, Instructio
 
 	@Override
 	public void setLengthOverride(int len) throws CodeUnitInsertionException {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 			if (doSetLengthOverride(len)) {
 				program.setChanged(ProgramEvent.LENGTH_OVERRIDE_CHANGED, address, address, null,
@@ -855,7 +857,7 @@ public class InstructionDB extends CodeUnitDB implements Instruction, Instructio
 		if (proto.getDelaySlotByteCount() <= 0) {
 			return proto.getLength();
 		}
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			return proto.getFallThroughOffset(this);
 		}

@@ -44,7 +44,6 @@ import ghidra.util.task.TaskMonitor;
 
 /**
  * Database implementation of a Function.
- *
  */
 public class FunctionDB extends DbObject implements Function {
 
@@ -59,17 +58,22 @@ public class FunctionDB extends DbObject implements Function {
 
 	private FunctionStackFrame frame;
 
-	// NOTE: FunctionDB discards the following data when invalidated/refreshed
-	// All function variables instances should be dropped/re-acquired when
-	// a domain object restored event occurs
-	private FunctionVariables lazyVariables;
+	/*
+	  	Notes: 
+			- FunctionDB discards the following data when invalidated/refreshed. All function 
+			  variables instances should be dropped/re-acquired when a domain object restored event 
+			  occurs.
+			- These fields are used by read locks and is initialized lazily outside of the normal 
+			  refresh method. This requires the use of volatile to ensure thread visibility for all
+			  reader threads.
+	 */
+	private volatile FunctionVariables lazyVariables;
+	private volatile Set<FunctionTag> tags;
 
-	// Tags associated with this function. This is here to keep db requests
-	// to a minimum requesting all tags. Note that this list is invalidated
-	// only when tags have been edited or deleted from the system.
-	private Set<FunctionTag> tags;
+	// These variables are accessed entirely in synchronized blocks
 	private int updateInProgressCount = 0;
 	private boolean updateRefreshRequired = false;
+
 	private Lock lock;
 
 	FunctionDB(FunctionManagerDB manager, AddressMap addrMap, DBRecord rec) {
@@ -112,13 +116,14 @@ public class FunctionDB extends DbObject implements Function {
 	@Override
 	public Function getThunkedFunction(boolean recursive) {
 		validate(lock);
-		FunctionDB localThunkFunc = thunkedFunction;
-		if (!recursive || localThunkFunc == null) {
-			return localThunkFunc;
+
+		FunctionDB localThunk = thunkedFunction;
+		if (!recursive || localThunk == null) {
+			return localThunk;
 		}
-		FunctionDB endFunction = localThunkFunc;
-		while ((localThunkFunc = endFunction.thunkedFunction) != null) {
-			endFunction = localThunkFunc;
+		FunctionDB endFunction = localThunk;
+		while ((localThunk = endFunction.thunkedFunction) != null) {
+			endFunction = localThunk;
 		}
 		return endFunction;
 	}
@@ -131,10 +136,9 @@ public class FunctionDB extends DbObject implements Function {
 		if ((referencedFunction != null) && !(referencedFunction instanceof FunctionDB)) {
 			throw new IllegalArgumentException("FunctionDB expected for referenced function");
 		}
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			startUpdate();
 			checkDeleted();
-			// TODO: Removal all children / reset flags, etc. ??
 			manager.setThunkedFunction(this, (FunctionDB) referencedFunction);
 		}
 		finally {
@@ -164,7 +168,7 @@ public class FunctionDB extends DbObject implements Function {
 
 	@Override
 	public Address[] getFunctionThunkAddresses(boolean recursive) {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			List<Address> thunkAddrList = getFunctionThunkAddresses(key, recursive);
 			if (thunkAddrList == null) {
@@ -209,7 +213,7 @@ public class FunctionDB extends DbObject implements Function {
 
 	@Override
 	public String getName() {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			return functionSymbol.getName();
 		}
@@ -218,7 +222,7 @@ public class FunctionDB extends DbObject implements Function {
 	@Override
 	public void setName(String name, SourceType source)
 			throws DuplicateNameException, InvalidInputException {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			startUpdate();
 			checkDeleted();
 			functionSymbol.setName(name, source);
@@ -235,7 +239,7 @@ public class FunctionDB extends DbObject implements Function {
 
 	@Override
 	public String getComment() {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			return manager.getCodeManager().getComment(CommentType.PLATE, getEntryPoint());
 		}
@@ -248,7 +252,7 @@ public class FunctionDB extends DbObject implements Function {
 
 	@Override
 	public void setComment(String comment) {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			startUpdate();
 			checkDeleted();
 			manager.getCodeManager().setComment(getEntryPoint(), CommentType.PLATE, comment);
@@ -260,7 +264,7 @@ public class FunctionDB extends DbObject implements Function {
 
 	@Override
 	public String getRepeatableComment() {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			return manager.getCodeManager().getComment(CommentType.REPEATABLE, getEntryPoint());
 		}
@@ -273,7 +277,7 @@ public class FunctionDB extends DbObject implements Function {
 
 	@Override
 	public void setRepeatableComment(String comment) {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 			manager.getCodeManager().setComment(getEntryPoint(), CommentType.REPEATABLE, comment);
 		}
@@ -287,7 +291,7 @@ public class FunctionDB extends DbObject implements Function {
 
 	@Override
 	public AddressSetView getBody() {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			if (!refreshIfNeeded()) {
 				// Function or its symbol has been deleted
 				return new AddressSet(entryPoint, entryPoint);
@@ -298,7 +302,7 @@ public class FunctionDB extends DbObject implements Function {
 
 	@Override
 	public void setBody(AddressSetView set) throws OverlappingFunctionException {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			startUpdate();
 			checkDeleted();
 			manager.setFunctionBody(this, set);
@@ -315,11 +319,12 @@ public class FunctionDB extends DbObject implements Function {
 
 	@Override
 	public ReturnParameterDB getReturn() {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			validate(lock);
-			FunctionDB localThunkFunc = thunkedFunction;
-			if (localThunkFunc != null) {
-				return localThunkFunc.getReturn();
+
+			FunctionDB localThunk = thunkedFunction;
+			if (localThunk != null) {
+				return localThunk.getReturn();
 			}
 			FunctionVariables vars = getFunctionVariables();
 			return vars.getReturnParam();
@@ -329,6 +334,8 @@ public class FunctionDB extends DbObject implements Function {
 	private FunctionVariables getFunctionVariables() {
 		FunctionVariables local = lazyVariables;
 		if (local == null) {
+			// Note: it is possible that multiple readers will initialize this variable the 
+			// same time, but unlikely.
 			local = new FunctionVariables(this, hasCustomVariableStorage());
 			lazyVariables = local;
 		}
@@ -338,7 +345,7 @@ public class FunctionDB extends DbObject implements Function {
 	@Override
 	public void setReturn(DataType type, VariableStorage storage, SourceType source)
 			throws InvalidInputException {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			startUpdate();
 			checkDeleted();
 			if (thunkedFunction != null) {
@@ -366,7 +373,7 @@ public class FunctionDB extends DbObject implements Function {
 
 	@Override
 	public void setReturnType(DataType type, SourceType source) throws InvalidInputException {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			startUpdate();
 			checkDeleted();
 			if (thunkedFunction != null) {
@@ -445,11 +452,11 @@ public class FunctionDB extends DbObject implements Function {
 
 	@Override
 	public String getPrototypeString(boolean formalSignature, boolean includeCallingConvention) {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			if (!refreshIfNeeded()) {
 				return "undefined " + getName() + "()";
 			}
-			StringBuffer buf = new StringBuffer();
+			StringBuilder buf = new StringBuilder();
 			ReturnParameterDB rtn = getReturn();
 			buf.append(formalSignature ? rtn.getFormalDataType().getDisplayName()
 					: rtn.getDataType().getDisplayName());
@@ -532,9 +539,6 @@ public class FunctionDB extends DbObject implements Function {
 		return type;
 	}
 
-	/**
-	 * @see ghidra.program.model.listing.Function#getStackFrame()
-	 */
 	@Override
 	public StackFrame getStackFrame() {
 		validate(lock);
@@ -547,17 +551,19 @@ public class FunctionDB extends DbObject implements Function {
 
 	@Override
 	public int getStackPurgeSize() {
-		validate(lock);
-		FunctionDB localThunkFunc = thunkedFunction;
-		if (localThunkFunc != null) {
-			return localThunkFunc.getStackPurgeSize();
+		try (Closeable _ = lock.read()) {
+			validate(lock);
+			FunctionDB localThunkFunc = thunkedFunction;
+			if (localThunkFunc != null) {
+				return localThunkFunc.getStackPurgeSize();
+			}
+			return rec.getIntValue(FunctionAdapter.STACK_PURGE_COL);
 		}
-		return rec.getIntValue(FunctionAdapter.STACK_PURGE_COL);
 	}
 
 	@Override
 	public void setStackPurgeSize(int change) {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			startUpdate();
 			if (change == getStackPurgeSize()) {
 				return;
@@ -601,13 +607,10 @@ public class FunctionDB extends DbObject implements Function {
 		return manager;
 	}
 
-	/**
-	 * @see ghidra.program.model.listing.Function#addLocalVariable(ghidra.program.model.listing.Variable, ghidra.program.model.symbol.SourceType)
-	 */
 	@Override
 	public VariableDB addLocalVariable(Variable var, SourceType source)
 			throws DuplicateNameException, InvalidInputException {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			startUpdate();
 			checkDeleted();
 			if (thunkedFunction != null) {
@@ -676,7 +679,7 @@ public class FunctionDB extends DbObject implements Function {
 	/**
 	 * Adjust the specified parameter for a thunk function if required.
 	 * This method will return a newly minted this auto-param if required
-	 * to reflect the overriden name and class within which this thunk
+	 * to reflect the overridden name and class within which this thunk
 	 * resides.
 	 * @param parameter thunk parameter
 	 * @return an adjusted auto-parameter or the original parameter
@@ -708,11 +711,13 @@ public class FunctionDB extends DbObject implements Function {
 
 	@Override
 	public Variable[] getVariables(VariableFilter filter) {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
-			if (thunkedFunction != null) {
+
+			FunctionDB localThunk = thunkedFunction;
+			if (localThunk != null) {
 				Variable[] variables =
-					thunkedFunction.getVariables(new ThunkVariableFilter(filter));
+					localThunk.getVariables(new ThunkVariableFilter(filter));
 				return adjustThunkThisParameter(variables);
 			}
 			FunctionVariables variables = getFunctionVariables();
@@ -727,10 +732,12 @@ public class FunctionDB extends DbObject implements Function {
 
 	@Override
 	public Parameter[] getParameters(VariableFilter filter) {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
-			if (thunkedFunction != null) {
-				Parameter[] parameters = thunkedFunction.getParameters(filter);
+
+			FunctionDB localThunk = thunkedFunction;
+			if (localThunk != null) {
+				Parameter[] parameters = localThunk.getParameters(filter);
 				return adjustThunkThisParameter(parameters);
 			}
 			return getFunctionVariables().getParameters(filter);
@@ -744,7 +751,7 @@ public class FunctionDB extends DbObject implements Function {
 
 	@Override
 	public Variable[] getLocalVariables(VariableFilter filter) {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			if (thunkedFunction != null) {
 				return new Variable[0];
@@ -760,10 +767,12 @@ public class FunctionDB extends DbObject implements Function {
 
 	@Override
 	public int getParameterCount() {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
-			if (thunkedFunction != null) {
-				return thunkedFunction.getParameterCount();
+
+			FunctionDB localThunk = thunkedFunction;
+			if (localThunk != null) {
+				return localThunk.getParameterCount();
 			}
 			return getFunctionVariables().getParameterCount();
 		}
@@ -771,10 +780,12 @@ public class FunctionDB extends DbObject implements Function {
 
 	@Override
 	public int getAutoParameterCount() {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
-			if (thunkedFunction != null) {
-				return thunkedFunction.getParameterCount();
+
+			FunctionDB localThunk = thunkedFunction;
+			if (localThunk != null) {
+				return localThunk.getParameterCount();
 			}
 			return getFunctionVariables().getAutoParamCount();
 		}
@@ -824,7 +835,7 @@ public class FunctionDB extends DbObject implements Function {
 			List<? extends Variable> newParams, FunctionUpdateType updateType, boolean force,
 			SourceType source) throws DuplicateNameException, InvalidInputException {
 
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			startUpdate();
 			checkDeleted();
 			if (thunkedFunction != null) {
@@ -857,7 +868,7 @@ public class FunctionDB extends DbObject implements Function {
 	@Override
 	public Parameter addParameter(Variable var, SourceType source)
 			throws DuplicateNameException, InvalidInputException {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			startUpdate();
 			checkDeleted();
 			if (thunkedFunction != null) {
@@ -871,14 +882,11 @@ public class FunctionDB extends DbObject implements Function {
 		}
 	}
 
-	/**
-	 * @see ghidra.program.model.listing.Function#insertParameter(int, ghidra.program.model.listing.Variable, ghidra.program.model.symbol.SourceType)
-	 */
 	@Override
 	public ParameterDB insertParameter(int ordinal, Variable var, SourceType source)
 			throws DuplicateNameException, InvalidInputException {
 
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			startUpdate();
 			checkDeleted();
 			if (thunkedFunction != null) {
@@ -893,7 +901,7 @@ public class FunctionDB extends DbObject implements Function {
 
 	@Override
 	public void removeVariable(Variable variable) {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			startUpdate();
 			checkDeleted();
 			if (thunkedFunction != null) {
@@ -909,7 +917,7 @@ public class FunctionDB extends DbObject implements Function {
 
 	@Override
 	public void removeParameter(int ordinal) {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			startUpdate();
 			checkDeleted();
 			if (thunkedFunction != null) {
@@ -978,7 +986,7 @@ public class FunctionDB extends DbObject implements Function {
 	 * @return Variable which corresponds to specified symbol
 	 */
 	public Variable getVariable(VariableSymbolDB symbol) {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			return getFunctionVariables().getVariable(symbol);
 		}
@@ -986,7 +994,7 @@ public class FunctionDB extends DbObject implements Function {
 
 	@Override
 	public Parameter getParameter(int ordinal) {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			if (ordinal == Parameter.RETURN_ORIDINAL) {
 				return getReturn();
@@ -1000,7 +1008,7 @@ public class FunctionDB extends DbObject implements Function {
 		if (toOrdinal < 0) {
 			throw new InvalidInputException("invalid toOrdinal specified: " + toOrdinal);
 		}
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			startUpdate();
 			checkDeleted();
 			if (thunkedFunction != null) {
@@ -1014,7 +1022,7 @@ public class FunctionDB extends DbObject implements Function {
 	}
 
 	void setLocalSize(int size) {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			startUpdate();
 			checkDeleted();
 			if (size < 0) {
@@ -1036,14 +1044,14 @@ public class FunctionDB extends DbObject implements Function {
 	}
 
 	int getReturnAddressOffset() {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			return rec.getIntValue(FunctionAdapter.STACK_RETURN_OFFSET_COL);
 		}
 	}
 
 	void setReturnAddressOffset(int offset) {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			startUpdate();
 			checkDeleted();
 			rec.setIntValue(FunctionAdapter.STACK_RETURN_OFFSET_COL, offset);
@@ -1076,42 +1084,24 @@ public class FunctionDB extends DbObject implements Function {
 		functionSymbol.setNamespace(newParentScope);
 	}
 
-	/**
-	 * @see ghidra.program.model.symbol.Namespace#getParentNamespace()
-	 */
 	@Override
 	public Namespace getParentNamespace() {
 		return functionSymbol.getParentNamespace();
 	}
 
-	/*
-	 * (non-Javadoc)
-	 *
-	 * @see ghidra.program.model.symbol.Namespace#getName(boolean)
-	 */
 	@Override
 	public String getName(boolean includeNamespacePath) {
 		return functionSymbol.getName(includeNamespacePath);
 	}
 
-	/*
-	 * (non-Javadoc)
-	 *
-	 * @see ghidra.program.model.listing.Function#hasVarArgs()
-	 */
 	@Override
 	public boolean hasVarArgs() {
 		return isFunctionFlagSet(FunctionAdapter.FUNCTION_VARARG_FLAG);
 	}
 
-	/*
-	 * (non-Javadoc)
-	 *
-	 * @see ghidra.program.model.listing.Function#setVarArgs(boolean)
-	 */
 	@Override
 	public void setVarArgs(boolean hasVarArgs) {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			startUpdate();
 			checkDeleted();
 			if (thunkedFunction != null) {
@@ -1134,7 +1124,7 @@ public class FunctionDB extends DbObject implements Function {
 
 	@Override
 	public void setInline(boolean isInline) {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			startUpdate();
 			checkDeleted();
 			if (thunkedFunction != null) {
@@ -1158,7 +1148,7 @@ public class FunctionDB extends DbObject implements Function {
 
 	@Override
 	public void setNoReturn(boolean hasNoReturn) {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			startUpdate();
 			checkDeleted();
 			if (thunkedFunction != null) {
@@ -1181,7 +1171,7 @@ public class FunctionDB extends DbObject implements Function {
 
 	@Override
 	public void setCustomVariableStorage(boolean hasCustomVariableStorage) {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			startUpdate();
 			checkDeleted();
 			if (thunkedFunction != null) {
@@ -1215,13 +1205,15 @@ public class FunctionDB extends DbObject implements Function {
 	 * @return true if the indicated flag is set
 	 */
 	private boolean isFunctionFlagSet(byte functionFlagIndicator) {
-		validate(lock);
-		FunctionDB localThunkFunc = thunkedFunction;
-		if (localThunkFunc != null) {
-			return localThunkFunc.isFunctionFlagSet(functionFlagIndicator);
+		try (Closeable _ = lock.read()) {
+			validate(lock);
+			FunctionDB localThunkFunc = thunkedFunction;
+			if (localThunkFunc != null) {
+				return localThunkFunc.isFunctionFlagSet(functionFlagIndicator);
+			}
+			byte flags = rec.getByteValue(FunctionAdapter.FUNCTION_FLAGS_COL);
+			return ((flags & functionFlagIndicator) != 0);
 		}
-		byte flags = rec.getByteValue(FunctionAdapter.FUNCTION_FLAGS_COL);
-		return ((flags & functionFlagIndicator) != 0);
 	}
 
 	/**
@@ -1256,10 +1248,12 @@ public class FunctionDB extends DbObject implements Function {
 
 	@Override
 	public SourceType getSignatureSource() {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
-			if (thunkedFunction != null) {
-				return thunkedFunction.getSignatureSource();
+
+			FunctionDB localThunk = thunkedFunction;
+			if (localThunk != null) {
+				return localThunk.getSignatureSource();
 			}
 
 			return getStoredSignatureSource();
@@ -1275,7 +1269,7 @@ public class FunctionDB extends DbObject implements Function {
 
 	@Override
 	public void setSignatureSource(SourceType signatureSource) {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			startUpdate();
 			checkDeleted();
 			if (thunkedFunction != null) {
@@ -1316,16 +1310,20 @@ public class FunctionDB extends DbObject implements Function {
 
 	@Override
 	public String getCallingConventionName() {
-		if (!validate(lock)) {
-			return UNKNOWN_CALLING_CONVENTION_STRING;
+
+		try (Closeable _ = lock.read()) {
+			if (!validate(lock)) {
+				return UNKNOWN_CALLING_CONVENTION_STRING;
+			}
+
+			FunctionDB localThunkFunc = thunkedFunction;
+			if (localThunkFunc != null) {
+				return localThunkFunc.getCallingConventionName();
+			}
+			byte callingConventionID = rec.getByteValue(FunctionAdapter.CALLING_CONVENTION_ID_COL);
+			// NOTE: If ID is invalid unknown calling convention name will be returned
+			return program.getDataTypeManager().getCallingConventionName(callingConventionID);
 		}
-		FunctionDB localThunkFunc = thunkedFunction;
-		if (localThunkFunc != null) {
-			return localThunkFunc.getCallingConventionName();
-		}
-		byte callingConventionID = rec.getByteValue(FunctionAdapter.CALLING_CONVENTION_ID_COL);
-		// NOTE: If ID is invalid unknown calling convention name will be returned
-		return program.getDataTypeManager().getCallingConventionName(callingConventionID);
 	}
 
 	private String getRealCallingConventionName() {
@@ -1345,7 +1343,7 @@ public class FunctionDB extends DbObject implements Function {
 
 	@Override
 	public void setCallingConvention(String name) throws InvalidInputException {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			startUpdate();
 			checkDeleted();
 			if (thunkedFunction != null) {
@@ -1420,23 +1418,25 @@ public class FunctionDB extends DbObject implements Function {
 
 	@Override
 	public String getCallFixup() {
-		if (!validate(lock)) {
-			return null;
+		try (Closeable _ = lock.read()) {
+			validate(lock);
+			FunctionDB localThunkFunc = thunkedFunction;
+			if (localThunkFunc != null) {
+				return localThunkFunc.getCallFixup();
+			}
+
+			// pass false here to prevent a write lock from being acquired
+			StringPropertyMap callFixupMap = manager.getCallFixupMap(false);
+			if (callFixupMap == null) {
+				return null;
+			}
+			return callFixupMap.getString(entryPoint);
 		}
-		FunctionDB localThunkFunc = thunkedFunction;
-		if (localThunkFunc != null) {
-			return localThunkFunc.getCallFixup();
-		}
-		StringPropertyMap callFixupMap = manager.getCallFixupMap(false);
-		if (callFixupMap == null) {
-			return null;
-		}
-		return callFixupMap.getString(entryPoint);
 	}
 
 	@Override
 	public void setCallFixup(String name) {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			startUpdate();
 			checkDeleted();
 			if (thunkedFunction != null) {
@@ -1524,14 +1524,10 @@ public class FunctionDB extends DbObject implements Function {
 	@Override
 	public Set<FunctionTag> getTags() {
 
-		// Don't go the database to retrieve tags unless absolutely necessary. The local
-		// cache will have the current tag state unless tags have been deleted or edited; in
-		// those cases the validity check will fail and we'll be forced to go back to
-		// the db.
 		Set<FunctionTag> copy = new HashSet<>();
-		try (Closeable c = lock.read()) {
-
-			if (!refreshIfNeeded() || tags == null) {
+		try (Closeable _ = lock.read()) {
+			refreshIfNeeded();
+			if (tags == null) {
 				FunctionTagManagerDB tagManager =
 					(FunctionTagManagerDB) manager.getFunctionTagManager();
 				tags = tagManager.getFunctionTagsByFunctionID(getID());
@@ -1543,12 +1539,11 @@ public class FunctionDB extends DbObject implements Function {
 			manager.dbError(e);
 		}
 		return copy;
-
 	}
 
 	@Override
 	public boolean addTag(String name) {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			startUpdate();
 			checkDeleted();
 			FunctionTagManagerDB tagManager =
@@ -1579,7 +1574,7 @@ public class FunctionDB extends DbObject implements Function {
 
 	@Override
 	public void removeTag(String name) {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			startUpdate();
 			checkDeleted();
 			FunctionTag tag = manager.getFunctionTagManager().getFunctionTag(name);
@@ -1611,7 +1606,7 @@ public class FunctionDB extends DbObject implements Function {
 		if (isExternal()) {
 			return;
 		}
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 			ArrayList<Symbol> list = new ArrayList<>(20);
 			for (Symbol childSymbol : program.getSymbolTable().getSymbols(this)) {

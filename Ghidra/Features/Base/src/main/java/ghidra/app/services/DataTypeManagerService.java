@@ -128,7 +128,7 @@ public interface DataTypeManagerService extends DataTypeQueryService, DataTypeAr
 
 	/**
 	 * Shows the user a dialog that allows them to choose a data type from a tree of all available
-	 * data types.
+	 * data types.DataTypeManagerDB
 	 * 
 	 * @param selectedPath An optional tree path to select in the tree
 	 * @return A data type chosen by the user
@@ -149,6 +149,8 @@ public interface DataTypeManagerService extends DataTypeQueryService, DataTypeAr
 	 * that might make sense for the given value.
 	 * @param value the value to search for.
 	 * @return the list of enum item names that match the given value
+	 * @deprecated not currently used 
 	 */
+	@Deprecated(since = "12.3", forRemoval = true)
 	public Set<String> getPossibleEquateNames(long value);
 }

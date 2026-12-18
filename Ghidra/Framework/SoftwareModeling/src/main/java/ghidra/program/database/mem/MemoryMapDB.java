@@ -55,13 +55,13 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 	private List<MemoryBlockDB> blocks;// sorted list of blocks
 	private AddressSetView allAddrSet = new AddressSetViewAdapter(); // replaced on update
 
-	private MemoryAddressSetViews addrSetViews;
-
-	private MemoryBlock lastBlock;// the last accessed block
+	// Note: These fields are used by read locks and are initialized lazily. This requires the use 
+	// of volatile to ensure thread visibility.
+	private volatile MemoryAddressSetViews addrSetViews;
+	private volatile MemoryBlock lastBlock;// the last accessed block
 
 	// lazy map of block names to blocks, must be reloaded if blocks are removed or added
 	private HashMap<String, MemoryBlock> nameBlockMap = new HashMap<>();
-	private final static MemoryBlock NoBlock = new MemoryBlockStub();  // placeholder for no block, not given out
 
 	Lock lock;
 
@@ -115,7 +115,7 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 
 	@Override
 	public void invalidateCache(boolean all) throws IOException {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			reloadAll();
 		}
 	}
@@ -143,19 +143,14 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 	MemoryAddressSetViews getMemoryAddressSetViews() {
 		MemoryAddressSetViews localViews = addrSetViews;
 		if (localViews == null) {
-			localViews = lock.withRead(() -> buildMemoryAddressSetViews());
+			// Note: it is possible that multiple readers will initialize this variable the the 
+			// same time, but unlikely. 
+			try (Closeable _ = lock.read()) {
+				localViews = new MemoryAddressSetViews();
+				addrSetViews = localViews;
+			}
 		}
 		return localViews;
-	}
-
-	private synchronized MemoryAddressSetViews buildMemoryAddressSetViews() {
-		MemoryAddressSetViews localAddrSetViews = addrSetViews;
-		if (localAddrSetViews != null) {
-			return localAddrSetViews;
-		}
-
-		return new MemoryAddressSetViews();
-
 	}
 
 	private void addToAllAddressSet(Address minAddr, Address maxAddr) {
@@ -171,19 +166,23 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 	}
 
 	private void reloadAll() throws IOException {
-		synchronized (this) {
-			fileBytesAdapter.refresh();
-			adapter.refreshMemory();
-			initializeBlocks();
-			allAddrSet = buildFullMemoryAddressSetView();
-		}
+		// this code must be protected by the write lock
+		fileBytesAdapter.refresh();
+		adapter.refreshMemory();
+		initializeBlocks();
+		allAddrSet = buildFullMemoryAddressSetView();
 		addrMap.memoryMapChanged(this);
 	}
 
-	private synchronized void initializeBlocks() {
+	private void initializeBlocks() {
+		// this code must be protected by the write lock
 		blocks = adapter.getMemoryBlocks();
 		lastBlock = null;
 		nameBlockMap = new HashMap<>();
+		for (MemoryBlock block : blocks) {
+			nameBlockMap.put(block.getName(), block);
+		}
+
 		addrSetViews = null; // signal stale views
 		addrMap.memoryMapChanged(this);
 		if (program != null) {
@@ -192,7 +191,7 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 	}
 
 	void blockExecuteChanged(MemoryBlockDB block) {
-		// lock must be active
+		// this code must be protected by the write lock
 		if (addrSetViews == null) {
 			return;
 		}
@@ -208,16 +207,15 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 	}
 
 	public void setLanguage(Language newLanguage) {
+		lock.expectWriteLock();
 		defaultEndian = newLanguage.isBigEndian() ? BIG_ENDIAN : LITTLE_ENDIAN;
 	}
 
-	/**
-	 * Set the program.
-	 */
 	@Override
 	public void setDomainObject(ProgramDB program) {
 		this.program = program;
 		try {
+			// we expect to be locked here
 			reloadAll();
 		}
 		catch (IOException e) {
@@ -292,7 +290,7 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 				block.getName() + " does not contain address " + start.toString(true));
 		}
 
-		// TODO: We should not really permit changing Data where Dynamic datatype resides
+		// To fix: We should not really permit changing Data where Dynamic datatype resides
 		// since it could impact its computed length.
 
 		try {
@@ -347,29 +345,33 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 
 	private void checkMemoryWriteNonMappedBlock(MemoryBlockDB nonMappedBlock, Address start,
 			Address endAddr) throws MemoryAccessException {
-		// TODO: could contain uninitialized region which is illegal to write to although block.isInitialized
-		// may not be of much help since it reflects the first sub-block only - seems like mixing is a bad idea
+		// To fix: could contain uninitialized region which is illegal to write to although 
+		// block.isInitialized may not be of much help since it reflects the first sub-block only -
+		// seems like mixing is a bad idea
 
 		checkRangeForInstructions(start, endAddr);
 
 		// Check all mapped-block address ranges which map onto the range to be modified
-		Collection<MemoryBlockDB> mappedBlocks = nonMappedBlock.getMappedBlocks();
-		if (mappedBlocks != null) {
-			for (MemoryBlockDB mappedBlock : mappedBlocks) {
+		MemoryAddressSetViews views = getMemoryAddressSetViews();
+		Collection<MemoryBlockDB> mappedBlocks = views.getMappedBlocks(nonMappedBlock);
+		if (mappedBlocks == null) {
+			return;
+		}
 
-				// Determine source intersection with mapped block
-				MemoryBlockSourceInfo info = mappedBlock.getSourceInfos().get(0);
-				AddressRange mappedRange = info.getMappedRange().get();
-				mappedRange = mappedRange.intersectRange(start, endAddr);
-				if (mappedRange == null) {
-					continue; // no intersection with range of interest
-				}
-				AddressRange range = getMappedRange(mappedBlock, mappedRange);
-				if (range == null) {
-					continue; // unexpected
-				}
-				checkRangeForInstructions(range.getMinAddress(), range.getMaxAddress());
+		for (MemoryBlockDB mappedBlock : mappedBlocks) {
+
+			// Determine source intersection with mapped block
+			MemoryBlockSourceInfo info = mappedBlock.getSourceInfos().get(0);
+			AddressRange mappedRange = info.getMappedRange().get();
+			mappedRange = mappedRange.intersectRange(start, endAddr);
+			if (mappedRange == null) {
+				continue; // no intersection with range of interest
 			}
+			AddressRange range = getMappedRange(mappedBlock, mappedRange);
+			if (range == null) {
+				continue; // unexpected
+			}
+			checkRangeForInstructions(range.getMinAddress(), range.getMaxAddress());
 		}
 	}
 
@@ -379,50 +381,39 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 	}
 
 	@Override
-	public synchronized MemoryBlock getBlock(String blockName) {
-		// find block that might have been cached from previous call
-		MemoryBlock memoryBlock = nameBlockMap.get(blockName);
-		if (memoryBlock != null) {
-			if (memoryBlock == NoBlock) {
-				// found placeholder, have searched and found nothing before
-				return null;
-			}
-			return memoryBlock;
-		}
-
-		for (MemoryBlock block : blocks) {
-			if (block.getName().equals(blockName)) {
-				nameBlockMap.put(blockName, block);
-				return block;
-			}
-		}
-
-		// store placeholder there is no memory block with that name
-		nameBlockMap.put(blockName, NoBlock);
-		return null;
+	public MemoryBlock getBlock(String blockName) {
+		return lock.withRead(() -> nameBlockMap.get(blockName));
 	}
 
-	private synchronized MemoryBlock getBlockDB(Address addr) {
-		if (lastBlock != null) {
-			if (lastBlock.contains(addr)) {
+	private MemoryBlock getBlockDB(Address addr) {
+
+		// 'lastBlock' allows rapid address lookups to work faster by avoiding the binary search.
+		// This method is called with read locks, but is not protected by being volatile. This is
+		// not likely and the failure simply means that the binary search will happen again.
+		MemoryBlock localBlock = lastBlock;
+		if (localBlock != null) {
+			if (localBlock.contains(addr)) {
+				return localBlock;
+			}
+		}
+
+		try (Closeable _ = lock.read()) {
+			List<MemoryBlockDB> tmpBlocks = blocks;
+			int index = Collections.binarySearch(blocks, addr, BLOCK_ADDRESS_COMPARATOR);
+			if (index >= 0) {
+				lastBlock = tmpBlocks.get(index);
 				return lastBlock;
 			}
-		}
-		List<MemoryBlockDB> tmpBlocks = blocks;
-		int index = Collections.binarySearch(tmpBlocks, addr, BLOCK_ADDRESS_COMPARATOR);
-		if (index >= 0) {
-			lastBlock = tmpBlocks.get(index);
-			return lastBlock;
-		}
-		index = -index - 2;
-		if (index >= 0) {
-			MemoryBlock block = tmpBlocks.get(index);
-			if (block.contains(addr)) {
-				lastBlock = block;
-				return block;
+			index = -index - 2;
+			if (index >= 0) {
+				MemoryBlock block = tmpBlocks.get(index);
+				if (block.contains(addr)) {
+					lastBlock = block;
+					return block;
+				}
 			}
+			return null;
 		}
-		return null;
 	}
 
 	private void fireBlockAdded(MemoryBlock newBlock) {
@@ -471,20 +462,17 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 	void fireBytesChanged(Address addr, int count) {
 		try {
 			Address end = addr.addNoWrap(count - 1);
-
 			program.getCodeManager().memoryChanged(addr, end);
 			program.setChanged(ProgramEvent.MEMORY_BYTES_CHANGED, addr, end, null, null);
-
 		}
 		catch (AddressOverflowException e) {
-			// shouldn't happen
 			throw new AssertException(e.getMessage());
 		}
 	}
 
 	@Override
 	public boolean isBigEndian() {
-		return defaultEndian == BIG_ENDIAN;
+		return lock.withRead(() -> defaultEndian == BIG_ENDIAN);
 	}
 
 	@Override
@@ -572,7 +560,7 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 			long length, TaskMonitor monitor, boolean overlay) throws MemoryConflictException,
 			AddressOverflowException, CancelledException, LockException {
 		checkBlockName(name);
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkBlockSize(length, true);
 
 			program.checkExclusiveAccess();
@@ -616,7 +604,7 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 			MemoryConflictException, AddressOverflowException, IndexOutOfBoundsException {
 
 		checkBlockName(name);
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkBlockSize(length, true);
 			program.checkExclusiveAccess();
 			checkFileBytesRange(fileBytes, offset, length);
@@ -665,7 +653,7 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 			throws MemoryConflictException, AddressOverflowException, LockException {
 
 		checkBlockName(name);
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkBlockSize(size, false);
 
 			program.checkExclusiveAccess();
@@ -697,7 +685,7 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 			LockException, IllegalArgumentException {
 
 		checkBlockName(name);
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkBlockSize(length, false);
 			program.checkExclusiveAccess();
 			mappedAddress.addNoWrap((length - 1) / 8);// just to check if length fits in address space
@@ -737,7 +725,7 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 			mappingScheme = byteMappingScheme.getEncodedMappingScheme();
 		}
 
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkBlockSize(length, false);
 			program.checkExclusiveAccess();
 			byteMappingScheme.getMappedSourceAddress(mappedAddress, length - 1); // source fit check
@@ -778,7 +766,7 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 	public MemoryBlock createBlock(MemoryBlock block, String name, Address start, long length)
 			throws MemoryConflictException, AddressOverflowException, LockException {
 		checkBlockName(name);
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkBlockSize(length, block.isInitialized());
 			program.checkExclusiveAccess();
 			checkRange(start, length);
@@ -821,7 +809,7 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 	public void moveBlock(MemoryBlock block, Address newStartAddr, TaskMonitor monitor)
 			throws MemoryBlockException, MemoryConflictException, AddressOverflowException,
 			LockException {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			program.checkExclusiveAccess();
 			checkBlock(block);
 			MemoryBlockDB memBlock = (MemoryBlockDB) block;
@@ -862,7 +850,7 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 
 	@Override
 	public void split(MemoryBlock block, Address addr) throws MemoryBlockException, LockException {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			program.checkExclusiveAccess();
 			checkBlock(block);
 			MemoryBlockDB memBlock = (MemoryBlockDB) block;
@@ -906,7 +894,7 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 	@Override
 	public MemoryBlock join(MemoryBlock blockOne, MemoryBlock blockTwo)
 			throws MemoryBlockException, LockException {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			// swap if second block is before first block
 			if (blockOne.getStart().compareTo(blockTwo.getStart()) > 0) {
 				MemoryBlock tmp = blockOne;
@@ -975,7 +963,7 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 	@Override
 	public MemoryBlock convertToInitialized(MemoryBlock uninitializedBlock, byte initialValue)
 			throws MemoryBlockException, LockException {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkBlock(uninitializedBlock);
 			program.checkExclusiveAccess();
 			if (uninitializedBlock.isInitialized()) {
@@ -1008,7 +996,7 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 	@Override
 	public MemoryBlock convertToUninitialized(MemoryBlock initializedBlock)
 			throws MemoryBlockException, LockException {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			program.checkExclusiveAccess();
 			checkBlock(initializedBlock);
 			if (!initializedBlock.isInitialized()) {
@@ -1021,7 +1009,7 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 			}
 			MemoryBlockDB memBlock = (MemoryBlockDB) initializedBlock;
 			try {
-// FIXME: clear instructions in initializedBlock or any block which maps to it
+// To fix: clear instructions in initializedBlock or any block which maps to it
 				memBlock.uninitializeBlock();
 				initializeBlocks();
 				fireBlockChanged(memBlock);
@@ -1489,7 +1477,7 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 
 	@Override
 	public void setByte(Address addr, byte value) throws MemoryAccessException {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			MemoryBlock block = getBlock(addr);
 			if (block == null) {
 				throw new MemoryAccessException(
@@ -1508,7 +1496,7 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 	@Override
 	public void setBytes(Address address, byte[] source, int sIndex, int size)
 			throws MemoryAccessException {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			Address addr = address;
 			int n = size;
 			// loop first just to make sure the operation can complete before making any changes
@@ -1714,7 +1702,7 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 
 	@Override
 	public void removeBlock(MemoryBlock block, TaskMonitor monitor) throws LockException {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			program.checkExclusiveAccess();
 			checkBlock(block);
 			MemoryBlockDB memBlock = (MemoryBlockDB) block;
@@ -1753,7 +1741,7 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 	 * @param addressSpace overlay address space to be removed
 	 */
 	private void attemptOverlaySpaceRemoval(OverlayAddressSpace addressSpace) {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			program.removeOverlaySpace(addressSpace.getName());
 		}
 		catch (LockException | NotFoundException e) {
@@ -1875,11 +1863,11 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 
 	@Override
 	public final String toString() {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			if (blocks == null || blocks.isEmpty()) {
 				return "[empty]\n";
 			}
-			StringBuffer buffer = new StringBuffer();
+			StringBuilder buffer = new StringBuilder();
 			for (MemoryBlock block : blocks) {
 				buffer.append("[");
 				buffer.append(block.getStart());
@@ -1893,7 +1881,7 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 
 	@Override
 	public boolean equals(Object obj) {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			if (obj instanceof Memory) {
 				return obj == this;
 			}
@@ -1978,7 +1966,7 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 			oldProgressMax = monitor.getMaximum();
 			oldProgress = monitor.getProgress();
 		}
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			return fileBytesAdapter.createFileBytes(filename, offset, size, is, monitor);
 		}
 		catch (IOCancelledException e) {
@@ -1994,8 +1982,10 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 
 	@Override
 	public List<FileBytes> getAllFileBytes() {
-		List<FileBytes> allFileBytes = fileBytesAdapter.getAllFileBytes();
-		return Collections.unmodifiableList(allFileBytes);
+		try (Closeable _ = lock.read()) {
+			List<FileBytes> allFileBytes = fileBytesAdapter.getAllFileBytes();
+			return new ArrayList<>(allFileBytes);
+		}
 	}
 
 	private void checkFileBytes(FileBytes fileBytes) {
@@ -2008,12 +1998,11 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 
 	@Override
 	public boolean deleteFileBytes(FileBytes fileBytes) throws IOException {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkFileBytes(fileBytes);
 			if (inUse(fileBytes)) {
 				return false;
 			}
-			// TODO: may need to generate a domain object event
 			return fileBytesAdapter.deleteFileBytes(fileBytes);
 		}
 	}
@@ -2028,6 +2017,7 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 	}
 
 	FileBytes getLayeredFileBytes(long fileBytesID) throws IOException {
+		// expected to be locked or initializing
 		List<FileBytes> allFileBytes = fileBytesAdapter.getAllFileBytes();
 		for (FileBytes layeredFileBytes : allFileBytes) {
 			if (layeredFileBytes.getId() == fileBytesID) {
@@ -2047,20 +2037,19 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 	List<MemoryBlockDB> getBlocks(Address start, Address end) {
 		List<MemoryBlockDB> list = new ArrayList<>();
 
-		List<MemoryBlockDB> tmpBlocks = blocks;
-		int index = Collections.binarySearch(tmpBlocks, start, BLOCK_ADDRESS_COMPARATOR);
+		int index = Collections.binarySearch(blocks, start, BLOCK_ADDRESS_COMPARATOR);
 		if (index < 0) {
 			index = -index - 2;
 		}
 		if (index >= 0) {
-			MemoryBlockDB block = tmpBlocks.get(index);
+			MemoryBlockDB block = blocks.get(index);
 			if (block.contains(start)) {
 				list.add(block);
 			}
 		}
 
-		while (++index < tmpBlocks.size()) {
-			MemoryBlockDB block = tmpBlocks.get(index);
+		while (++index < blocks.size()) {
+			MemoryBlockDB block = blocks.get(index);
 			if (block.getStart().compareTo(end) > 0) {
 				break;
 			}
@@ -2070,7 +2059,8 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 		return list;
 	}
 
-	void checkRangeForInstructions(Address start, Address end) throws MemoryAccessException {
+	private void checkRangeForInstructions(Address start, Address end)
+			throws MemoryAccessException {
 		CodeManager codeManager = program.getCodeManager();
 		Instruction instr = codeManager.getInstructionContaining(start, true);
 		if (instr != null) {
@@ -2098,11 +2088,12 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 		private AddressSet externalBlock = new AddressSet();
 		private AddressSet execute = new AddressSet(); // replaced when block permissions change
 
+		private Map<MemoryBlockDB, List<MemoryBlockDB>> mappedBlocks = new HashMap<>();
+
 		MemoryAddressSetViews() {
 			// we have to process the non-mapped blocks first because to process the mapped
 			// blocks we need the address sets for the non-mapped blocks to be complete
 			for (MemoryBlockDB block : blocks) {
-				block.clearMappedBlockList();
 				if (!block.isMapped()) {
 					addBlockAddresses(block);
 				}
@@ -2137,7 +2128,7 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 				for (MemoryBlockDB b : getBlocks(mappedRange.getMinAddress(),
 					mappedRange.getMaxAddress())) {
 					if (!b.isMapped()) {
-						b.addMappedBlock(block);
+						addMappedBlock(b, block);
 					}
 				}
 				AddressSet mappedSet = getMappedIntersection(block, initialized);
@@ -2152,5 +2143,14 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 			}
 		}
 
+		private void addMappedBlock(MemoryBlockDB source, MemoryBlockDB mappedBlock) {
+			List<MemoryBlockDB> list = mappedBlocks.computeIfAbsent(source, b -> new ArrayList<>());
+			list.add(mappedBlock);
+		}
+
+		Collection<MemoryBlockDB> getMappedBlocks(MemoryBlockDB block) {
+
+			return mappedBlocks.get(block);
+		}
 	}
 }

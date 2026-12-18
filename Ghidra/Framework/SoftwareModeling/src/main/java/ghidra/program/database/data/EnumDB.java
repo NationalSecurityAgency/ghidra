@@ -46,8 +46,11 @@ class EnumDB extends DataTypeDB implements Enum {
 
 	private EnumDBAdapter adapter;
 	private EnumValueDBAdapter valueAdapter;
-	private EnumValues lazyEnumValues;
-	private List<BitGroup> bitGroups; // lazy initialization
+
+	// Note: These fields are used by read locks and are initialized lazily. This requires the use 
+	// of volatile to ensure thread visibility.
+	private volatile EnumValues lazyEnumValues;
+	private volatile List<BitGroup> bitGroups;
 
 	/**
 	 * Constructor
@@ -95,7 +98,7 @@ class EnumDB extends DataTypeDB implements Enum {
 
 	@Override
 	public long getValue(String valueName) throws NoSuchElementException {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			EnumValues enumValues = getEnumValues();
 			return enumValues.getValue(valueName);
@@ -104,7 +107,7 @@ class EnumDB extends DataTypeDB implements Enum {
 
 	@Override
 	public String getName(long value) {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			EnumValues enumValues = getEnumValues();
 			return enumValues.getName(value);
@@ -113,7 +116,7 @@ class EnumDB extends DataTypeDB implements Enum {
 
 	@Override
 	public String[] getNames(long value) {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			EnumValues enumValues = getEnumValues();
 			return enumValues.getNames(value);
@@ -127,7 +130,7 @@ class EnumDB extends DataTypeDB implements Enum {
 
 	@Override
 	public String getComment(String valueName) {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			EnumValues enumValues = getEnumValues();
 			return enumValues.getComment(valueName);
@@ -136,7 +139,7 @@ class EnumDB extends DataTypeDB implements Enum {
 
 	@Override
 	public long[] getValues() {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			EnumValues enumValues = getEnumValues();
 			return enumValues.getValues();
@@ -145,7 +148,7 @@ class EnumDB extends DataTypeDB implements Enum {
 
 	@Override
 	public String[] getNames() {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			EnumValues enumValues = getEnumValues();
 			return enumValues.getNames();
@@ -154,7 +157,7 @@ class EnumDB extends DataTypeDB implements Enum {
 
 	@Override
 	public int getCount() {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			EnumValues enumValues = getEnumValues();
 			return enumValues.size();
@@ -168,7 +171,7 @@ class EnumDB extends DataTypeDB implements Enum {
 
 	@Override
 	public void add(String valueName, long value, String comment) {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 			EnumValues enumValues = getEnumValues();
 			if (enumValues.containsName(valueName)) {
@@ -208,7 +211,7 @@ class EnumDB extends DataTypeDB implements Enum {
 
 	@Override
 	public void remove(String valueName) {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 			lazyEnumValues = null;
 			bitGroups = null;
@@ -236,7 +239,7 @@ class EnumDB extends DataTypeDB implements Enum {
 		}
 
 		Enum enumm = (Enum) dataType;
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 
 			bitGroups = null;
@@ -299,7 +302,7 @@ class EnumDB extends DataTypeDB implements Enum {
 
 	@Override
 	public String getMnemonic(Settings settings) {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			return getDisplayName();
 		}
@@ -307,7 +310,7 @@ class EnumDB extends DataTypeDB implements Enum {
 
 	@Override
 	public int getLength() {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			return record.getByteValue(EnumDBAdapter.ENUM_SIZE_COL);
 		}
@@ -320,7 +323,7 @@ class EnumDB extends DataTypeDB implements Enum {
 
 	@Override
 	public String getDescription() {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			String s = record.getString(EnumDBAdapter.ENUM_COMMENT_COL);
 			return s == null ? "" : s;
@@ -329,7 +332,7 @@ class EnumDB extends DataTypeDB implements Enum {
 
 	@Override
 	public void setDescription(String description) {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 			record.setString(EnumDBAdapter.ENUM_COMMENT_COL, description);
 			adapter.updateRecord(record, true);
@@ -342,7 +345,7 @@ class EnumDB extends DataTypeDB implements Enum {
 
 	@Override
 	public Object getValue(MemBuffer buf, Settings settings, int length) {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			long value = 0;
 			switch (getLength()) {
@@ -373,7 +376,7 @@ class EnumDB extends DataTypeDB implements Enum {
 
 	@Override
 	public String getRepresentation(MemBuffer buf, Settings settings, int length) {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			long value = 0;
 
@@ -400,7 +403,7 @@ class EnumDB extends DataTypeDB implements Enum {
 
 	@Override
 	public String getRepresentation(BigInteger bigInt, Settings settings, int bitLength) {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			return getRepresentation(bigInt.longValue());
 		}
@@ -505,7 +508,7 @@ class EnumDB extends DataTypeDB implements Enum {
 
 	@Override
 	public long getMinPossibleValue() {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			EnumValues enumValues = getEnumValues();
 			int length = record.getByteValue(EnumDBAdapter.ENUM_SIZE_COL);
@@ -515,7 +518,7 @@ class EnumDB extends DataTypeDB implements Enum {
 
 	@Override
 	public long getMaxPossibleValue() {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			EnumValues enumValues = getEnumValues();
 			int length = record.getByteValue(EnumDBAdapter.ENUM_SIZE_COL);
@@ -592,7 +595,7 @@ class EnumDB extends DataTypeDB implements Enum {
 
 	@Override
 	protected void setUniversalID(UniversalID id) {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 			record.setLongValue(EnumDBAdapter.ENUM_UNIVERSAL_DT_ID_COL, id.getValue());
 			adapter.updateRecord(record, false);
@@ -610,7 +613,7 @@ class EnumDB extends DataTypeDB implements Enum {
 
 	@Override
 	protected void setSourceArchiveID(UniversalID id) {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 			record.setLongValue(EnumDBAdapter.ENUM_SOURCE_ARCHIVE_ID_COL, id.getValue());
 			adapter.updateRecord(record, false);
@@ -623,7 +626,7 @@ class EnumDB extends DataTypeDB implements Enum {
 
 	@Override
 	public void setLastChangeTime(long lastChangeTime) {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 			record.setLongValue(EnumDBAdapter.ENUM_LAST_CHANGE_TIME_COL, lastChangeTime);
 			adapter.updateRecord(record, false);
@@ -636,7 +639,7 @@ class EnumDB extends DataTypeDB implements Enum {
 
 	@Override
 	public void setLastChangeTimeInSourceArchive(long lastChangeTimeInSourceArchive) {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 			record.setLongValue(EnumDBAdapter.ENUM_SOURCE_SYNC_TIME_COL,
 				lastChangeTimeInSourceArchive);
@@ -650,7 +653,7 @@ class EnumDB extends DataTypeDB implements Enum {
 
 	@Override
 	public boolean contains(String name) {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			EnumValues enumValues = getEnumValues();
 			return enumValues.containsName(name);
@@ -659,7 +662,7 @@ class EnumDB extends DataTypeDB implements Enum {
 
 	@Override
 	public boolean contains(long value) {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			EnumValues enumValues = getEnumValues();
 			return enumValues.containsValue(value);
@@ -668,7 +671,7 @@ class EnumDB extends DataTypeDB implements Enum {
 
 	@Override
 	public boolean isSigned() {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			EnumValues enumValues = getEnumValues();
 			return enumValues.getSignedState() == SIGNED;
@@ -677,7 +680,7 @@ class EnumDB extends DataTypeDB implements Enum {
 
 	@Override
 	public EnumSignedState getSignedState() {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			EnumValues enumValues = getEnumValues();
 			return enumValues.getSignedState();
@@ -686,7 +689,7 @@ class EnumDB extends DataTypeDB implements Enum {
 
 	@Override
 	public int getMinimumPossibleLength() {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			EnumValues enumValues = getEnumValues();
 			return enumValues.getMinimumPossbileLength();

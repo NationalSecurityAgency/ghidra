@@ -38,25 +38,29 @@ import ghidra.util.exception.*;
 
 /**
  * Database implementation of CodeUnit.
- *
- * NOTE!! DataComponents only have a unique key within its parent Struct/Array.  This places a constraint on
- * the use of the key field and getKey() method on the underlying classes CodeUnitDB and DataDB.
- * The CodeUnit key should only be used for managing an object cache.  The addr field should be used within
- * this class instead of the key field.
+ * <p>
+ * NOTE!! DataComponents only have a unique key within its parent Struct/Array.  This places a 
+ * constraint on the use of the key field and getKey() method on the underlying classes CodeUnitDB 
+ * and DataDB. The CodeUnit key should only be used for managing an object cache.  The addr field 
+ * should be used within this class instead of the key field.
  */
 abstract class CodeUnitDB extends DbObject implements CodeUnit, ProcessorContext {
 
 	protected CodeManager codeMgr;
 	protected Address address;
 	protected long addr;
-	protected Address endAddr;
-	protected int length;
+
 	protected ReferenceDBManager refMgr;
 	protected ProgramDB program;
 
-	private DBRecord commentRec;
-	private boolean checkedComments;
-	protected byte[] bytes;
+	// Note: These fields are used by read locks and are initialized lazily. This requires the use 
+	// of volatile to ensure thread visibility.
+	private volatile DBRecord commentRec;
+	private volatile boolean checkedComments;
+	protected volatile byte[] bytes;
+	protected volatile Address endAddr;
+	protected volatile int length;
+
 	private ProgramContext programContext;
 	protected Lock lock;
 
@@ -106,11 +110,6 @@ abstract class CodeUnitDB extends DbObject implements CodeUnit, ProcessorContext
 		refMgr.addMemoryReference(address, refAddr, refType, sourceType, MNEMONIC);
 	}
 
-	/**
-	 * @see ghidra.program.model.listing.CodeUnit#addOperandReference(int,
-	 *      ghidra.program.model.address.Address,
-	 *      ghidra.program.model.symbol.RefType, SourceType)
-	 */
 	@Override
 	public void addOperandReference(int opIndex, Address refAddr, RefType type,
 			SourceType sourceType) {
@@ -189,10 +188,10 @@ abstract class CodeUnitDB extends DbObject implements CodeUnit, ProcessorContext
 		if (commentType == null) {
 			return null;
 		}
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			if (!checkedComments) {
-				readComments();
+				loadCommentRecord();
 			}
 			if (commentRec == null) {
 				return null;
@@ -414,44 +413,67 @@ abstract class CodeUnitDB extends DbObject implements CodeUnit, ProcessorContext
 
 	@Override
 	public void setComment(CommentType commentType, String comment) {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 
 			if (!checkedComments) {
-				readComments();
+				loadCommentRecord();
 			}
+
 			if (commentRec == null) {
-				if (comment == null) {
-					return;
-				}
-				try {
-					commentRec = codeMgr.getCommentAdapter()
-							.createRecord(addr, commentType.ordinal(), comment);
-				}
-				catch (IOException e) {
-					codeMgr.dbError(e);
-				}
-				codeMgr.sendNotification(address, commentType, null, comment);
+				createNewCommentRecord(commentType, comment);
 				return;
 			}
 
-			String oldValue = commentRec.getString(commentType.ordinal());
-			commentRec.setString(commentType.ordinal(), comment);
-			codeMgr.sendNotification(address, commentType, oldValue, comment);
+			int ordinal = commentType.ordinal();
+			String oldValue = commentRec.getString(ordinal);
+			commentRec.setString(ordinal, comment);
+			codeMgr.commentChanged(address, commentType, oldValue, comment);
 
+			updateCommentRecord();
+		}
+	}
+
+	private void loadCommentRecord() {
+		try {
+			commentRec = codeMgr.getCommentAdapter().getRecord(addr);
+			checkedComments = true;
+		}
+		catch (IOException e) {
+			codeMgr.dbError(e);
+		}
+	}
+
+	private void createNewCommentRecord(CommentType commentType, String comment) {
+		if (comment == null) {
+			return; // no record; deleted comment
+		}
+
+		try {
+			CommentsDBAdapter adpater = codeMgr.getCommentAdapter();
+			commentRec = adpater.createRecord(addr, commentType.ordinal(), comment);
+			checkedComments = true;
+		}
+		catch (IOException e) {
+			codeMgr.dbError(e);
+		}
+		codeMgr.commentChanged(address, commentType, null, comment);
+	}
+
+	private void updateCommentRecord() {
+		try {
+			CommentsDBAdapter adapter = codeMgr.getCommentAdapter();
 			for (int i = 0; i < CommentsDBAdapter.COMMENT_COL_COUNT; i++) {
 				if (commentRec.getString(i) != null) {
-					updateCommentRecord();
+					adapter.updateRecord(commentRec);
 					return;
 				}
 			}
-			try {
-				codeMgr.getCommentAdapter().deleteRecord(commentRec.getKey());
 
-			}
-			catch (IOException e) {
-				codeMgr.dbError(e);
-			}
+			adapter.deleteRecord(commentRec.getKey());
+		}
+		catch (IOException e) {
+			codeMgr.dbError(e);
 		}
 	}
 
@@ -468,7 +490,7 @@ abstract class CodeUnitDB extends DbObject implements CodeUnit, ProcessorContext
 	@Override
 	public void setProperty(String name, int value) {
 		PropertyMapManager upm = codeMgr.getPropertyMapManager();
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 			IntPropertyMap pm = upm.getIntPropertyMap(name);
 
@@ -489,7 +511,7 @@ abstract class CodeUnitDB extends DbObject implements CodeUnit, ProcessorContext
 	@Override
 	public <T extends Saveable> void setProperty(String name, T value) {
 		PropertyMapManager mgr = codeMgr.getPropertyMapManager();
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 			ObjectPropertyMap<?> pm = mgr.getObjectPropertyMap(name);
 			if (pm == null) {
@@ -509,7 +531,7 @@ abstract class CodeUnitDB extends DbObject implements CodeUnit, ProcessorContext
 	@Override
 	public void setProperty(String name, String value) {
 		PropertyMapManager upm = codeMgr.getPropertyMapManager();
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 			StringPropertyMap pm = upm.getStringPropertyMap(name);
 			if (pm == null) {
@@ -528,7 +550,7 @@ abstract class CodeUnitDB extends DbObject implements CodeUnit, ProcessorContext
 	@Override
 	public void setProperty(String name) {
 		PropertyMapManager upm = codeMgr.getPropertyMapManager();
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 			VoidPropertyMap pm = upm.getVoidPropertyMap(name);
 			if (pm == null) {
@@ -691,26 +713,8 @@ abstract class CodeUnitDB extends DbObject implements CodeUnit, ProcessorContext
 		return (addr == cu.addr) && codeMgr == cu.codeMgr;
 	}
 
-	/**
-	 * Returns a string that represents this code unit with default markup.
-	 * Only the mnemonic and operands are included.
-	 */
 	@Override
 	public abstract String toString();
-
-	DBRecord getCommentRecord() {
-		return commentRec;
-	}
-
-	private void readComments() {
-		try {
-			commentRec = codeMgr.getCommentAdapter().getRecord(addr);
-			checkedComments = true;
-		}
-		catch (IOException e) {
-			codeMgr.dbError(e);
-		}
-	}
 
 	private byte[] populateByteArray() {
 		byte[] localBytes = bytes;
@@ -742,15 +746,6 @@ abstract class CodeUnitDB extends DbObject implements CodeUnit, ProcessorContext
 	private void validateOpIndex(int opIndex) {
 		if (opIndex >= getNumOperands()) {
 			throw new IllegalArgumentException("Invalid operand index [" + opIndex + "] specified");
-		}
-	}
-
-	private void updateCommentRecord() {
-		try {
-			codeMgr.getCommentAdapter().updateRecord(commentRec);
-		}
-		catch (IOException e) {
-			codeMgr.dbError(e);
 		}
 	}
 

@@ -3007,13 +3007,13 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 					return;
 				}
 				commentRec = getCommentAdapter().createRecord(addr, commentType.ordinal(), comment);
-				sendNotification(address, commentType, null, comment);
+				commentChanged(address, commentType, null, comment);
 				return;
 			}
 
 			String oldValue = commentRec.getString(commentType.ordinal());
 			commentRec.setString(commentType.ordinal(), comment);
-			sendNotification(address, commentType, oldValue, comment);
+			commentChanged(address, commentType, oldValue, comment);
 
 			for (int i = 0; i < CommentsDBAdapter.COMMENT_COL_COUNT; i++) {
 				if (commentRec.getString(i) != null) {
@@ -3028,7 +3028,7 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 		}
 	}
 
-	void sendNotification(Address address, CommentType commentType, String oldValue,
+	void commentChanged(Address address, CommentType commentType, String oldValue,
 			String newValue) {
 		createCommentHistoryRecord(address, commentType, oldValue, newValue);
 		program.setChanged(new CommentChangeRecord(commentType, address, oldValue, newValue));

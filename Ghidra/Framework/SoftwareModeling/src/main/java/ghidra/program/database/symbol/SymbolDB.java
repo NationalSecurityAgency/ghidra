@@ -49,6 +49,8 @@ public abstract class SymbolDB extends DbObject implements Symbol {
 	protected SymbolManager symbolMgr;
 	protected Lock lock;
 
+	// Note: These fields are used by read locks and are initialized lazily. This requires the use 
+	// of volatile to ensure thread visibility.
 	private volatile String cachedName;
 	private volatile long cachedNameModCount;
 
@@ -105,7 +107,7 @@ public abstract class SymbolDB extends DbObject implements Symbol {
 
 	@Override
 	public Address getAddress() {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			return address;
 		}
@@ -132,7 +134,7 @@ public abstract class SymbolDB extends DbObject implements Symbol {
 			return name;
 		}
 
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			cachedName = doGetName();
 			cachedNameModCount = symbolMgr.getProgram().getModificationNumber();
@@ -167,7 +169,7 @@ public abstract class SymbolDB extends DbObject implements Symbol {
 
 	@Override
 	public String getName(boolean includeNamespace) {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			String symName = getName();
 			if (includeNamespace) {
@@ -195,7 +197,7 @@ public abstract class SymbolDB extends DbObject implements Symbol {
 
 	@Override
 	public String[] getPath() {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			ArrayList<String> list = new ArrayList<>();
 			fillListWithNamespacePath(getParentNamespace(), list);
@@ -220,7 +222,7 @@ public abstract class SymbolDB extends DbObject implements Symbol {
 	 */
 	@Override
 	public void setSource(SourceType newSource) {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 			symbolMgr.validateSource(getName(), getAddress(), getSymbolType(), newSource);
 			SourceType oldSource = getSource();
@@ -251,7 +253,7 @@ public abstract class SymbolDB extends DbObject implements Symbol {
 
 	@Override
 	public SourceType getSource() {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			if (record == null) {
 				return SourceType.DEFAULT;
@@ -298,7 +300,7 @@ public abstract class SymbolDB extends DbObject implements Symbol {
 		if (newNamespace == null) {
 			newNamespace = symbolMgr.getProgram().getGlobalNamespace();
 		}
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 			checkEditOK();
 
@@ -507,7 +509,7 @@ public abstract class SymbolDB extends DbObject implements Symbol {
 
 	@Override
 	public Symbol getParentSymbol() {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			if (record == null) {
 				return null;
@@ -518,7 +520,7 @@ public abstract class SymbolDB extends DbObject implements Symbol {
 	}
 
 	long getParentID() {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			if (record == null) {
 				return Namespace.GLOBAL_NAMESPACE_ID;
@@ -529,7 +531,7 @@ public abstract class SymbolDB extends DbObject implements Symbol {
 
 	@Override
 	public boolean isGlobal() {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			if (record == null) {
 				return true;
@@ -554,7 +556,7 @@ public abstract class SymbolDB extends DbObject implements Symbol {
 	 * @param value the value to set as symbol data 1.
 	 */
 	public void setDataTypeId(long value) {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 			if (record != null) {
 				record.setLongValue(SymbolDatabaseAdapter.SYMBOL_DATATYPE_COL, value);
@@ -565,7 +567,7 @@ public abstract class SymbolDB extends DbObject implements Symbol {
 	}
 
 	protected void doSetPrimary(boolean primary) {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 			if (record != null) {
 				if (primary) {
@@ -582,7 +584,7 @@ public abstract class SymbolDB extends DbObject implements Symbol {
 	}
 
 	protected boolean doCheckIsPrimary() {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			if (record != null) {
 				return !record.getFieldValue(SymbolDatabaseAdapter.SYMBOL_PRIMARY_COL).isNull();
@@ -594,7 +596,7 @@ public abstract class SymbolDB extends DbObject implements Symbol {
 	@Override
 	public boolean delete() {
 		isDeleting = true;
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			if (refreshIfNeeded() && record != null) {
 				return symbolMgr.doRemoveSymbol(this);
 			}

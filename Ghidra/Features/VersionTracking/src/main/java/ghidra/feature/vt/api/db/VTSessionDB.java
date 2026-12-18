@@ -23,7 +23,8 @@ import ghidra.app.util.task.OpenProgramRequest;
 import ghidra.app.util.task.OpenProgramTask;
 import ghidra.feature.vt.api.correlator.program.ImpliedMatchProgramCorrelator;
 import ghidra.feature.vt.api.correlator.program.ManualMatchProgramCorrelator;
-import ghidra.feature.vt.api.impl.*;
+import ghidra.feature.vt.api.impl.VTEvent;
+import ghidra.feature.vt.api.impl.VersionTrackingChangeRecord;
 import ghidra.feature.vt.api.main.*;
 import ghidra.feature.vt.api.util.VTSessionFileUtil;
 import ghidra.framework.data.DomainObjectAdapterDB;
@@ -95,8 +96,11 @@ public class VTSessionDB extends DomainObjectAdapterDB implements VTSession {
 	private Program sourceProgram;
 	private Program destinationProgram;
 	private Map<Long, VTMatchSetDB> matchSetMap = new HashMap<>();
-	private VTMatchSet manualMatchSet;
-	private VTMatchSet impliedMatchSet;
+
+	// Note: this field is used by read locks and is initialized lazily. These requires the use of
+	// volatile to ensure thread visibility.
+	private volatile VTMatchSet manualMatchSet;
+	private volatile VTMatchSet impliedMatchSet;
 
 	private boolean changeSetsModified = false;
 	private Table propertyTable; // used to retain DB version only
@@ -434,7 +438,7 @@ public class VTSessionDB extends DomainObjectAdapterDB implements VTSession {
 
 	@Override
 	protected void clearCache(boolean all) {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			super.clearCache(all);
 			associationManager.invalidateCache();
 			tagCache.invalidate();
@@ -507,7 +511,7 @@ public class VTSessionDB extends DomainObjectAdapterDB implements VTSession {
 
 	@Override
 	public VTMatchSet createMatchSet(VTProgramCorrelator correlator) {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			long id = matchSetTableAdapter.getNextMatchSetID();
 			return createMatchSet(correlator, id);
 		}
@@ -640,7 +644,7 @@ public class VTSessionDB extends DomainObjectAdapterDB implements VTSession {
 
 	@Override
 	public List<VTMatch> getMatches(VTAssociation association) {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			List<VTMatch> matches = new ArrayList<>();
 			for (VTMatchSet matchSet : matchSetMap.values()) {
 				matches.addAll(matchSet.getMatches(association));
@@ -666,39 +670,18 @@ public class VTSessionDB extends DomainObjectAdapterDB implements VTSession {
 
 	@Override
 	public VTMatchSet getManualMatchSet() {
-		try (Closeable c = lock.read()) {
-			if (manualMatchSet == null) {
-				manualMatchSet = findMatchSet(ManualMatchProgramCorrelator.class.getName());
-			}
-			return manualMatchSet;
-		}
+		return manualMatchSet;
 	}
 
 	@Override
 	public VTMatchSet getImpliedMatchSet() {
-		try (Closeable c = lock.read()) {
-			if (impliedMatchSet == null) {
-				impliedMatchSet = findMatchSet(ImpliedMatchProgramCorrelator.class.getName());
-			}
-			return impliedMatchSet;
-		}
-	}
-
-	private VTMatchSet findMatchSet(String correlatorClassName) {
-		for (VTMatchSet matchSet : matchSetMap.values()) {
-			VTProgramCorrelatorInfo info = matchSet.getProgramCorrelatorInfo();
-			String matchSetCorrelatorClassName = info.getCorrelatorClassName();
-			if (correlatorClassName.equals(matchSetCorrelatorClassName)) {
-				return matchSet;
-			}
-		}
-		return null;
+		return impliedMatchSet;
 	}
 
 	@Override
 	public void deleteMatchTag(VTMatchTag tag) {
 		String tagName = tag.getName();
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			VTMatchTagDB tagDB = getMatchTagDB(tagName);
 			if (tagDB == null) {
 				return; // not sure if this can happen
@@ -718,7 +701,7 @@ public class VTSessionDB extends DomainObjectAdapterDB implements VTSession {
 	@Override
 	public VTMatchTagDB createMatchTag(String tagName) {
 		VTMatchTagDB matchTag = null;
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			matchTag = getMatchTagDB(tagName);
 			if (matchTag != null) {
 				return matchTag;
@@ -753,7 +736,7 @@ public class VTSessionDB extends DomainObjectAdapterDB implements VTSession {
 	@Override
 	public Set<VTMatchTag> getMatchTags() {
 		Set<VTMatchTag> tags = new HashSet<>();
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			RecordIterator records = matchTagAdapter.getRecords();
 			while (records.hasNext()) {
 				DBRecord record = records.next();

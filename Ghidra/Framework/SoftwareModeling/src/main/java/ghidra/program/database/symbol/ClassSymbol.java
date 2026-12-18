@@ -27,7 +27,9 @@ import ghidra.util.Lock.Closeable;
  */
 public class ClassSymbol extends SymbolDB {
 
-	private GhidraClassDB ghidraClass;
+	// Note: this field is used by read locks and is initialized lazily. This requires the use of
+	// volatile to ensure thread visibility.
+	private volatile GhidraClassDB ghidraClass;
 
 	/**
 	 * Construct a Ghidra Class symbol from an existing symbol record
@@ -45,7 +47,7 @@ public class ClassSymbol extends SymbolDB {
 
 	@Override
 	public GhidraClass getObject() {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			if (!refreshIfNeeded()) {
 				return null;
 			}

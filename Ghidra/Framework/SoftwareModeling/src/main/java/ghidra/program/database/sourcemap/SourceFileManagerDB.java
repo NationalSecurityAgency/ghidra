@@ -22,8 +22,8 @@ import db.*;
 import db.util.ErrorHandler;
 import ghidra.framework.data.OpenMode;
 import ghidra.framework.store.LockException;
-import ghidra.program.database.ProgramDBModule;
 import ghidra.program.database.ProgramDB;
+import ghidra.program.database.ProgramDBModule;
 import ghidra.program.database.map.AddressMapDB;
 import ghidra.program.model.address.*;
 import ghidra.program.model.mem.MemoryBlock;
@@ -48,8 +48,10 @@ public class SourceFileManagerDB implements SourceFileManager, ProgramDBModule, 
 
 	protected final Lock lock;
 
-	private Long lastKey;
-	private SourceFile lastSourceFile;
+	// Note: These fields are used by read locks and are initialized lazily. This requires the use 
+	// of volatile to ensure thread visibility.
+	private volatile Long lastKey;
+	private volatile SourceFile lastSourceFile;
 
 	/**
 	 * Constructor
@@ -101,7 +103,7 @@ public class SourceFileManagerDB implements SourceFileManager, ProgramDBModule, 
 
 		AddressRange.checkValidRange(start, end);
 		AddressRange rangeToDelete = new AddressRangeImpl(start, end);
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 
 			RecordIterator recIter = sourceMapTableAdapter.getSourceMapRecordIterator(end, false);
 			boolean sourceMapChanged = false;
@@ -195,7 +197,7 @@ public class SourceFileManagerDB implements SourceFileManager, ProgramDBModule, 
 			return; // nothing to do
 		}
 
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			Address rangeToMoveEnd = fromAddr.addNoWrap(length - 1);
 			AddressRange rangeToMove = new AddressRangeImpl(fromAddr, rangeToMoveEnd);
 			RecordIterator recIter =
@@ -298,7 +300,7 @@ public class SourceFileManagerDB implements SourceFileManager, ProgramDBModule, 
 	public boolean addSourceFile(SourceFile sourceFile) throws LockException {
 		Objects.requireNonNull(sourceFile, "sourceFile cannot be null");
 		program.checkExclusiveAccess();
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			Long key = getKeyForSourceFile(sourceFile);
 			if (key != null) {
 				return false;
@@ -319,7 +321,7 @@ public class SourceFileManagerDB implements SourceFileManager, ProgramDBModule, 
 		Objects.requireNonNull(sourceFile, "sourceFile cannot be null");
 		boolean mapChanged = false;
 		program.checkExclusiveAccess();
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			Long key = getKeyForSourceFile(sourceFile);
 			if (key == null) {
 				return false;
@@ -350,7 +352,7 @@ public class SourceFileManagerDB implements SourceFileManager, ProgramDBModule, 
 
 		List<SourceMapEntry> sourceMapEntries = new ArrayList<>();
 
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			RecordIterator recIter = sourceMapTableAdapter.getSourceMapRecordIterator(addr, false);
 			boolean foundNonZeroLength = false;
 			while (recIter.hasPrevious()) {
@@ -399,7 +401,7 @@ public class SourceFileManagerDB implements SourceFileManager, ProgramDBModule, 
 		}
 		program.checkExclusiveAccess();
 
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			Long sourceFileId = getKeyForSourceFile(sourceFile);
 			if (sourceFileId == null) {
 				throw new IllegalArgumentException(
@@ -467,7 +469,7 @@ public class SourceFileManagerDB implements SourceFileManager, ProgramDBModule, 
 		if (addrs == null || addrs.isEmpty()) {
 			return false;
 		}
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			for (AddressRangeIterator rangeIter = addrs.getAddressRanges(); rangeIter.hasNext();) {
 				AddressRange r = rangeIter.next();
 				RecordIterator recIter =
@@ -505,7 +507,7 @@ public class SourceFileManagerDB implements SourceFileManager, ProgramDBModule, 
 	@Override
 	public List<SourceFile> getMappedSourceFiles() {
 		List<SourceFile> sourceFiles = new ArrayList<>();
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			for (RecordIterator sourceFileRecordIter =
 				sourceFileTableAdapter.getRecords(); sourceFileRecordIter
 						.hasNext();) {
@@ -528,7 +530,7 @@ public class SourceFileManagerDB implements SourceFileManager, ProgramDBModule, 
 	@Override
 	public List<SourceFile> getAllSourceFiles() {
 		List<SourceFile> sourceFiles = new ArrayList<>();
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			for (RecordIterator recordIter = sourceFileTableAdapter.getRecords(); recordIter
 					.hasNext();) {
 				updateLastSourceFileAndLastKey(recordIter.next());
@@ -546,7 +548,7 @@ public class SourceFileManagerDB implements SourceFileManager, ProgramDBModule, 
 			throws LockException {
 		program.checkExclusiveAccess();
 
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			Long srcKey = getKeyForSourceFile(source);
 			if (srcKey == null) {
 				throw new IllegalArgumentException(
@@ -589,7 +591,7 @@ public class SourceFileManagerDB implements SourceFileManager, ProgramDBModule, 
 		if (sourceFile == null) {
 			return false;
 		}
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			return getKeyForSourceFile(sourceFile) != null;
 		}
 
@@ -608,7 +610,7 @@ public class SourceFileManagerDB implements SourceFileManager, ProgramDBModule, 
 			throw new IllegalArgumentException("maxLine cannot be less than minLine");
 		}
 		List<SourceMapEntry> entries = new ArrayList<>();
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			Long key = getKeyForSourceFile(sourceFile);
 			if (key == null) {
 				return entries;
@@ -633,7 +635,7 @@ public class SourceFileManagerDB implements SourceFileManager, ProgramDBModule, 
 	public boolean removeSourceMapEntry(SourceMapEntry entry) throws LockException {
 		Objects.requireNonNull(entry, "entry cannot be null");
 		program.checkExclusiveAccess();
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			RecordIterator recIter =
 				sourceMapTableAdapter.getSourceMapRecordIterator(entry.getBaseAddress(), true);
 			while (recIter.hasNext()) {
@@ -663,7 +665,7 @@ public class SourceFileManagerDB implements SourceFileManager, ProgramDBModule, 
 	}
 
 	SourceFile getSourceFile(long key) {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			return getSourceFileFromKey(key);
 		}
 	}

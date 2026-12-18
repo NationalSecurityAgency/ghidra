@@ -45,7 +45,7 @@ class DataComponent extends DataDB {
 	 * This can result in what would appear to be overlapping components with the same overset.
 	 * @param codeMgr the code manager.
 	 * @param address the address of the data component
-	 * @param addr the convert address long value
+	 * @param addr the converted address long value
 	 * @param parent the DataDB object that contains this component.
 	 * @param component the DataTypeComponent for this DataComponent.
 	 */
@@ -67,9 +67,8 @@ class DataComponent extends DataDB {
 	/**
 	 * Constructs a new {@link DataComponent} for an {@link Array} element.
 	 * @param codeMgr the code manager.
-	 * @param componentCache data component cache
 	 * @param address the address of the data component
-	 * @param addr the convert address long value
+	 * @param addr the converted address long value
 	 * @param parent the DataDB object that contains this component.
 	 * @param array the array containing this component.
 	 * @param ordinal the array index for this component.
@@ -132,16 +131,17 @@ class DataComponent extends DataDB {
 	@Override
 	public int[] getComponentPath() {
 		if (path == null) {
-			path = new int[level];
+			int[] newPath = new int[level];
 			int parentLevel = level - 1;
-			path[parentLevel--] = indexInParent;
+			newPath[parentLevel--] = indexInParent;
 
 			Data parentData = parent;
 			while (parentData instanceof DataComponent) {
 				DataComponent dc = (DataComponent) parentData;
-				path[parentLevel--] = dc.indexInParent;
+				newPath[parentLevel--] = dc.indexInParent;
 				parentData = dc.parent;
 			}
+			path = newPath;
 		}
 		return path;
 	}
@@ -171,7 +171,7 @@ class DataComponent extends DataDB {
 	}
 
 	private String getComponentName(String parentPath) {
-		StringBuffer stringBuffer = new StringBuffer();
+		StringBuilder stringBuffer = new StringBuilder();
 		if (parentPath != null && parentPath.length() > 0) {
 			stringBuffer.append(parentPath);
 			if (component != null) { // not an array?
@@ -234,7 +234,7 @@ class DataComponent extends DataDB {
 
 	@Override
 	public int getBytes(byte[] b, int off) {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			return parent.getBytes(b, this.offset + off);
 		}
@@ -242,7 +242,7 @@ class DataComponent extends DataDB {
 
 	@Override
 	public byte[] getBytes() throws MemoryAccessException {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			byte[] b = new byte[length];
 			if (parent.getBytes(b, this.offset) != length) {
@@ -254,7 +254,7 @@ class DataComponent extends DataDB {
 
 	@Override
 	public byte getByte(int n) throws MemoryAccessException {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			return parent.getByte(this.offset + n);
 		}

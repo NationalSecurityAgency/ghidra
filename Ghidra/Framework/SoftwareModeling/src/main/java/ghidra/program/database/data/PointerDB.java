@@ -38,12 +38,14 @@ class PointerDB extends DataTypeDB implements Pointer {
 
 	private PointerDBAdapter adapter;
 
-	private String displayName; // lazy initialization
+	// Note: this field is used by read locks and is initialized lazily. This requires the use of
+	// volatile to ensure thread visibility.
+	private volatile String displayName; // lazy initialization
 
 	/**
 	 * <code>isEquivalentActive</code> is used to break cyclical recursion when
 	 * performing an {@link #isEquivalent(DataType)} checks on pointers which must
-	 * also check the base datatype equivelency.
+	 * also check the base datatype equivalency.
 	 */
 	private ThreadLocal<Boolean> isEquivalentActive = ThreadLocal.withInitial(() -> Boolean.FALSE);
 
@@ -82,7 +84,7 @@ class PointerDB extends DataTypeDB implements Pointer {
 
 	@Override
 	public DataType getDataType() {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			return dataMgr.getDataType(record.getLongValue(PointerDBAdapter.PTR_DT_ID_COL));
 		}
@@ -138,7 +140,7 @@ class PointerDB extends DataTypeDB implements Pointer {
 		if (localDisplayName != null && !needsRefreshing()) {
 			return localDisplayName;
 		}
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			if (displayName == null) {
 				// NOTE: Pointer display name only specifies length if null base type
@@ -159,7 +161,7 @@ class PointerDB extends DataTypeDB implements Pointer {
 
 	@Override
 	public String getMnemonic(Settings settings) {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			DataType dataType = getDataType();
 			if (dataType == null || dataType == DataType.DEFAULT) {
@@ -171,7 +173,7 @@ class PointerDB extends DataTypeDB implements Pointer {
 
 	@Override
 	public boolean hasLanguageDependantLength() {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			return record.getByteValue(PointerDBAdapter.PTR_LENGTH_COL) <= 0;
 		}
@@ -179,7 +181,7 @@ class PointerDB extends DataTypeDB implements Pointer {
 
 	@Override
 	public int getLength() {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			int len = record.getByteValue(PointerDBAdapter.PTR_LENGTH_COL);
 			if (len <= 0) {
@@ -197,9 +199,9 @@ class PointerDB extends DataTypeDB implements Pointer {
 
 	@Override
 	public String getDescription() {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
-			StringBuffer sbuf = new StringBuffer();
+			StringBuilder sbuf = new StringBuilder();
 			if (!hasLanguageDependantLength()) {
 				sbuf.append(Integer.toString(getLength() * 8));
 				sbuf.append("-bit ");
@@ -221,7 +223,7 @@ class PointerDB extends DataTypeDB implements Pointer {
 
 	@Override
 	public Object getValue(MemBuffer buf, Settings settings, int length) {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			return PointerDataType.getAddressValue(buf, getLength(), settings);
 		}
@@ -242,7 +244,7 @@ class PointerDB extends DataTypeDB implements Pointer {
 
 	@Override
 	public String getRepresentation(MemBuffer buf, Settings settings, int length) {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 
 			Address addr = (Address) getValue(buf, settings, length);
@@ -328,7 +330,7 @@ class PointerDB extends DataTypeDB implements Pointer {
 			return;
 		}
 		DataTypeUtilities.checkValidReplacement(oldDt, newDt);
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 			if (getDataType() == oldDt) {
 				if (newDt == this) {
@@ -381,7 +383,7 @@ class PointerDB extends DataTypeDB implements Pointer {
 		if (deleting) {
 			return;
 		}
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 			if (dt == getDataType()) {
 				dataMgr.addDataTypeToDelete(this, key);
@@ -417,7 +419,7 @@ class PointerDB extends DataTypeDB implements Pointer {
 		if (deleting) {
 			return;
 		}
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 			if (dt == getDataType()) {
 				String myOldName = getOldName();

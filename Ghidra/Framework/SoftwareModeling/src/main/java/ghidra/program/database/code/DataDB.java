@@ -37,7 +37,7 @@ import ghidra.util.Msg;
 
 /**
  * Database implementation for the Data interface.
- *
+ * <p>
  * NOTE!! DataComponents only have a unique key within its parent Struct/Array.  This places a constraint on
  * the use of the key field and getKey() method on the underlying classes CodeUnitDB and DataDB.
  * The CodeUnit key should only be used for managing an object cache.  The addr field should be used within
@@ -53,12 +53,12 @@ class DataDB extends CodeUnitDB implements Data {
 
 	protected ProgramDataTypeManager dataMgr;
 
-	private Boolean hasMutabilitySetting;
-
 	private static final int[] EMPTY_PATH = new int[0];
 
-	// data components are keyed on index in parent (i.e., ordinal)
-	private DbCache<DataComponent> componentCache = null;
+	// Note: These fields are used by read locks and are initialized lazily. This requires the use 
+	// of volatile to ensure thread visibility.
+	private volatile DbCache<DataComponent> componentCache = null;
+	private volatile Boolean hasMutabilitySetting;
 
 	/**
 	 * Constructs a new DataDB object
@@ -148,43 +148,47 @@ class DataDB extends CodeUnitDB implements Data {
 
 	@Override
 	public int getLength() {
-		if (length == -1) {
-			computeLength();
+		try (Closeable _ = lock.read()) {
+			refreshIfNeeded();
+			if (length == -1) {
+				length = computeLength();
+			}
+			return length;
 		}
-		return length;
 	}
 
-	private void computeLength() {
+	private int computeLength() {
+
 		// NOTE: Data intentionally does not use aligned-length
-		length = dataType.getLength();
+		int newLength = dataType.getLength();
 
 		// undefined will never change their size
 		if (dataType instanceof Undefined) {
-			return;
+			return newLength;
 		}
 
-		if (length < 1) {
-			length = codeMgr.getLength(address);
+		if (newLength < 1) {
+			newLength = codeMgr.getLength(address);
 		}
-		if (length <= 0) {
-			length = 1;
+		if (newLength <= 0) {
+			newLength = 1;
 		}
 
 		// no need to do all that follow on checking when length == 1
-		if (length == 1) {
-			return;
+		if (newLength == 1) {
+			return newLength;
 		}
 
-		// FIXME Trying to get Data to display for External.
+		// Fix me: Trying to get Data to display for External.
 		if (address.isExternalAddress()) {
-			return;
+			return newLength;
 		}
 
 		Memory mem = program.getMemory();
 		Address endAddress = null;
 		boolean noEndAddr = false;
 		try {
-			endAddress = address.addNoWrap(length - 1);
+			endAddress = address.addNoWrap(newLength - 1);
 		}
 		catch (AddressOverflowException ex) {
 			noEndAddr = true;
@@ -194,10 +198,10 @@ class DataDB extends CodeUnitDB implements Data {
 			MemoryBlock block = mem.getBlock(address);
 			if (block != null) {
 				endAddress = block.getEnd();
-				length = (int) endAddress.subtract(address) + 1;
+				newLength = (int) endAddress.subtract(address) + 1;
 			}
 			else {
-				length = 1; // ?? what should this be?
+				newLength = 1; // ?? what should this be?
 			}
 		}
 
@@ -205,7 +209,7 @@ class DataDB extends CodeUnitDB implements Data {
 		// the length restricted by the following instruction/data item, assume
 		// the createData method stopped fixed code units that won't fit from being added
 		//
-		// TODO: If the data organization for a program changes, for example a long was 32-bits
+		// If the data organization for a program changes, for example a long was 32-bits
 		//       and is changed to 64-bits, that could cause an issue.
 		//       If the data organization changing could be detected, this could be done.
 		//
@@ -217,8 +221,10 @@ class DataDB extends CodeUnitDB implements Data {
 		// see if the datatype length is restricted by a following code unit
 		Address nextAddr = codeMgr.getDefinedAddressAfter(address, endAddress);
 		if (nextAddr != null && nextAddr.compareTo(endAddress) <= 0) {
-			length = (int) nextAddr.subtract(address);
+			newLength = (int) nextAddr.subtract(address);
 		}
+
+		return newLength;
 	}
 
 	@Override
@@ -481,7 +487,7 @@ class DataDB extends CodeUnitDB implements Data {
 				return (dtc != null) ? getComponent(dtc.getOrdinal()) : null;
 			}
 			else if (baseDataType instanceof Union) {
-				// TODO: Returning anything is potentially bad
+				// Note: Returning anything is potentially bad
 				//return getComponent(0);
 			}
 			return null;

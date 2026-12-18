@@ -29,15 +29,15 @@ import ghidra.util.exception.DuplicateNameException;
 
 /**
  * Database implementation of an Array data type.
- *
- *
  */
 class ArrayDB extends DataTypeDB implements Array {
 
 	private ArrayDBAdapter adapter;
 
-	private int elementLength = -1; // lazy initialization
-	private String displayName; // lazy initialization
+	// Note: These fields are used by read locks and are initialized lazily. This requires the use 
+	// of volatile to ensure thread visibility.
+	private volatile int elementLength = -1;
+	private volatile String displayName;
 
 	/**
 	 * Constructor
@@ -97,7 +97,7 @@ class ArrayDB extends DataTypeDB implements Array {
 		if (localDisplayName != null && !needsRefreshing()) {
 			return localDisplayName;
 		}
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			if (displayName == null) {
 				displayName = DataTypeUtilities.getDisplayName(this, false);
@@ -143,7 +143,7 @@ class ArrayDB extends DataTypeDB implements Array {
 
 	@Override
 	public DataType getDataType() {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			long dataTypeID = record.getLongValue(ArrayDBAdapter.ARRAY_DT_ID_COL);
 			DataType dt = dataMgr.getDataType(dataTypeID);
@@ -171,7 +171,7 @@ class ArrayDB extends DataTypeDB implements Array {
 
 	@Override
 	public int getElementLength() {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			DataType dt = getDataType();
 			if (elementLength < 0) {
@@ -258,7 +258,7 @@ class ArrayDB extends DataTypeDB implements Array {
 			return;
 		}
 		DataTypeUtilities.checkValidReplacement(oldDt, newDt);
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 			if (oldDt == getDataType()) {
 				if (newDt == this || newDt.getLength() < 0) {
@@ -335,7 +335,7 @@ class ArrayDB extends DataTypeDB implements Array {
 		if (deleting) {
 			return;
 		}
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 			if (dt == getDataType() && dt.getLength() > 0) {
 				elementLength = -1;
@@ -349,7 +349,7 @@ class ArrayDB extends DataTypeDB implements Array {
 		if (deleting) {
 			return;
 		}
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 			if (dt == getDataType()) {
 				notifyAlignmentChanged(true);
@@ -382,7 +382,7 @@ class ArrayDB extends DataTypeDB implements Array {
 		if (deleting) {
 			return;
 		}
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 			if (dt == getDataType()) {
 				elementLength = -1;
@@ -397,7 +397,7 @@ class ArrayDB extends DataTypeDB implements Array {
 		if (deleting) {
 			return;
 		}
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 			String myOldName = getOldName();
 			if (dt == getDataType()) {

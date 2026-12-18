@@ -33,8 +33,11 @@ import ghidra.util.Lock.Closeable;
 class UnionDB extends CompositeDB implements UnionInternal {
 
 	private int unionLength;
-	private int unionAlignment;  // reflects stored alignment, -1 if not yet stored
-	private int computedAlignment = -1; // lazy, cached alignment, -1 if not yet computed
+
+	// Note: These fields are used by read locks and are initialized lazily. This requires the use 
+	// of volatile to ensure thread visibility.
+	private volatile int unionAlignment;  // reflects stored alignment, -1 if not yet stored
+	private volatile int computedAlignment = -1; // lazy, cached alignment, -1 if not yet computed
 
 	private List<DataTypeComponentDB> components;
 
@@ -84,7 +87,7 @@ class UnionDB extends CompositeDB implements UnionInternal {
 	@Override
 	public DataTypeComponent add(DataType dataType, int length, String componentName,
 			String comment) throws IllegalArgumentException {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 			getComputedAlignment(true); // ensure previous alignment has been stored
 			DataTypeComponent dtc = doAdd(dataType, length, componentName, comment, true);
@@ -144,7 +147,7 @@ class UnionDB extends CompositeDB implements UnionInternal {
 	@Override
 	public DataTypeComponent insert(int ordinal, DataType dataType, int length, String name,
 			String comment) throws IllegalArgumentException {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 			dataType = validateDataType(dataType);
 
@@ -194,7 +197,7 @@ class UnionDB extends CompositeDB implements UnionInternal {
 
 	@Override
 	public void delete(int ordinal) {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 
 			getComputedAlignment(true); // ensure previous alignment has been stored
@@ -225,7 +228,7 @@ class UnionDB extends CompositeDB implements UnionInternal {
 			return;
 		}
 
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 
 			if (isPackingEnabled()) {
@@ -363,7 +366,7 @@ class UnionDB extends CompositeDB implements UnionInternal {
 
 	@Override
 	public boolean isPartOf(DataType dataType) {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			if (equals(dataType)) {
 				return true;
@@ -385,7 +388,7 @@ class UnionDB extends CompositeDB implements UnionInternal {
 
 	@Override
 	public int getNumComponents() {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			return components.size();
 		}
@@ -398,7 +401,7 @@ class UnionDB extends CompositeDB implements UnionInternal {
 
 	@Override
 	public DataTypeComponentDB getDefinedComponent(int index) throws IndexOutOfBoundsException {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			if (index < 0 || index >= components.size()) {
 				throw new IndexOutOfBoundsException(index);
@@ -414,7 +417,7 @@ class UnionDB extends CompositeDB implements UnionInternal {
 
 	@Override
 	public DataTypeComponentDB[] getComponents() {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			return components.toArray(new DataTypeComponentDB[components.size()]);
 		}
@@ -452,12 +455,12 @@ class UnionDB extends CompositeDB implements UnionInternal {
 
 	@Override
 	public boolean isZeroLength() {
-		return unionLength == 0;
+		return lock.withRead(() -> unionLength == 0);
 	}
 
 	@Override
 	public int getLength() {
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			if (unionLength == 0) {
 				return 1; // positive length required
@@ -508,7 +511,7 @@ class UnionDB extends CompositeDB implements UnionInternal {
 		if (dt instanceof BitFieldDataType) {
 			return; // unsupported
 		}
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 			if (isPackingEnabled()) {
 				repack(true, true);
@@ -524,7 +527,7 @@ class UnionDB extends CompositeDB implements UnionInternal {
 		if (dt instanceof BitFieldDataType) {
 			return; // unsupported
 		}
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 			boolean changed = false;
 			for (DataTypeComponentDB dtc : components) {
@@ -623,7 +626,7 @@ class UnionDB extends CompositeDB implements UnionInternal {
 	 */
 	@Override
 	protected boolean repack(boolean isAutoChange, boolean notify) {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 
 			int oldLength = unionLength;
@@ -682,7 +685,7 @@ class UnionDB extends CompositeDB implements UnionInternal {
 		if (deleting) {
 			return;
 		}
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 			boolean changed = false;
 			for (int i = components.size() - 1; i >= 0; i--) { // reverse order
@@ -798,7 +801,7 @@ class UnionDB extends CompositeDB implements UnionInternal {
 			return;
 		}
 		DataTypeUtilities.checkValidReplacement(oldDt, newDt);
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 			DataType replacementDt = newDt;
 			try {

@@ -37,7 +37,7 @@ abstract class DataTypeDB extends DbObject implements DataType {
 
 	protected DBRecord record;
 	protected final DataTypeManagerDB dataMgr;
-	protected volatile Settings defaultSettings;
+
 	private final static SettingsDefinition[] EMPTY_DEFINITIONS = new SettingsDefinition[0];
 	private final static TypeDefSettingsDefinition[] EMPTY_TYPEDEF_DEFINITIONS =
 		new TypeDefSettingsDefinition[0];
@@ -45,6 +45,10 @@ abstract class DataTypeDB extends DbObject implements DataType {
 	protected boolean deleting;
 	protected boolean pointerPostResolveRequired;
 	protected Lock lock;
+
+	// Note: These fields are used by read locks and are initialized lazily. This requires the use 
+	// of volatile to ensure thread visibility.
+	protected volatile Settings defaultSettings;
 	private volatile String name;
 	private volatile Category category;
 
@@ -68,8 +72,8 @@ abstract class DataTypeDB extends DbObject implements DataType {
 	/**
 	 * Clears the current name so that the next invocation of {@link #getName()} will
 	 * force its update via {@link #doGetName()}.  It is important that {@link #doGetName()}
-	 * does not get invoked during a {@link #refresh()} to avoid problematic recursion during the
-	 * refresh caused by recursive use of {@link #refreshIfNeeded()} on the same object.
+	 * does not get invoked during a {@link #refresh(DBRecord)} to avoid problematic recursion 
+	 * during the refresh caused by recursive use of {@link #refreshIfNeeded()} on the same object.
 	 * <P>
 	 * NOTE: This must only be invoked while in a locked-state
 	 */
@@ -81,18 +85,22 @@ abstract class DataTypeDB extends DbObject implements DataType {
 	 * Subclasses implement this to either read the name from the database record or compute if it
 	 * is a derived name such as a pointer or array. Implementers can assume that the database lock
 	 * will be acquired when this method is called.
+	 * @return the name
 	 */
 	protected abstract String doGetName();
 
 	/**
 	 * Subclasses implement this to read the category path from the database record.Implementers can
 	 * assume that the database lock will be acquired when this method is called.
+	 * @return the ID
 	 */
 	protected abstract long doGetCategoryID();
 
 	/**
 	 * Subclasses implement this to update the category path ID to the database. Implementers can
 	 * assume that the database lock will be acquired when this method is called.
+	 * @param categoryID the ID
+	 * @throws IOException if there is an IOException
 	 */
 	protected abstract void doSetCategoryPathRecord(long categoryID) throws IOException;
 
@@ -101,6 +109,8 @@ abstract class DataTypeDB extends DbObject implements DataType {
 	 * database lock will be acquired when this method is called.
 	 * 
 	 * @param newName new data type name
+	 * @throws IOException if there is an IOException
+	 * @throws InvalidNameException if the name is invalid
 	 */
 	protected abstract void doSetNameRecord(String newName)
 			throws IOException, InvalidNameException;
@@ -108,12 +118,14 @@ abstract class DataTypeDB extends DbObject implements DataType {
 	/**
 	 * Subclasses implement this to read the source archive id from the record. Implementers can
 	 * assume that the database lock will be acquired when this method is called.
+	 * @return the ID
 	 */
 	protected abstract UniversalID getSourceArchiveID();
 
 	/**
 	 * Subclasses implement this to update the source archive id from the record. Implementers can
 	 * assume that the database lock will be acquired when this method is called.
+	 * @param id the ID
 	 */
 	protected abstract void setSourceArchiveID(UniversalID id);
 
@@ -160,7 +172,7 @@ abstract class DataTypeDB extends DbObject implements DataType {
 		if (n != null && !needsRefreshing()) {
 			return n;
 		}
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			if (name == null) {
 				name = doGetName();
@@ -194,7 +206,7 @@ abstract class DataTypeDB extends DbObject implements DataType {
 		if (localDefaultSettings != null && !needsRefreshing()) {
 			return localDefaultSettings;
 		}
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			if (refreshIfNeeded()) {
 				defaultSettings = doGetDefaultSettings();
 			}
@@ -292,7 +304,7 @@ abstract class DataTypeDB extends DbObject implements DataType {
 		if (cat != null && !needsRefreshing()) {
 			return cat.getCategoryPath();
 		}
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			refreshIfNeeded();
 			if (category == null) {
 				category = dataMgr.getCategory(doGetCategoryID());
@@ -311,7 +323,7 @@ abstract class DataTypeDB extends DbObject implements DataType {
 
 	@Override
 	public void setName(String newName) throws InvalidNameException, DuplicateNameException {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 			if (getName().equals(newName)) {
 				return;
@@ -344,7 +356,7 @@ abstract class DataTypeDB extends DbObject implements DataType {
 
 	@Override
 	public void setCategoryPath(CategoryPath path) throws DuplicateNameException {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 			if (getCategoryPath().equals(path)) {
 				return;
@@ -379,7 +391,7 @@ abstract class DataTypeDB extends DbObject implements DataType {
 	@Override
 	public void setNameAndCategory(CategoryPath path, String name)
 			throws InvalidNameException, DuplicateNameException {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			checkDeleted();
 			DataType dt = dataMgr.getDataType(path, name);
 			if (dt != null) {
@@ -390,14 +402,12 @@ abstract class DataTypeDB extends DbObject implements DataType {
 					"DataType named " + name + " already exists in category " + path.getPath());
 			}
 
-			// generate a name that would not cause a duplicate in either the current path
-			// or
+			// generate a name that would not cause a duplicate in either the current path or
 			// the new path. Use the new name if possible.
 			String uniqueName = dataMgr.getTemporaryUniqueName(path, getCategoryPath(), name);
 			doSetName(uniqueName);
 
-			// set the path - this is guaranteed to work since we make a name that won't
-			// conflict
+			// set the path - this is guaranteed to work since we make a name that won't conflict
 			doSetCategoryPath(path);
 
 			// now, if necessary, rename it to the desired name - guaranteed to work since

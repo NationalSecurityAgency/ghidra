@@ -42,7 +42,10 @@ class CategoryDB extends DbObject implements Category {
 	private LazyLoadingCachingMap<String, CategoryDB> subcategoryMap;
 	private LazyLoadingCachingMap<String, DataType> dataTypeMap;
 	private ConflictMap conflictMap;
-	private CategoryPath categoryPath;
+
+	// Note: this field is used by read locks and is initialized lazily. This requires the use of
+	// volatile to ensure thread visibility.
+	private volatile CategoryPath categoryPath;
 
 	/**
 	 * Category Constructor
@@ -78,7 +81,7 @@ class CategoryDB extends DbObject implements Category {
 		if (localCategoryPath != null && !needsRefreshing()) {
 			return localCategoryPath;
 		}
-		try (Closeable c = mgr.lock.read()) {
+		try (Closeable _ = mgr.lock.read()) {
 			if (!refreshIfNeeded() || isRoot()) {
 				categoryPath = CategoryPath.ROOT;
 			}
@@ -116,9 +119,6 @@ class CategoryDB extends DbObject implements Category {
 		return true;
 	}
 
-	/**
-	 * @see ghidra.program.model.data.Category#getName()
-	 */
 	@Override
 	public String getName() {
 		validate(mgr.lock);
@@ -128,13 +128,10 @@ class CategoryDB extends DbObject implements Category {
 		return name;
 	}
 
-	/**
-	 * @see ghidra.program.model.data.Category#setName(java.lang.String)
-	 */
 	@Override
 	public void setName(String newName) throws InvalidNameException, DuplicateNameException {
 		testName(newName);
-		try (Closeable c = mgr.lock.write()) {
+		try (Closeable _ = mgr.lock.write()) {
 			checkDeleted();
 			CategoryPath oldPath = getCategoryPath();
 			if (isRoot()) {
@@ -192,9 +189,6 @@ class CategoryDB extends DbObject implements Category {
 		return map;
 	}
 
-	/**
-	 * @see ghidra.program.model.data.Category#getCategories()
-	 */
 	@Override
 	public Category[] getCategories() {
 		validate(mgr.lock);
@@ -202,9 +196,6 @@ class CategoryDB extends DbObject implements Category {
 		return categories.toArray(new Category[categories.size()]);
 	}
 
-	/**
-	 * @see ghidra.program.model.data.Category#getDataTypes()
-	 */
 	@Override
 	public DataType[] getDataTypes() {
 		validate(mgr.lock);
@@ -212,12 +203,9 @@ class CategoryDB extends DbObject implements Category {
 		return dataTypes.toArray(new DataType[dataTypes.size()]);
 	}
 
-	/**
-	 * @see ghidra.program.model.data.Category#addDataType(ghidra.program.model.data.DataType, ghidra.program.model.data.DataTypeConflictHandler)
-	 */
 	@Override
 	public DataType addDataType(DataType dt, DataTypeConflictHandler handler) {
-		try (Closeable c = mgr.lock.write()) {
+		try (Closeable _ = mgr.lock.write()) {
 			checkDeleted();
 			if (!getCategoryPath().equals(dt.getCategoryPath())) {
 				dt = dt.clone(mgr);
@@ -233,18 +221,12 @@ class CategoryDB extends DbObject implements Category {
 		}
 	}
 
-	/**
-	 * @see ghidra.program.model.data.Category#getCategory(java.lang.String)
-	 */
 	@Override
 	public CategoryDB getCategory(String subcategoryName) {
 		validate(mgr.lock);
 		return subcategoryMap.get(subcategoryName);
 	}
 
-	/**
-	 * @see ghidra.program.model.data.Category#getDataType(java.lang.String)
-	 */
 	@Override
 	public DataType getDataType(String dataTypeName) {
 		validate(mgr.lock);
@@ -257,13 +239,10 @@ class CategoryDB extends DbObject implements Category {
 		}
 	}
 
-	/**
-	 * @see ghidra.program.model.data.Category#createCategory(java.lang.String)
-	 */
 	@Override
 	public Category createCategory(String categoryName) throws InvalidNameException {
 		testName(categoryName);
-		try (Closeable c = mgr.lock.write()) {
+		try (Closeable _ = mgr.lock.write()) {
 			checkDeleted();
 			CategoryDB cat = mgr.createCategoryDB(this, categoryName);
 			return cat;
@@ -276,7 +255,7 @@ class CategoryDB extends DbObject implements Category {
 
 	@Override
 	public boolean removeCategory(String categoryName, TaskMonitor monitor) {
-		try (Closeable c1 = mgr.lock.write()) {
+		try (Closeable _ = mgr.lock.write()) {
 			checkDeleted();
 			CategoryDB c = getCategory(categoryName);
 			if (c == null) {
@@ -315,7 +294,7 @@ class CategoryDB extends DbObject implements Category {
 
 	@Override
 	public boolean removeEmptyCategory(String categoryName, TaskMonitor monitor) {
-		try (Closeable c = mgr.lock.write()) {
+		try (Closeable _ = mgr.lock.write()) {
 			checkDeleted();
 			CategoryDB cat = getCategory(categoryName);
 			if (cat == null) {
@@ -339,9 +318,6 @@ class CategoryDB extends DbObject implements Category {
 		}
 	}
 
-	/**
-	 * @see ghidra.program.model.data.Category#moveCategory(ghidra.program.model.data.Category, ghidra.util.task.TaskMonitor)
-	 */
 	@Override
 	public void moveCategory(Category category, TaskMonitor monitor) throws DuplicateNameException {
 		if (mgr != category.getDataTypeManager()) {
@@ -351,7 +327,7 @@ class CategoryDB extends DbObject implements Category {
 			throw new IllegalArgumentException("Category is not a CategoryDB");
 		}
 		CategoryDB categoryDB = (CategoryDB) category;
-		try (Closeable c = mgr.lock.write()) {
+		try (Closeable _ = mgr.lock.write()) {
 			checkDeleted();
 			if (getCategory(categoryDB.getName()) != null) {
 				throw new DuplicateNameException(
@@ -374,15 +350,12 @@ class CategoryDB extends DbObject implements Category {
 		}
 	}
 
-	/**
-	 * @see ghidra.program.model.data.Category#copyCategory(ghidra.program.model.data.Category, ghidra.program.model.data.DataTypeConflictHandler, ghidra.util.task.TaskMonitor)
-	 */
 	@Override
 	public Category copyCategory(Category category, DataTypeConflictHandler handler,
 			TaskMonitor monitor) {
-		// TODO: source archive handling is not documented
+		// Fix me: source archive handling is not documented
 		boolean isInSameArchive = (mgr == category.getDataTypeManager());
-		try (Closeable c = mgr.lock.write()) {
+		try (Closeable _ = mgr.lock.write()) {
 			checkDeleted();
 			Category cat = createCategory(category.getName());
 			Category[] cats = category.getCategories();
@@ -408,63 +381,42 @@ class CategoryDB extends DbObject implements Category {
 		return null;
 	}
 
-	/**
-	 * @see ghidra.program.model.data.Category#getParent()
-	 */
 	@Override
 	public Category getParent() {
 		validate(mgr.lock);
 		return parent;
 	}
 
-	/**
-	 * @see ghidra.program.model.data.Category#isRoot()
-	 */
 	@Override
 	public boolean isRoot() {
 		return parent == null;
 	}
 
-	/**
-	 * Get the fully qualified name for this category.
-	 */
 	@Override
 	public String getCategoryPathName() {
 		CategoryPath path = getCategoryPath();
 		return path.getPath();
 	}
 
-	/**
-	 * Get the root category.
-	 */
 	@Override
 	public Category getRoot() {
 		return mgr.getCategory(DataTypeManagerDB.ROOT_CATEGORY_ID);
 	}
 
-	/**
-	 * @see ghidra.program.model.data.Category#getID()
-	 */
 	@Override
 	public long getID() {
 		return getKey();
 	}
 
-	/**
-	 * Get the data type manager associated with this category.
-	 */
 	@Override
 	public DataTypeManager getDataTypeManager() {
 		return mgr;
 	}
 
-	/**
-	 * @see ghidra.program.model.data.Category#moveDataType(ghidra.program.model.data.DataType, ghidra.program.model.data.DataTypeConflictHandler)
-	 */
 	@Override
 	public void moveDataType(DataType movedDataType, DataTypeConflictHandler handler)
 			throws DataTypeDependencyException {
-		try (Closeable c = mgr.lock.write()) {
+		try (Closeable _ = mgr.lock.write()) {
 			checkDeleted();
 			CategoryPath path = getCategoryPath();
 			if (handler == null) {
@@ -502,9 +454,6 @@ class CategoryDB extends DbObject implements Category {
 		}
 	}
 
-	/**
-	 * @see ghidra.program.model.data.Category#remove(ghidra.program.model.data.DataType, ghidra.util.task.TaskMonitor)
-	 */
 	@Override
 	public boolean remove(DataType type, TaskMonitor monitor) {
 		CategoryPath path = getCategoryPath();
@@ -515,22 +464,15 @@ class CategoryDB extends DbObject implements Category {
 		return mgr.remove(type);
 	}
 
-	/**
-	 * @see java.lang.Comparable#compareTo(java.lang.Object)
-	 */
 	@Override
 	public int compareTo(Category otherCategory) {
 		CategoryPath path = getCategoryPath();
 		return path.compareTo(otherCategory.getCategoryPath());
 	}
 
-	/**
-	 * @see java.lang.Object#toString()
-	 */
 	@Override
 	public String toString() {
 		CategoryPath path = getCategoryPath();
-
 		return mgr.getName() + path.toString();
 	}
 

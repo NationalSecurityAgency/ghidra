@@ -91,7 +91,7 @@ public class FunctionManagerDB implements FunctionManager {
 	 * @param addrMap address map for the program
 	 * @param openMode CREATE, UPDATE, READ_ONLY, or UPGRADE
 	 * @param lock the program synchronization lock
-	 * @param monitor
+	 * @param monitor the monitor
 	 * @throws VersionException if function manager's version does not match
 	 * its expected version
 	 * @throws CancelledException if the function table is being upgraded
@@ -212,7 +212,7 @@ public class FunctionManagerDB implements FunctionManager {
 			AddressSetView body, Function thunkedFunction, SourceType source)
 			throws InvalidInputException, OverlappingFunctionException {
 
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			if (entryPoint == null || !entryPoint.isMemoryAddress()) {
 				throw new IllegalArgumentException("Function entryPoint must be a memory address");
 			}
@@ -375,7 +375,7 @@ public class FunctionManagerDB implements FunctionManager {
 		if (func == null) {
 			return;
 		}
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			func.createClassStructIfNeeded();
 			func.updateParametersAndReturn();
 		}
@@ -468,7 +468,7 @@ public class FunctionManagerDB implements FunctionManager {
 		if (function != null && function.getEntryPoint().equals(entryPoint)) {
 			return function;
 		}
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			Symbol symbol = program.getSymbolTable().getPrimarySymbol(entryPoint);
 			if (symbol != null && symbol.getSymbolType() == SymbolType.FUNCTION) {
 				return getFunction(symbol.getID());
@@ -488,7 +488,7 @@ public class FunctionManagerDB implements FunctionManager {
 			return function;
 		}
 
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			Namespace scope = namespaceMgr.getNamespaceContaining(addr);
 			Symbol symbol = scope.getSymbol();
 			while (symbol != null && symbol.getSymbolType() != SymbolType.FUNCTION) {
@@ -564,7 +564,7 @@ public class FunctionManagerDB implements FunctionManager {
 	@Override
 	public void deleteAddressRange(Address startAddr, Address endAddr, TaskMonitor monitor)
 			throws CancelledException {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			// Remove functions which overlap deleted address range
 			Iterator<Function> iter = getFunctionsOverlapping(new AddressSet(startAddr, endAddr));
 			while (iter.hasNext()) {
@@ -598,8 +598,8 @@ public class FunctionManagerDB implements FunctionManager {
 	/**
 	 * Determine if dynamic storage will work during the upgrade of a pre-dynamic storage
 	 * function.
-	 * @param returnDataType
-	 * @param currentParams
+	 * @param returnDataType the data type
+	 * @param currentParams the params
 	 * @param paramOffset offset within currentParams for first parameter
 	 * @param hasVarArgs if true, any storage rules specific to varargs function will be applied
 	 * @return return variable storage if dynamic storage does not match current custom storage -
@@ -635,9 +635,9 @@ public class FunctionManagerDB implements FunctionManager {
 	 * Initialize function signature source when it was first introduced and attempt to
 	 * disable custom storage if possible.
 	 * NOTE: This method intended to be called by ProgramDB only during appropriate upgrade.
-	 * @param monitor
-	 * @throws CancelledException
-	 * @throws IOException
+	 * @param monitor the monitor
+	 * @throws CancelledException if cancelled
+	 * @throws IOException if there is an exception
 	 */
 	public void initSignatureSource(TaskMonitor monitor) throws CancelledException, IOException {
 
@@ -763,7 +763,7 @@ public class FunctionManagerDB implements FunctionManager {
 
 	@Override
 	public void invalidateCache(boolean all) {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			functionTagManager.invalidateCache();
 			lastFuncID = -1;
 			cache.invalidate();
@@ -1047,7 +1047,7 @@ public class FunctionManagerDB implements FunctionManager {
 
 		// TODO: Add caching !!!
 
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			Function func = getFunctionContaining(instrAddr);
 			if (func == null) {
 				return null;
@@ -1135,7 +1135,7 @@ public class FunctionManagerDB implements FunctionManager {
 	}
 
 	public void replaceDataTypes(Map<Long, Long> dataTypeReplacementMap) {
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			RecordIterator it = adapter.iterateFunctionRecords();
 			while (it.hasNext()) {
 				DBRecord rec = it.next();
@@ -1168,7 +1168,7 @@ public class FunctionManagerDB implements FunctionManager {
 			return function.isThunk();
 		}
 
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			return thunkAdapter.getThunkRecord(key) != null;
 		}
 		catch (IOException e) {
@@ -1184,7 +1184,7 @@ public class FunctionManagerDB implements FunctionManager {
 			return thunkedFunction != null ? thunkedFunction.getID() : -1;
 		}
 
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			DBRecord rec = thunkAdapter.getThunkRecord(functionId);
 			return rec != null ? rec.getLongValue(ThunkFunctionAdapter.LINKED_FUNCTION_ID_COL) : -1;
 		}
@@ -1201,7 +1201,7 @@ public class FunctionManagerDB implements FunctionManager {
 	 */
 	public List<Long> getThunkFunctionIds(long referencedFunctionId) {
 		List<Long> list = null;
-		try (Closeable c = lock.read()) {
+		try (Closeable _ = lock.read()) {
 			RecordIterator records = thunkAdapter.iterateThunkRecords(referencedFunctionId);
 			while (records.hasNext()) {
 				DBRecord rec = records.next();
@@ -1235,15 +1235,15 @@ public class FunctionManagerDB implements FunctionManager {
 	/**
 	 * Perform language translation.
 	 * Update function return storage specifications to reflect address space and register mappings
-	 * @param translator
-	 * @param monitor
-	 * @throws CancelledException
+	 * @param translator the language translator
+	 * @param monitor the task monitor
+	 * @throws CancelledException if cancelled
 	 */
 	public void setLanguage(LanguageTranslator translator, TaskMonitor monitor)
 			throws CancelledException {
 		monitor.initialize(adapter.getRecordCount());
 		int cnt = 0;
-		try (Closeable c = lock.write()) {
+		try (Closeable _ = lock.write()) {
 			RecordIterator recIter = adapter.iterateFunctionRecords();
 			while (recIter.hasNext()) {
 				monitor.checkCancelled();
