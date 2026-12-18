@@ -261,7 +261,7 @@ public class DecompilerController {
 	 * @param debugFile the debug file
 	 */
 	public void refreshDisplay(Program program, ProgramLocation location, File debugFile) {
-		clearCache();
+		clearCacheForFunction(program, location);
 		decompilerMgr.decompile(program, location, null, debugFile, true);
 	}
 
@@ -369,19 +369,49 @@ public class DecompilerController {
 		decompilerCache.invalidateAll();
 	}
 
-	public void clearCacheForCurrentFunction() {
-		Function function = getFunction();
+	/**
+	 * Invalidates the cached decompilation results for the given function.
+	 *
+	 * @param function the function to remove from the cache
+	 */
+	public void clearCacheForFunction(Function function) {
 		if (function != null) {
 			decompilerCache.invalidate(function);
 		}
 	}
 
-	public void programClosed(Program closedProgram) {
+	private void clearCacheForFunction(Program program, ProgramLocation location) {
+		if (program == null || location == null || location.getAddress() == null) {
+			return;
+		}
+		Function function =
+			program.getFunctionManager().getFunctionContaining(location.getAddress());
+		if (function != null) {
+			decompilerCache.invalidate(function);
+		}
+		else {
+			clearCacheForCurrentFunction();
+		}
+	}
+
+	public void clearCacheForCurrentFunction() {
+		clearCacheForFunction(getFunction());
+	}
+
+	/**
+	 * Invalidates all cached decompilation results belonging to the given program.
+	 *
+	 * @param program the program whose cached functions should be invalidated
+	 */
+	public void clearCacheForProgram(Program program) {
 		for (Function function : decompilerCache.asMap().keySet()) {
-			Program functionProgram = function.getProgram();
-			if (functionProgram == closedProgram) {
+			if (function.getProgram() == program) {
 				decompilerCache.invalidate(function);
 			}
 		}
+	}
+
+	public void programClosed(Program closedProgram) {
+		clearCacheForProgram(closedProgram);
 	}
 }
