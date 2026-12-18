@@ -17,8 +17,8 @@ package ghidra.file.formats.zip;
 
 import static ghidra.formats.gfilesystem.fileinfo.FileAttributeType.*;
 
-import java.io.IOException;
-import java.io.InputStream;
+import java.io.*;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.sql.Date;
 import java.util.*;
@@ -55,6 +55,7 @@ import ghidra.util.task.TaskMonitor;
 //@formatter:on
 public class ZipFileSystem extends AbstractFileSystem<ZipArchiveEntry> {
 	private static final String INVALID_SYMLINK_PATH = "<invalid_or_unknown_symlink_destination>";
+	private static final int MAX_SYMLINK_LENGTH = 4096;
 
 	private ZipFile zipFile;
 	private ByteProvider bp;
@@ -155,7 +156,9 @@ public class ZipFileSystem extends AbstractFileSystem<ZipArchiveEntry> {
 	public InputStream getInputStream(GFile file, TaskMonitor monitor)
 			throws IOException, CancelledException {
 		ZipArchiveEntry zipEntry = fsIndex.getMetadata(file);
-		return (zipEntry != null) ? zipFile.getInputStream(zipEntry) : null;
+		return (zipEntry != null)
+				? new DeclaredSizeInputStream(zipFile.getInputStream(zipEntry), zipEntry)
+				: null;
 	}
 
 	@Override
@@ -180,9 +183,10 @@ public class ZipFileSystem extends AbstractFileSystem<ZipArchiveEntry> {
 							"Unable to extract encrypted file, missing password: " +
 								zipEntry.getName());
 					}
-					return zip4j.getInputStream(fileIndex, password);
+					return new DeclaredSizeInputStream(zip4j.getInputStream(fileIndex, password),
+						zipEntry);
 				}
-				return zipFile.getInputStream(zipEntry);
+				return new DeclaredSizeInputStream(zipFile.getInputStream(zipEntry), zipEntry);
 
 			}, monitor);
 	}
@@ -203,20 +207,41 @@ public class ZipFileSystem extends AbstractFileSystem<ZipArchiveEntry> {
 		}
 	}
 
+	/**
+	 * {@return the symlink destination read from the given entry stream, or
+	 * {@link #INVALID_SYMLINK_PATH} if it is longer than {@link #MAX_SYMLINK_LENGTH} bytes}
+	 * <p>
+	 * At most {@link #MAX_SYMLINK_LENGTH} + 1 bytes are read, so a malicious entry can't exhaust
+	 * memory no matter what size it declares.
+	 * 
+	 * @param in the decompressed symlink entry stream, which is closed when done
+	 * @param charset the {@link Charset} of the symlink destination
+	 * @throws IOException if there was an IO-related error
+	 */
+	private static String readSymlinkDest(InputStream in, Charset charset) throws IOException {
+		try (in) {
+			byte[] symlinkBytes = in.readNBytes(MAX_SYMLINK_LENGTH + 1);
+			if (symlinkBytes.length > MAX_SYMLINK_LENGTH) {
+				return INVALID_SYMLINK_PATH;
+			}
+			return new String(symlinkBytes, charset);
+		}
+	}
+
 	private String safeGetSymlinkDest(int fileIndex, ZipArchiveEntry zipEntry,
 			TaskMonitor monitor) {
 		try {
 			if (zipEntry.getGeneralPurposeBit().usesEncryption()) {
 				Password password = getPasswordForEntry(fileIndex, monitor);
 				if (password != null) {
-					try (InputStream is = zip4j.getInputStream(fileIndex, password)) {
-						byte[] symlinkBytes = is.readAllBytes();
-						return new String(symlinkBytes, StandardCharsets.UTF_8);
-					}
+					return readSymlinkDest(zip4j.getInputStream(fileIndex, password),
+						StandardCharsets.UTF_8);
 				}
 				return INVALID_SYMLINK_PATH;
 			}
-			return zipFile.getUnixSymlink(zipEntry);
+			String encoding = zipFile.getEncoding();
+			return readSymlinkDest(zipFile.getInputStream(zipEntry),
+				encoding != null ? Charset.forName(encoding) : StandardCharsets.UTF_8);
 		}
 		catch (IOException e) {
 			return INVALID_SYMLINK_PATH;
@@ -336,4 +361,70 @@ public class ZipFileSystem extends AbstractFileSystem<ZipArchiveEntry> {
 		}
 	}
 
+
+	/**
+	 * An {@link InputStream} that fails if it produces more bytes than its zip entry declares.
+	 * <p>
+	 * The decompressed size stored in a zip file comes from the zip file, so it can't be trusted.
+	 * Without this check, a small, highly compressed entry that claims to be small could expand
+	 * into far more data than declared and fill the disk (a zip bomb) while it is being cached.
+	 */
+	private static class DeclaredSizeInputStream extends FilterInputStream {
+
+		private final long declaredSize;
+		private final String name;
+		private long count;
+
+		/**
+		 * Creates a new {@link DeclaredSizeInputStream}
+		 * 
+		 * @param in the decompressed entry stream to wrap
+		 * @param zipEntry the entry, whose declared size is enforced if it is known
+		 */
+		DeclaredSizeInputStream(InputStream in, ZipArchiveEntry zipEntry) {
+			super(in);
+			this.declaredSize = zipEntry.getSize();
+			this.name = zipEntry.getName();
+		}
+
+		@Override
+		public int read() throws IOException {
+			int b = super.read();
+			if (b != -1) {
+				checkCount(1);
+			}
+			return b;
+		}
+
+		@Override
+		public int read(byte[] b, int off, int len) throws IOException {
+			int n = super.read(b, off, len);
+			if (n > 0) {
+				checkCount(n);
+			}
+			return n;
+		}
+
+		@Override
+		public long skip(long n) throws IOException {
+			long skipped = super.skip(n);
+			if (skipped > 0) {
+				checkCount(skipped);
+			}
+			return skipped;
+		}
+
+		@Override
+		public boolean markSupported() {
+			return false;
+		}
+
+		private void checkCount(long n) throws IOException {
+			count += n;
+			if (declaredSize >= 0 && count > declaredSize) {
+				throw new IOException("Zip entry '%s' is larger than its declared size (%d bytes)"
+						.formatted(name, declaredSize));
+			}
+		}
+	}
 }
