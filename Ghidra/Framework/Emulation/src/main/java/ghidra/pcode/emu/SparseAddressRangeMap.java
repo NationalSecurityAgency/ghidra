@@ -25,6 +25,7 @@ public class SparseAddressRangeMap<V> {
 	public static final long PAGE_BITS = 12;
 	public static final long PAGE_MASK = -1L << PAGE_BITS;
 	public static final long OFF_MASK = ~PAGE_MASK;
+	public static final long PAGE_SIZE = 1L << PAGE_BITS;
 
 	private static class Space<V> {
 		private final Map<Long, Page<V>> pages = new HashMap<>();
@@ -48,7 +49,7 @@ public class SparseAddressRangeMap<V> {
 
 		boolean hasEntry(Address start, Address end, Predicate<V> predicate) {
 			long last = end.getOffset() & PAGE_MASK;
-			for (long base = start.getOffset() & PAGE_MASK;; base += OFF_MASK + 1) {
+			for (long base = start.getOffset() & PAGE_MASK;; base += PAGE_SIZE) {
 				Page<V> page = pages.get(base >> PAGE_BITS);
 				if (page != null && page.hasEntry(start, end, predicate)) {
 					return true;
@@ -78,16 +79,37 @@ public class SparseAddressRangeMap<V> {
 		}
 
 		boolean hasEntry(Address start, Address end, Predicate<V> predicate) {
-			for (Entry<AddressRange, V> ent : entries) {
-				AddressRange range = ent.getKey();
-				if (end.compareTo(range.getMinAddress()) < 0) {
-					return false;
-				}
-				if (range.intersects(start, end) && predicate.test(ent.getValue())) {
+			/*
+			 * Entries are sorted by min address, so only those before the insertion point of end
+			 * can intersect [start, end]. Ranges may overlap and vary in length, so a nearer entry
+			 * that misses does not rule out a farther one. Scan back from the insertion point.
+			 */
+			for (int i = upperBound(end) - 1; i >= 0; i--) {
+				Entry<AddressRange, V> ent = entries.get(i);
+				if (ent.getKey().getMaxAddress().compareTo(start) >= 0 &&
+					predicate.test(ent.getValue())) {
 					return true;
 				}
 			}
 			return false;
+		}
+
+		/**
+		 * Find the index of the first entry whose min address is greater than the given address
+		 */
+		private int upperBound(Address address) {
+			Entry<AddressRange, V> key =
+				new AbstractMap.SimpleImmutableEntry<>(new AddressRangeImpl(address, address), null);
+			int index = Collections.binarySearch(entries, key, ENTRY_COMPARATOR);
+			if (index < 0) {
+				return -index - 1;
+			}
+			// binarySearch may land on any of several entries with the same min address
+			while (index < entries.size() &&
+				entries.get(index).getKey().getMinAddress().equals(address)) {
+				index++;
+			}
+			return index;
 		}
 	}
 
@@ -112,7 +134,7 @@ public class SparseAddressRangeMap<V> {
 		}
 		Address end;
 		try {
-			end = size == 1 ? address : address.addNoWrap(size - 1);
+			end = address.addNoWrap(size - 1);
 		}
 		catch (AddressOverflowException e) {
 			// Do not report a hit at the beginning of the space for an overflowing access.

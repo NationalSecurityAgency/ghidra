@@ -79,7 +79,7 @@ public class SparseAddressRangeMapTest {
 	}
 
 	@Test
-	public void testAccessOverlap() {
+	public void testHasEntryRangeOverlap() {
 		SparseAddressRangeMap<String> map = new SparseAddressRangeMap<>();
 		map.put(range(4, 7), "read");
 		assertTrue(map.hasEntry(addr(0), 8, "read"::equals));
@@ -91,7 +91,7 @@ public class SparseAddressRangeMapTest {
 	}
 
 	@Test
-	public void testAccessSpansPages() {
+	public void testHasEntryRangeSpansPages() {
 		SparseAddressRangeMap<String> map = new SparseAddressRangeMap<>();
 		map.put(range(0x1000, 0x1001), "write");
 		assertTrue(map.hasEntry(addr(0xfff), 2, "write"::equals));
@@ -100,11 +100,35 @@ public class SparseAddressRangeMapTest {
 	}
 
 	@Test
-	public void testAccessAtEndOfSpace() {
+	public void testHasEntryRangeAtEndOfSpace() {
 		SparseAddressRangeMap<String> map = new SparseAddressRangeMap<>();
 		map.put(range(0, 1), "read");
 		assertFalse(map.hasEntry(addr(-2), 4, "read"::equals));
 		map.put(range(-1, -1), "read");
 		assertTrue(map.hasEntry(addr(-2), 4, "read"::equals));
+	}
+
+	@Test
+	public void testHasEntryRangeSkipsNearerMiss() {
+		SparseAddressRangeMap<String> map = new SparseAddressRangeMap<>();
+		map.put(range(0x0, 0xff), "read");
+		map.put(range(0x10, 0x11), "write");
+		map.put(range(0x10, 0x13), "write");
+		assertTrue(map.hasEntry(addr(0x80), 2, "read"::equals));
+		assertTrue(map.hasEntry(addr(0x12), 1, "write"::equals));
+		assertTrue(map.hasEntry(addr(0x0f), 2, "write"::equals));
+		assertFalse(map.hasEntry(addr(0x0f), 2, "exec"::equals));
+		assertFalse(map.hasEntry(addr(0x14), 4, "write"::equals));
+	}
+
+	@Test
+	public void testHasEntryDuplicateMinima() {
+		SparseAddressRangeMap<String> map = new SparseAddressRangeMap<>();
+		map.put(range(30, 31), "short");
+		map.put(range(30, 40), "long");
+		assertTrue(map.hasEntry(addr(30), "short"::equals));
+		assertTrue(map.hasEntry(addr(30), "long"::equals));
+		assertTrue(map.hasEntry(addr(35), "long"::equals));
+		assertFalse(map.hasEntry(addr(35), "short"::equals));
 	}
 }
