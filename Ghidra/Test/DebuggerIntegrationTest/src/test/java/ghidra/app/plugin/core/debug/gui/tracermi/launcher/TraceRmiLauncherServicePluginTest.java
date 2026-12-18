@@ -38,6 +38,8 @@ import ghidra.debug.api.tracermi.TraceRmiLaunchOffer;
 import ghidra.debug.api.tracermi.TraceRmiLaunchOffer.*;
 import ghidra.framework.OperatingSystem;
 import ghidra.framework.cmd.Command;
+import ghidra.framework.model.DomainFile;
+import ghidra.framework.options.SaveState;
 import ghidra.framework.plugintool.AutoConfigState.PathIsFile;
 import ghidra.program.model.listing.Program;
 import ghidra.util.task.ConsoleTaskMonitor;
@@ -73,6 +75,55 @@ public class TraceRmiLauncherServicePluginTest extends AbstractGhidraHeadedDebug
 				return args;
 			}
 		};
+	}
+
+	@Test
+	public void testProgramLaunchConfigAfterExplicitSave() throws Exception {
+		createProgram();
+		intoProject(program);
+		DomainFile file = program.getDomainFile();
+		programManager.openProgram(program);
+		assertFalse(program.isChanged());
+		assertTrue(program.canSave());
+
+		TraceRmiLauncherServicePlugin plugin = (TraceRmiLauncherServicePlugin) launcherService;
+		String configName = "explicit-save-launcher";
+		String argument = "launcher argument survives explicit save before close";
+		SaveState state = new SaveState();
+		state.putString("param_string", "initial saved launcher argument");
+		plugin.writeProgramLaunchConfig(program, configName, state);
+		assertFalse(program.isChanged());
+
+		// Exercise the save path used for edited programs without launching a debugger backend.
+		try (Transaction tx = program.openTransaction("Set Executable Path")) {
+			program.setExecutablePath("explicit-save-program");
+		}
+		assertTrue(program.isChanged());
+		program.save("save", monitor);
+		assertFalse(program.isChanged());
+
+		state.putString("param_string", argument);
+		plugin.writeProgramLaunchConfig(program, configName, state);
+		assertEquals(argument, plugin.readProgramLaunchConfig(program, configName, false)
+				.getString("param_string", null));
+		assertFalse(program.isChanged());
+		try (Transaction tx = program.openTransaction("Update Executable Path")) {
+			program.setExecutablePath("updated-explicit-save-program");
+		}
+		assertTrue(program.isChanged());
+		program.save("save updated launcher argument", monitor);
+		assertFalse(program.isChanged());
+
+		Program oldProgram = program;
+		runSwing(() -> programManager.closeProgram(oldProgram, true));
+		oldProgram.release(this);
+		program = null;
+		assertTrue(oldProgram.isClosed());
+
+		program = (Program) file.getDomainObject(this, false, false, monitor);
+		assertNotSame(oldProgram, program);
+		SaveState restored = plugin.readProgramLaunchConfig(program, configName, false);
+		assertEquals(argument, restored.getString("param_string", null));
 	}
 
 	public static class HelloWorld {

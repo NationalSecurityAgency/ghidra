@@ -4,9 +4,9 @@
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
- * 
+ *
  *      http://www.apache.org/licenses/LICENSE-2.0
- * 
+ *
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
@@ -23,6 +23,7 @@ import java.util.Set;
 
 import org.junit.*;
 
+import db.Transaction;
 import generic.test.AbstractGTest;
 import ghidra.framework.data.DefaultProjectData;
 import ghidra.framework.model.*;
@@ -336,6 +337,94 @@ public class ProgramUserDataTest extends AbstractGhidraHeadedIntegrationTest {
 	}
 
 	@Test
+	public void testSetGetStringPropertyAfterExplicitSave() throws Exception {
+		Program program = (Program) df.getDomainObject(this, false, false, TaskMonitor.DUMMY);
+		String propertyName = "ExplicitSaveProperty";
+		String propertyValue = "user data survives explicit save before close";
+		try {
+			assertFalse(program.isChanged());
+			assertTrue(program.canSave());
+			ProgramUserData userData = program.getProgramUserData();
+			int txId = userData.startTransaction();
+			try {
+				userData.setStringProperty(propertyName, "initial saved user data");
+			}
+			finally {
+				userData.endTransaction(txId);
+			}
+			assertFalse(program.isChanged());
+
+			// Make an explicit save meaningful, as when saving edited program content in a tool.
+			change(program);
+			assertTrue(program.isChanged());
+			program.save("save", TaskMonitor.DUMMY);
+			assertFalse(program.isChanged());
+
+			txId = userData.startTransaction();
+			try {
+				userData.setStringProperty(propertyName, propertyValue);
+			}
+			finally {
+				userData.endTransaction(txId);
+			}
+			assertEquals(propertyValue, userData.getStringProperty(propertyName, null));
+			assertFalse(program.isChanged());
+			change(program);
+			assertTrue(program.isChanged());
+			program.save("save updated user data", TaskMonitor.DUMMY);
+			assertFalse(program.isChanged());
+		}
+		finally {
+			program.release(this);
+		}
+		assertTrue(program.isClosed());
+
+		Program reopened = (Program) df.getDomainObject(this, false, false, TaskMonitor.DUMMY);
+		try {
+			assertNotSame(program, reopened);
+			assertEquals(propertyValue,
+				reopened.getProgramUserData().getStringProperty(propertyName, null));
+		}
+		finally {
+			reopened.release(this);
+		}
+	}
+
+	@Test
+	public void testSetStringPropertyAfterSaveThenClose() throws Exception {
+		Program program = (Program) df.getDomainObject(this, false, false, TaskMonitor.DUMMY);
+		ProgramUserDataDB userData = (ProgramUserDataDB) program.getProgramUserData();
+		try {
+			try (Transaction tx = userData.openTransaction()) {
+				userData.setStringProperty("SavedProperty", "initial value");
+			}
+			program.save("save initial user data", TaskMonitor.DUMMY);
+			assertFalse(userData.isChanged());
+			try (Transaction tx = userData.openTransaction()) {
+				userData.setStringProperty("SavedProperty", "updated value saved on close");
+			}
+			assertTrue(userData.isChanged());
+			assertFalse(program.isChanged());
+		}
+		finally {
+			program.release(this);
+		}
+		assertTrue(program.isClosed());
+		assertTrue(userData.isClosed());
+		assertFalse(userData.isChanged());
+
+		Program reopened = (Program) df.getDomainObject(this, false, false, TaskMonitor.DUMMY);
+		try {
+			assertNotSame(program, reopened);
+			assertEquals("updated value saved on close",
+				reopened.getProgramUserData().getStringProperty("SavedProperty", null));
+		}
+		finally {
+			reopened.release(this);
+		}
+	}
+
+	@Test
 	public void testGetStringPropertyNames() throws Exception {
 		Program program = (Program) df.getDomainObject(this, false, false, TaskMonitor.DUMMY);
 
@@ -359,6 +448,40 @@ public class ProgramUserDataTest extends AbstractGhidraHeadedIntegrationTest {
 		assertEquals("zzz", userData.getStringProperty("ABC", "zzz"));
 
 		program.release(this);
+	}
+
+	@Test
+	public void testRemoveStringPropertyAfterExplicitSave() throws Exception {
+		Program program = (Program) df.getDomainObject(this, false, false, TaskMonitor.DUMMY);
+		try {
+			ProgramUserDataDB userData = (ProgramUserDataDB) program.getProgramUserData();
+			try (Transaction tx = userData.openTransaction()) {
+				userData.setStringProperty("RemovedProperty", "saved value");
+			}
+			program.save("save initial user data", TaskMonitor.DUMMY);
+			assertFalse(userData.isChanged());
+			try (Transaction tx = userData.openTransaction()) {
+				assertEquals("saved value", userData.removeStringProperty("RemovedProperty"));
+			}
+			assertTrue(userData.isChanged());
+			assertFalse(program.isChanged());
+			program.save("save removed user data", TaskMonitor.DUMMY);
+			assertFalse(userData.isChanged());
+			assertFalse(program.isChanged());
+		}
+		finally {
+			program.release(this);
+		}
+		assertTrue(program.isClosed());
+
+		Program reopened = (Program) df.getDomainObject(this, false, false, TaskMonitor.DUMMY);
+		try {
+			assertNotSame(program, reopened);
+			assertNull(reopened.getProgramUserData().getStringProperty("RemovedProperty", null));
+		}
+		finally {
+			reopened.release(this);
+		}
 	}
 
 	@Test

@@ -340,6 +340,12 @@ class ProgramUserDataDB extends DomainObjectAdapterDB implements ProgramUserData
 		return true;
 	}
 
+	@Override
+	public boolean isChanged() {
+		// String metadata can change before DB buffers are updated by prepareToSave.
+		return dbh != null && !isClosed() && changed && !isTemporary();
+	}
+
 	private void createDatabase() throws IOException {
 
 		table = dbh.createTable(TABLE_NAME, SCHEMA);
