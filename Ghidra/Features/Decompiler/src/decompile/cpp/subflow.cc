@@ -389,8 +389,12 @@ bool SubvariableFlow::traceForward(ReplaceVarnode *rvn)
   for(iter = rvn->vn->beginDescend();iter != enditer;++iter) {
     op = *iter;
     outvn = op->getOut();
-    if ((outvn!=(Varnode *)0)&&outvn->isMark()&&!op->isCall())
-      continue;
+    if ((outvn!=(Varnode *)0)&&outvn->isMark()&&!op->isCall()) {
+      // A Varnode that already holds the logical value is not traced backward,
+      // so a SUBPIECE writing it must still be patched here
+      if (op->code() != CPUI_SUBPIECE || varmap[outvn].replacement != outvn)
+	continue;
+    }
     dcount += 1;		// Count this descendant
     slot = op->getSlot(rvn->vn);
     switch(op->code()) {
@@ -880,8 +884,12 @@ bool SubvariableFlow::traceForwardSext(ReplaceVarnode *rvn)
   for(iter=rvn->vn->beginDescend();iter != enditer;++iter) {
     op = *iter;
     outvn = op->getOut();
-    if ((outvn!=(Varnode *)0)&&outvn->isMark()&&!op->isCall())
-      continue;
+    if ((outvn!=(Varnode *)0)&&outvn->isMark()&&!op->isCall()) {
+      // A Varnode that already holds the logical value is not traced backward,
+      // so a SUBPIECE writing it must still be patched here
+      if (op->code() != CPUI_SUBPIECE || varmap[outvn].replacement != outvn)
+	continue;
+    }
     dcount += 1;		// Count this descendant
     slot = op->getSlot(rvn->vn);
     switch(op->code()) {
