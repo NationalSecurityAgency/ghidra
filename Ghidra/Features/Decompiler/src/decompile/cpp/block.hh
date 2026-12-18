@@ -818,6 +818,7 @@ class BlockSwitch : public BlockGraph {
     uint4 gototype;		///< (If non-zero) What type of unstructured \e case is this?
     bool isexit;		///< Does this case flow to the \e exit block
     bool isdefault;		///< True if this is formal \e default case for the switch
+    bool defaultchain;		///< True if this case is in the fall-thru chain holding the \e default
     static bool compare(const CaseOrder &a,const CaseOrder &b);	///< Compare two cases
   };
   mutable vector<CaseOrder> caseblocks; ///< Blocks associated with switch cases
@@ -973,6 +974,8 @@ inline bool FlowBlock::compareBlockIndex(const FlowBlock *bl1,const FlowBlock *b
 inline bool BlockSwitch::CaseOrder::compare(const CaseOrder &a,const CaseOrder &b)
 
 {
+  if (a.defaultchain != b.defaultchain)
+    return b.defaultchain;		// The default case (and its fall-thru chain) prints last
   if (a.label != b.label)
     return (a.label < b.label);
   return (a.depth < b.depth);

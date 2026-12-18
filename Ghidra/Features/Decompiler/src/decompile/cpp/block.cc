@@ -3636,6 +3636,7 @@ void BlockSwitch::addCase(FlowBlock *switchbl,FlowBlock *bl,uint4 gt)
   else
     curcase.isexit = (bl->sizeOut() == 1);
   curcase.isdefault = switchbl->isDefaultBranch( curcase.outindex );
+  curcase.defaultchain = curcase.isdefault;
  }
 
 /// Given the list of components for the switch structure, build the annotated descriptions
@@ -3709,6 +3710,22 @@ void BlockSwitch::finalizePrinting(Funcdata &data) const
     }
     else
       curcase.label = 0;	// Should never happen
+  }
+  // Mark every case in the fall-thru chain holding the default, so the chain sorts last intact
+  for(int4 i=0;i<caseblocks.size();++i) {
+    if (caseblocks[i].depth != 0) continue;	// Chain roots only
+    bool hasdefault = false;
+    int4 j = i;
+    for(int4 count=0;j != -1 && count<caseblocks.size();++count) {
+      if (caseblocks[j].isdefault) hasdefault = true;
+      j = caseblocks[j].chain;
+    }
+    if (!hasdefault) continue;
+    j = i;
+    for(int4 count=0;j != -1 && count<caseblocks.size();++count) {
+      caseblocks[j].defaultchain = true;
+      j = caseblocks[j].chain;
+    }
   }
   // Do actual sort of the cases based on label
   stable_sort(caseblocks.begin(),caseblocks.end(),CaseOrder::compare);
