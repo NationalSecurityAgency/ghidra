@@ -1575,6 +1575,60 @@ public class FloatFormatTest extends AbstractGenericTest {
 		Assert.assertEquals(ff.getBigNaN(false), ff.decodeBigFloat(result));
 	}
 
+	@Test
+	public void testOpRoundLongNotTies() {
+		FloatFormat ff = new FloatFormat(8);
+
+		// floor(x + 0.5) rounds the sum up to 1.0 before the floor
+		long a = ff.getEncoding(Math.nextDown(0.5));
+		long result = ff.opRound(a);
+		Assert.assertEquals(Double.doubleToRawLongBits(0.0), result);
+
+		// already an integer; x + 0.5 rounds to 2^52+2
+		a = ff.getEncoding(0x1p52 + 1);
+		result = ff.opRound(a);
+		Assert.assertEquals(0x1p52 + 1, ff.decodeHostFloat(result), 0);
+
+		// a zero result keeps the sign of the input
+		a = ff.getEncoding(Math.nextUp(-0.5));
+		result = ff.opRound(a);
+		Assert.assertEquals(Double.doubleToRawLongBits(-0.0), result);
+	}
+
+	@Test
+	public void testOpRoundBigIntegerNotTies() {
+		FloatFormat ff = new FloatFormat(8);
+
+		BigInteger a = ff.getEncoding(ff.getBigFloat(Math.nextDown(0.5)));
+		BigInteger result = ff.opRound(a);
+		Assert.assertEquals(ff.getBigZero(false), ff.decodeBigFloat(result));
+
+		a = ff.getEncoding(ff.getBigFloat(0x1p52 + 1));
+		result = ff.opRound(a);
+		Assert.assertEquals(ff.getBigFloat(0x1p52 + 1), ff.decodeBigFloat(result));
+
+		a = ff.getEncoding(ff.getBigFloat(Math.nextUp(-0.5)));
+		result = ff.opRound(a);
+		Assert.assertEquals(ff.getBigZero(true), ff.decodeBigFloat(result));
+
+		// x87 extended precision (64-bit significand)
+		FloatFormat ff10 = FloatFormatFactory.getFloatFormat(10);
+
+		BigDecimal belowHalf =
+			new BigDecimal("0.5").subtract(new BigDecimal(BigInteger.ONE).divide(
+				new BigDecimal(BigInteger.TWO.pow(65))));
+		a = ff10.getEncoding(ff10.getBigFloat(belowHalf));
+		Assert.assertEquals(0, ff10.decodeBigFloat(a).toBigDecimal().compareTo(belowHalf));
+		result = ff10.opRound(a);
+		Assert.assertEquals(ff10.getBigZero(false), ff10.decodeBigFloat(result));
+
+		BigInteger oddBig = BigInteger.TWO.pow(63).add(BigInteger.ONE);
+		a = ff10.getEncoding(ff10.getBigFloat(oddBig));
+		Assert.assertEquals(oddBig, ff10.decodeBigFloat(a).toBigDecimal().toBigIntegerExact());
+		result = ff10.opRound(a);
+		Assert.assertEquals(ff10.getBigFloat(oddBig), ff10.decodeBigFloat(result));
+	}
+
 	private void doTestValueOfBigInteger(BigDecimal bdVal) {
 		FloatFormat ff = FloatFormatFactory.getFloatFormat(8);
 		bdVal = bdVal.round(ff.getDisplayContext());

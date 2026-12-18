@@ -1122,6 +1122,14 @@ public abstract class AbstractToyJitCodeGeneratorTest extends AbstractJitCodeGen
 		long dn1dot0 = Double.doubleToLongBits(-1.0);
 		int f1dot0 = Float.floatToIntBits(1.0f);
 		int fn1dot0 = Float.floatToIntBits(-1.0f);
+		// Not ties: x + 0.5 rounds up before the floor in floor(x + 0.5)
+		long dBelowHalf = Double.doubleToLongBits(Math.nextDown(0.5));
+		int fBelowHalf = Float.floatToIntBits(Math.nextDown(0.5f));
+		long dOddBig = Double.doubleToLongBits(0x1p52 + 1);
+		int fOddBig = Float.floatToIntBits(0x1p23f + 1);
+		// Not a tie; -0.5 < x < 0 rounds to -0.0
+		long dAboveNegHalf = Double.doubleToLongBits(Math.nextUp(-0.5));
+		int fAboveNegHalf = Float.floatToIntBits(Math.nextUp(-0.5f));
 		runEquivalenceTest(translateSleigh(getLanguageID(), """
 				r0 = round(r1);
 				r6l = round(r7l);
@@ -1139,8 +1147,8 @@ public abstract class AbstractToyJitCodeGeneratorTest extends AbstractJitCodeGen
 						r7l =0x%x;
 						""".formatted(dn0dot25, fn0dot25),
 					List.of(
-						ev("r0", 0.0d),
-						ev("r6", 0.0f))),
+						ev("r0", -0.0d),
+						ev("r6", -0.0f))),
 				new Case("+0.5", """
 						r1  =0x%x;
 						r7l =0x%x;
@@ -1153,8 +1161,8 @@ public abstract class AbstractToyJitCodeGeneratorTest extends AbstractJitCodeGen
 						r7l =0x%x;
 						""".formatted(dn0dot5, fn0dot5),
 					List.of(
-						ev("r0", 0.0d),
-						ev("r6", 0.0f))),
+						ev("r0", -0.0d),
+						ev("r6", -0.0f))),
 				new Case("+0.75", """
 						r1  =0x%x;
 						r7l =0x%x;
@@ -1182,7 +1190,28 @@ public abstract class AbstractToyJitCodeGeneratorTest extends AbstractJitCodeGen
 						""".formatted(dn1dot0, fn1dot0),
 					List.of(
 						ev("r0", -1.0d),
-						ev("r6", -1.0f)))));
+						ev("r6", -1.0f))),
+				new Case("+0.5-ulp", """
+						r1  =0x%x;
+						r7l =0x%x;
+						""".formatted(dBelowHalf, fBelowHalf),
+					List.of(
+						ev("r0", 0.0d),
+						ev("r6", 0.0f))),
+				new Case("2^p+1", """
+						r1  =0x%x;
+						r7l =0x%x;
+						""".formatted(dOddBig, fOddBig),
+					List.of(
+						ev("r0", 0x1p52 + 1),
+						ev("r6", 0x1p23f + 1))),
+				new Case("-0.5+ulp", """
+						r1  =0x%x;
+						r7l =0x%x;
+						""".formatted(dAboveNegHalf, fAboveNegHalf),
+					List.of(
+						ev("r0", -0.0d),
+						ev("r6", -0.0f)))));
 	}
 
 	@Test
