@@ -18,8 +18,8 @@ ffffff891db70f00005bc3
 </bytechunk>
 <bytechunk space="ram" offset="0x100000d80" readonly="true">
 4881ec800000004c8d7c244089f383c3
-07498bf766e87800895c244066e8b000
-03442440c3
+07498bf7e877000000895c2440e8ae00
+000003442440c3
 </bytechunk>
 <symbol space="ram" offset="0x100000" name="use_array"/>
 <symbol space="ram" offset="0x10002b" name="store_cross"/>

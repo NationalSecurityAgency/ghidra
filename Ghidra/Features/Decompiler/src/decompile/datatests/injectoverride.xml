@@ -6,7 +6,7 @@
 -->
 <bytechunk space="ram" offset="0x18000c000" readonly="true">
 534883ec20ff1516000000c300000000
-48b830c000800100000066e80200c300
+48b830c0008001000000e801000000c3
 c320c0008001000000
 </bytechunk>
 <symbol space="ram" offset="0x18000c000" name="callind_inject"/>
