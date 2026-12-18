@@ -136,84 +136,42 @@ public class InstructionSearchTest extends AbstractGhidraHeadedIntegrationTest {
 		assertEquals(instructionTable.getRowCount(), 8);
 		assertEquals(instructionTable.getColumnCount(), 3);
 
-		// And verify the contents of each cell.
-		InstructionTableDataObject obj00 =
-			(InstructionTableDataObject) instructionTable.getModel().getValueAt(0, 0);
-		InstructionTableDataObject obj10 =
-			(InstructionTableDataObject) instructionTable.getModel().getValueAt(1, 0);
-		InstructionTableDataObject obj20 =
-			(InstructionTableDataObject) instructionTable.getModel().getValueAt(2, 0);
-		InstructionTableDataObject obj30 =
-			(InstructionTableDataObject) instructionTable.getModel().getValueAt(3, 0);
-		InstructionTableDataObject obj40 =
-			(InstructionTableDataObject) instructionTable.getModel().getValueAt(4, 0);
-		InstructionTableDataObject obj50 =
-			(InstructionTableDataObject) instructionTable.getModel().getValueAt(5, 0);
-		InstructionTableDataObject obj60 =
-			(InstructionTableDataObject) instructionTable.getModel().getValueAt(6, 0);
-		InstructionTableDataObject obj70 =
-			(InstructionTableDataObject) instructionTable.getModel().getValueAt(7, 0);
+		String mnemonics = """
+				INC
+				PUSH
+				LEA
+				PUSH
+				PUSH
+				CALL
+				ADD
+				MOV
+				""";
+		assertMnemonicsInTable(mnemonics);
 
-		InstructionTableDataObject obj01 =
-			(InstructionTableDataObject) instructionTable.getModel().getValueAt(0, 1);
-		InstructionTableDataObject obj11 =
-			(InstructionTableDataObject) instructionTable.getModel().getValueAt(1, 1);
-		InstructionTableDataObject obj21 =
-			(InstructionTableDataObject) instructionTable.getModel().getValueAt(2, 1);
-		InstructionTableDataObject obj31 =
-			(InstructionTableDataObject) instructionTable.getModel().getValueAt(3, 1);
-		InstructionTableDataObject obj41 =
-			(InstructionTableDataObject) instructionTable.getModel().getValueAt(4, 1);
-		InstructionTableDataObject obj51 =
-			(InstructionTableDataObject) instructionTable.getModel().getValueAt(5, 1);
-		InstructionTableDataObject obj61 =
-			(InstructionTableDataObject) instructionTable.getModel().getValueAt(6, 1);
-		InstructionTableDataObject obj71 =
-			(InstructionTableDataObject) instructionTable.getModel().getValueAt(7, 1);
+		String operands1 = """
+				EDI
+				EDI
+				EAX
+				EAX
+				dword ptr [EBP + 0xc]
+				0x00409273
+				ESP
+				dword ptr [EBP + -0x4]
+				""";
+		assertOperands1InTable(operands1);
 
-		InstructionTableDataObject obj02 =
-			(InstructionTableDataObject) instructionTable.getModel().getValueAt(0, 2);
-		InstructionTableDataObject obj12 =
-			(InstructionTableDataObject) instructionTable.getModel().getValueAt(1, 2);
-		InstructionTableDataObject obj22 =
-			(InstructionTableDataObject) instructionTable.getModel().getValueAt(2, 2);
-		InstructionTableDataObject obj32 =
-			(InstructionTableDataObject) instructionTable.getModel().getValueAt(3, 2);
-		InstructionTableDataObject obj42 =
-			(InstructionTableDataObject) instructionTable.getModel().getValueAt(4, 2);
-		InstructionTableDataObject obj52 =
-			(InstructionTableDataObject) instructionTable.getModel().getValueAt(5, 2);
-		InstructionTableDataObject obj62 =
-			(InstructionTableDataObject) instructionTable.getModel().getValueAt(6, 2);
-		InstructionTableDataObject obj72 =
-			(InstructionTableDataObject) instructionTable.getModel().getValueAt(7, 2);
+		String operands2 = """
 
-		assertEquals("INC", obj00.getData());
-		assertEquals("PUSH", obj10.getData());
-		assertEquals("LEA", obj20.getData());
-		assertEquals("PUSH", obj30.getData());
-		assertEquals("PUSH", obj40.getData());
-		assertEquals("CALL", obj50.getData());
-		assertEquals("ADD", obj60.getData());
-		assertEquals("MOV", obj70.getData());
 
-		assertEquals("EDI", obj01.getData());
-		assertEquals("EDI", obj11.getData());
-		assertEquals("EAX", obj21.getData());
-		assertEquals("EAX", obj31.getData());
-		assertEquals("dword ptr [EBP + 0xc]", obj41.getData());
-		assertEquals("0x00409273", obj51.getData());
-		assertEquals("ESP", obj61.getData());
-		assertEquals("dword ptr [EBP + -0x4]", obj71.getData());
+				[EBP + 0x8]
 
-		assertEquals("", obj02.getData());
-		assertEquals("", obj12.getData());
-		assertEquals("[EBP + 0x8]", obj22.getData());
-		assertEquals("", obj32.getData());
-		assertEquals("", obj42.getData());
-		assertEquals("", obj52.getData());
-		assertEquals("0xc", obj62.getData());
-		assertEquals("EAX", obj72.getData());
+
+
+				0xc
+				EAX
+				""";
+		assertOperands2InTable(operands2);
+
 	}
 
 	@Test
@@ -263,32 +221,17 @@ public class InstructionSearchTest extends AbstractGhidraHeadedIntegrationTest {
 		assertEquals(previewTable.getRowCount(), 8);
 		assertEquals(previewTable.getColumnCount(), 1);
 
-		// Verify the contents of the table
-		InstructionTableDataObject obj00 =
-			(InstructionTableDataObject) previewTable.getModel().getValueAt(0, 0);
-		InstructionTableDataObject obj10 =
-			(InstructionTableDataObject) previewTable.getModel().getValueAt(1, 0);
-		InstructionTableDataObject obj20 =
-			(InstructionTableDataObject) previewTable.getModel().getValueAt(2, 0);
-		InstructionTableDataObject obj30 =
-			(InstructionTableDataObject) previewTable.getModel().getValueAt(3, 0);
-		InstructionTableDataObject obj40 =
-			(InstructionTableDataObject) previewTable.getModel().getValueAt(4, 0);
-		InstructionTableDataObject obj50 =
-			(InstructionTableDataObject) previewTable.getModel().getValueAt(5, 0);
-		InstructionTableDataObject obj60 =
-			(InstructionTableDataObject) previewTable.getModel().getValueAt(6, 0);
-		InstructionTableDataObject obj70 =
-			(InstructionTableDataObject) previewTable.getModel().getValueAt(7, 0);
-
-		assertEquals(obj00.getData().trim(), "47");
-		assertEquals(obj10.getData().trim(), "57");
-		assertEquals(obj20.getData().trim(), "8d 45 08");
-		assertEquals(obj30.getData().trim(), "50");
-		assertEquals(obj40.getData().trim(), "ff 75 0c");
-		assertEquals(obj50.getData().trim(), "e8 84 2c 00 00");
-		assertEquals(obj60.getData().trim(), "83 c4 0c");
-		assertEquals(obj70.getData().trim(), "89 45 fc");
+		String preview = """
+				47
+				57
+				8d 45 08
+				50
+				ff 75 0c
+				e8 84 2c 00 00
+				83 c4 0c
+				89 45 fc
+				""";
+		assertPreviewInTable(preview);
 	}
 
 	/**
@@ -323,72 +266,35 @@ public class InstructionSearchTest extends AbstractGhidraHeadedIntegrationTest {
 
 		// First switch to binary view to make sure we're testing for the right values.
 		setToggleButtonSelected(component, "binary view button", true);
-
 		waitForSwing();
 
-		InstructionTableDataObject cell00 =
-			(InstructionTableDataObject) previewTable.getModel().getValueAt(0, 0);
-		assertEquals(cell00.getData().trim(), "01000111");
+		String preview = """
+				01000111
+				01010111
+				10001101 01000101 00001000
+				01010000
+				11111111 01110101 00001100
+				11101000 10000100 00101100 00000000 00000000
+				10000011 11000100 00001100
+				10001001 01000101 11111100
+				""";
+		assertPreviewInTable(preview);
 
-		InstructionTableDataObject cell10 =
-			(InstructionTableDataObject) previewTable.getModel().getValueAt(1, 0);
-		assertEquals(cell10.getData().trim(), "01010111");
-
-		InstructionTableDataObject cell20 =
-			(InstructionTableDataObject) previewTable.getModel().getValueAt(2, 0);
-		assertEquals(cell20.getData().trim(), "10001101 01000101 00001000");
-
-		InstructionTableDataObject cell30 =
-			(InstructionTableDataObject) previewTable.getModel().getValueAt(3, 0);
-		assertEquals(cell30.getData().trim(), "01010000");
-
-		InstructionTableDataObject cell40 =
-			(InstructionTableDataObject) previewTable.getModel().getValueAt(4, 0);
-		assertEquals(cell40.getData().trim(), "11111111 01110101 00001100");
-
-		InstructionTableDataObject cell50 =
-			(InstructionTableDataObject) previewTable.getModel().getValueAt(5, 0);
-		assertEquals(cell50.getData().trim(), "11101000 10000100 00101100 00000000 00000000");
-
-		InstructionTableDataObject cell60 =
-			(InstructionTableDataObject) previewTable.getModel().getValueAt(6, 0);
-		assertEquals(cell60.getData().trim(), "10000011 11000100 00001100");
-
-		InstructionTableDataObject cell70 =
-			(InstructionTableDataObject) previewTable.getModel().getValueAt(7, 0);
-		assertEquals(cell70.getData().trim(), "10001001 01000101 11111100");
-
-		// Now activate the address mask tool, which should mask out the last param
-		// of the ADD instruction.
+		// activate the mask tool, which should mask out the last param of the ADD instruction
 		pressButtonByName(component, "mask operands button");
-
-		// Wait for the button select to finish.
 		dialog.waitForCurrentTask();
 
-		// Now grab the preview panel content and check again.
-		cell00 = (InstructionTableDataObject) previewTable.getModel().getValueAt(0, 0);
-		assertEquals(cell00.getData().trim(), "01000...");
-
-		cell10 = (InstructionTableDataObject) previewTable.getModel().getValueAt(1, 0);
-		assertEquals(cell10.getData().trim(), "01010...");
-
-		cell20 = (InstructionTableDataObject) previewTable.getModel().getValueAt(2, 0);
-		assertEquals(cell20.getData().trim(), "10001101 01...... ........");
-
-		cell30 = (InstructionTableDataObject) previewTable.getModel().getValueAt(3, 0);
-		assertEquals(cell30.getData().trim(), "01010...");
-
-		cell40 = (InstructionTableDataObject) previewTable.getModel().getValueAt(4, 0);
-		assertEquals(cell40.getData().trim(), "11111111 01110... ........");
-
-		cell50 = (InstructionTableDataObject) previewTable.getModel().getValueAt(5, 0);
-		assertEquals(cell50.getData().trim(), "11101000 ........ ........ ........ ........");
-
-		cell60 = (InstructionTableDataObject) previewTable.getModel().getValueAt(6, 0);
-		assertEquals(cell60.getData().trim(), "10000011 11000... ........");
-
-		cell70 = (InstructionTableDataObject) previewTable.getModel().getValueAt(7, 0);
-		assertEquals(cell70.getData().trim(), "10001001 01...... ........");
+		String maskedPreview = """
+				01000...
+				01010...
+				10001101 01...... ........
+				01010...
+				11111111 01110... ........
+				11101000 ........ ........ ........ ........
+				10000011 11000... ........
+				10001001 01...... ........
+				""";
+		assertPreviewInTable(maskedPreview);
 	}
 
 	/**
@@ -555,43 +461,19 @@ public class InstructionSearchTest extends AbstractGhidraHeadedIntegrationTest {
 	public void testHexView() {
 
 		setToggleButtonSelected(component, "Hex View Button", true);
-
-		// Wait for the button select to finish; the select fires an event that causes
-		// the preview panel to change to hex.
 		dialog.waitForCurrentTask();
 
-		// Now grab the preview panel content and check again.
-		InstructionTableDataObject cell00 =
-			(InstructionTableDataObject) previewTable.getModel().getValueAt(0, 0);
-		assertEquals(cell00.getData().trim(), "47");
-
-		InstructionTableDataObject cell10 =
-			(InstructionTableDataObject) previewTable.getModel().getValueAt(1, 0);
-		assertEquals(cell10.getData().trim(), "57");
-
-		InstructionTableDataObject cell20 =
-			(InstructionTableDataObject) previewTable.getModel().getValueAt(2, 0);
-		assertEquals(cell20.getData().trim(), "8d 45 08");
-
-		InstructionTableDataObject cell30 =
-			(InstructionTableDataObject) previewTable.getModel().getValueAt(3, 0);
-		assertEquals(cell30.getData().trim(), "50");
-
-		InstructionTableDataObject cell40 =
-			(InstructionTableDataObject) previewTable.getModel().getValueAt(4, 0);
-		assertEquals(cell40.getData().trim(), "ff 75 0c");
-
-		InstructionTableDataObject cell50 =
-			(InstructionTableDataObject) previewTable.getModel().getValueAt(5, 0);
-		assertEquals(cell50.getData().trim(), "e8 84 2c 00 00");
-
-		InstructionTableDataObject cell60 =
-			(InstructionTableDataObject) previewTable.getModel().getValueAt(6, 0);
-		assertEquals(cell60.getData().trim(), "83 c4 0c");
-
-		InstructionTableDataObject cell70 =
-			(InstructionTableDataObject) previewTable.getModel().getValueAt(7, 0);
-		assertEquals(cell70.getData().trim(), "89 45 fc");
+		String preview = """
+				47
+				57
+				8d 45 08
+				50
+				ff 75 0c
+				e8 84 2c 00 00
+				83 c4 0c
+				89 45 fc
+				""";
+		assertPreviewInTable(preview);
 	}
 
 	/**
@@ -700,9 +582,6 @@ public class InstructionSearchTest extends AbstractGhidraHeadedIntegrationTest {
 
 		loadBytes("8d 45 08 50");
 
-		instructionTable = dialog.getTablePanel().getTable();
-		previewTable = dialog.getPreviewTablePanel().getTable();
-
 		// make sure program's .text block is executable so the pseudo disassembly 
 		MemoryBlock block = program.getMemory().getBlock(".text");
 		int transactionID = program.startTransaction("Set block execute");
@@ -718,24 +597,20 @@ public class InstructionSearchTest extends AbstractGhidraHeadedIntegrationTest {
 		assertEquals(2, instructionTable.getRowCount());
 		assertEquals(3, instructionTable.getColumnCount());
 
-		InstructionTableDataObject obj00 =
-			(InstructionTableDataObject) instructionTable.getModel().getValueAt(0, 0);
-		InstructionTableDataObject obj10 =
-			(InstructionTableDataObject) instructionTable.getModel().getValueAt(1, 0);
+		String mnemonics = """
+				LEA
+				PUSH
+				""";
+		assertMnemonicsInTable(mnemonics);
 
-		InstructionTableDataObject obj01 =
-			(InstructionTableDataObject) instructionTable.getModel().getValueAt(0, 1);
-		InstructionTableDataObject obj11 =
-			(InstructionTableDataObject) instructionTable.getModel().getValueAt(1, 1);
+		String operands1 = """
+				EAX
+				EAX
+				""";
+		assertOperands1InTable(operands1);
 
-		InstructionTableDataObject obj02 =
-			(InstructionTableDataObject) instructionTable.getModel().getValueAt(0, 2);
-
-		assertEquals("LEA", obj00.getData());
-		assertEquals("PUSH", obj10.getData());
-		assertEquals("EAX", obj01.getData());
-		assertEquals("EAX", obj11.getData());
-		assertEquals("[EBP + 0x8]", obj02.getData());
+		String operands2 = "[EBP + 0x8]";
+		assertOperands2InTable(operands2);
 	}
 
 	/**
@@ -817,7 +692,6 @@ public class InstructionSearchTest extends AbstractGhidraHeadedIntegrationTest {
 		AddressSet addrSet = addressFactory.getAddressSet(min, max);
 
 		runSwing(() -> api.loadInstructions(addrSet, plugin.getTool()));
-
 		waitForSwing();
 
 		dialog = waitForDialogComponent(InstructionSearchDialog.class);
@@ -830,22 +704,54 @@ public class InstructionSearchTest extends AbstractGhidraHeadedIntegrationTest {
 		assertEquals(3, instructionTable.getRowCount());
 		assertEquals(3, instructionTable.getColumnCount());
 
-		InstructionTableDataObject obj00 =
-			(InstructionTableDataObject) instructionTable.getModel().getValueAt(0, 0);
-		assertEquals("CALL", obj00.getData());
-
-		InstructionTableDataObject obj10 =
-			(InstructionTableDataObject) instructionTable.getModel().getValueAt(1, 0);
-		assertEquals("ADD", obj10.getData());
-
-		InstructionTableDataObject obj20 =
-			(InstructionTableDataObject) instructionTable.getModel().getValueAt(2, 0);
-		assertEquals("MOV", obj20.getData());
+		String mnemonics = """
+				CALL
+				ADD
+				MOV
+				""";
+		assertMnemonicsInTable(mnemonics);
 	}
 
-	/*********************************************************************************************
-	 * PRIVATE METHODS
-	 ********************************************************************************************/
+//=================================================================================================
+// Private Methods
+//=================================================================================================	
+
+	private void assertMnemonicsInTable(String s) {
+		TableModel model = instructionTable.getModel();
+		int col = 0;
+		doAssertColumnText(s, model, col);
+	}
+
+	private void assertOperands1InTable(String s) {
+		TableModel model = instructionTable.getModel();
+		int col = 1;
+		doAssertColumnText(s, model, col);
+	}
+
+	private void assertOperands2InTable(String s) {
+		TableModel model = instructionTable.getModel();
+		int col = 2;
+		doAssertColumnText(s, model, col);
+	}
+
+	private void assertPreviewInTable(String preview) {
+		TableModel model = previewTable.getModel();
+		int col = 0;
+		doAssertColumnText(preview, model, col);
+	}
+
+	private void doAssertColumnText(String s, TableModel model, int col) {
+
+		String[] rows = s.split("\n");
+		for (int row = 0; row < rows.length; row++) {
+			InstructionTableDataObject rowObject =
+				(InstructionTableDataObject) model.getValueAt(row, col);
+
+			String expected = rows[row].trim();
+			String actual = rowObject.getData().trim();
+			assertEquals(expected, actual);
+		}
+	}
 
 	private void assertInstructionValue(int row, String expectedText) {
 		InstructionTableDataObject cell1 =
@@ -873,6 +779,10 @@ public class InstructionSearchTest extends AbstractGhidraHeadedIntegrationTest {
 
 		// the call above uses an invokeLater
 		waitForSwing();
+
+		// loading bytes rebuilds the table
+		instructionTable = dialog.getTablePanel().getTable();
+		previewTable = dialog.getPreviewTablePanel().getTable();
 	}
 
 	private void assertResultsTableRowCount(int rowCount) {

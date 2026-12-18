@@ -123,7 +123,7 @@ public class InstructionSearchDialog extends ReusableDialogComponentProvider imp
 		MessagePanel msg = getMessagePanel();
 		if (selection == null && msg != null) {
 			msg.setMessageText(
-				"Select instructions from the listing (and hit reload) to populate the table.",
+				"Select instructions from the listing (and press reload/add) to populate the table.",
 				Messages.NORMAL);
 			return;
 		}
@@ -237,6 +237,16 @@ public class InstructionSearchDialog extends ReusableDialogComponentProvider imp
 	 */
 	public void loadBytes(String bytes) {
 		tablePanel.getInstructionTable().getInsertBytesWidget().loadBytes(bytes);
+	}
+
+	/**
+	 * Loads the given bytes into the manual entry field and populates the instruction table.
+	 *
+	 * @param bytes binary or hex string
+	 * @param useLowBitCodeMode true for low bit code mode
+	 */
+	public void loadBytes(String bytes, boolean useLowBitCodeMode) {
+		tablePanel.getInstructionTable().getInsertBytesWidget().loadBytes(bytes, useLowBitCodeMode);
 	}
 
 	/**

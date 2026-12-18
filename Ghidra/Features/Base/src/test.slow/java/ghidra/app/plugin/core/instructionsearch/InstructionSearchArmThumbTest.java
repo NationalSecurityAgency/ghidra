@@ -18,7 +18,6 @@ package ghidra.app.plugin.core.instructionsearch;
 import static org.junit.Assert.*;
 
 import java.awt.Container;
-import java.awt.Window;
 
 import javax.swing.table.TableModel;
 
@@ -26,8 +25,6 @@ import org.junit.*;
 
 import docking.ActionContext;
 import docking.action.DockingActionIf;
-import docking.widgets.table.GTable;
-import docking.widgets.table.threaded.ThreadedTableModel;
 import ghidra.app.events.ProgramSelectionPluginEvent;
 import ghidra.app.plugin.core.codebrowser.CodeBrowserPlugin;
 import ghidra.app.plugin.core.instructionsearch.model.InstructionTableDataObject;
@@ -35,7 +32,6 @@ import ghidra.app.plugin.core.instructionsearch.ui.InstructionSearchDialog;
 import ghidra.framework.plugintool.PluginTool;
 import ghidra.program.database.ProgramBuilder;
 import ghidra.program.model.address.Address;
-import ghidra.program.model.address.AddressSetView;
 import ghidra.program.model.listing.Program;
 import ghidra.program.model.mem.MemoryBlock;
 import ghidra.program.util.ProgramSelection;
@@ -58,7 +54,6 @@ public class InstructionSearchArmThumbTest extends AbstractGhidraHeadedIntegrati
 	private InstructionSearchDialog dialog;
 	private Container component;
 	private GhidraTable instructionTable;
-	private GTable previewTable;
 
 	/*
 	 * Test setup.  Each test will start with a simple program having a selection
@@ -142,140 +137,96 @@ public class InstructionSearchArmThumbTest extends AbstractGhidraHeadedIntegrati
 		builder.createFunction("0000b3dc");
 
 		builder.setBytes("0000b408", "40 f6 d0 10 c0 f2 00 00 78 44 40 f6 02 41 c0 f2 00 01 79 44");
-		builder.setRegisterValue("LowBitCodeMode", "0000b408", "0000b41b", 1); //Thumb mode (lbcm 1)
+		builder.setRegisterValue("LowBitCodeMode", "0000b408", "0000b41b", 1); // Thumb mode (lbcm 1)
 		builder.disassemble("0000b408", 20, false);
 		builder.createFunction("0000b408");
 		return builder.getProgram();
 	}
 
-	/**
-	 * Verify that hex data entered into the manual input field is processed properly.
-	 * 
-	 * Note, all bytes must be input in hex format.
-	 */
 	@Test
 	public void testManualInsert__lbcMode_1() {
 
-		//NOTE: until the checkbox is added and set appropriately in this test, to get this test to 
-		// pass you must set the boolean useLowBitCodeMode = true; (ie lbcMode = 1)
-		// it is located in InsertBytesWidget.java global variable list 
-
-		// TODO: check the checkbox to tell searcher to use lbcMode 
-
-		loadBytes("40 f6 d0 10"); // movw   r0,#0x9d0 when lbcm value is 1, diff inst(s) otherwise
-
-		instructionTable = dialog.getTablePanel().getTable();
-		previewTable = dialog.getPreviewTablePanel().getTable();
+		// movw   r0,#0x9d0 when lbcm value is 1, diff inst(s) otherwise
+		boolean lbcMode = true;
+		loadBytes("40 f6 d0 10", lbcMode);
 
 		assertEquals(1, dialog.getSearchData().getInstructions().size());
 		assertEquals(1, instructionTable.getRowCount());
 		assertEquals(3, instructionTable.getColumnCount());
 
-		InstructionTableDataObject obj00 =
-			(InstructionTableDataObject) instructionTable.getModel().getValueAt(0, 0);
-
-		InstructionTableDataObject obj01 =
-			(InstructionTableDataObject) instructionTable.getModel().getValueAt(0, 1);
-
-		InstructionTableDataObject obj02 =
-			(InstructionTableDataObject) instructionTable.getModel().getValueAt(0, 2);
-
-		assertEquals("movw", obj00.getData());
-		assertEquals("r0", obj01.getData());
-		assertEquals("#0x9d0", obj02.getData());
+		assertMnemonicsInTable("movw");
+		assertOperands1InTable("r0");
+		assertOperands2InTable("#0x9d0");
 	}
 
-	/**
-	 * Verify that hex data entered into the manual input field is processed properly.
-	 * 
-	 * Note, all bytes must be input in hex format.
-	 */
 	@Test
 	public void testManualInsert_lbcMode_0() {
 
-		//NOTE: until the checkbox is added and set appropriately in this test, to get this test to 
-		// pass you must set the boolean useLowBitCodeMode = false; (ie lbcMode = 0)
-		// it is located in InsertBytesWidget.java global variable list 
-
-		// TODO: uncheck the checkbox to tell searcher not to use lbcMode 
-
-		loadBytes("04 10 8d e2");  //  add  r1,sp,#0x4 when lbcm value is 0, diff inst(s) otherwise
+		//  add  r1,sp,#0x4 when lbcm value is 0, diff inst(s) otherwise
+		boolean lbcMode = false;
+		loadBytes("04 10 8d e2", lbcMode);
 
 		instructionTable = dialog.getTablePanel().getTable();
-		previewTable = dialog.getPreviewTablePanel().getTable();
 
 		assertEquals(1, dialog.getSearchData().getInstructions().size());
 		assertEquals(1, instructionTable.getRowCount());
 		assertEquals(4, instructionTable.getColumnCount());
 
-		InstructionTableDataObject obj00 =
-			(InstructionTableDataObject) instructionTable.getModel().getValueAt(0, 0);
-
-		InstructionTableDataObject obj01 =
-			(InstructionTableDataObject) instructionTable.getModel().getValueAt(0, 1);
-
-		InstructionTableDataObject obj02 =
-			(InstructionTableDataObject) instructionTable.getModel().getValueAt(0, 2);
-
-		InstructionTableDataObject obj03 =
-			(InstructionTableDataObject) instructionTable.getModel().getValueAt(0, 3);
-
-		assertEquals("add", obj00.getData());
-		assertEquals("r1", obj01.getData());
-		assertEquals("sp", obj02.getData());
-		assertEquals("#0x4", obj03.getData());
-
+		assertMnemonicsInTable("add");
+		assertOperands1InTable("r1");
+		assertOperands2InTable("sp");
+		assertOperands3InTable("#0x4");
 	}
 
-	/*********************************************************************************************
-	 * PRIVATE METHODS
-	 ********************************************************************************************/
-
-	private void assertInstructionValue(int row, String expectedText) {
-		InstructionTableDataObject cell1 =
-			(InstructionTableDataObject) instructionTable.getModel().getValueAt(row, 0);
-		InstructionTableDataObject cell2 =
-			(InstructionTableDataObject) instructionTable.getModel().getValueAt(row, 1);
-		InstructionTableDataObject cell3 =
-			(InstructionTableDataObject) instructionTable.getModel().getValueAt(row, 2);
-		String actualText = cell1.getData() + " " + cell2.getData() + " " + cell3.getData();
-		assertEquals("Instruction value in table was not as expected", expectedText,
-			actualText.trim());
+	private void assertMnemonicsInTable(String s) {
+		TableModel model = instructionTable.getModel();
+		int col = 0;
+		doAssertColumnText(s, model, col);
 	}
 
-	private void closeDialog() {
-		runSwing(() -> dialog.close());
-		waitForSwing();
+	private void assertOperands1InTable(String s) {
+		TableModel model = instructionTable.getModel();
+		int col = 1;
+		doAssertColumnText(s, model, col);
 	}
 
-	private void loadBytes(String byteString) {
+	private void assertOperands2InTable(String s) {
+		TableModel model = instructionTable.getModel();
+		int col = 2;
+		doAssertColumnText(s, model, col);
+	}
+
+	private void assertOperands3InTable(String s) {
+		TableModel model = instructionTable.getModel();
+		int col = 3;
+		doAssertColumnText(s, model, col);
+	}
+
+	private void doAssertColumnText(String s, TableModel model, int col) {
+
+		String[] rows = s.split("\n");
+		for (int row = 0; row < rows.length; row++) {
+			InstructionTableDataObject rowObject =
+				(InstructionTableDataObject) model.getValueAt(row, col);
+
+			String expected = rows[row].trim();
+			String actual = rowObject.getData().trim();
+			assertEquals(expected, actual);
+		}
+	}
+
+	private void loadBytes(String byteString, boolean lowBitCodeMode) {
 
 		runSwing(() -> {
 			dialog.clear();
-			dialog.loadBytes(byteString);
+			dialog.loadBytes(byteString, lowBitCodeMode);
 		});
 
 		// the call above uses an invokeLater
 		waitForSwing();
-	}
 
-	private void assertResultsTableRowCount(int rowCount) {
-
-		// Wait for the results window...
-		Window window = waitForWindowByTitleContaining("Addresses");
-		GhidraTable gTable = findComponent(window, GhidraTable.class, true);
-
-		// (the results dialog is shown using the TableService, which uses a ThreadedTableModel)
-		TableModel model = gTable.getModel();
-		waitForTableModel((ThreadedTableModel<?, ?>) model);
-
-		// Verify that we got a single result.
-		assertEquals(rowCount, gTable.getRowCount());
-	}
-
-	private void pressSearchAll() {
-		pressButtonByText(component, "Search All");
-		waitForSwing();
+		// loading bytes rebuilds the table
+		instructionTable = dialog.getTablePanel().getTable();
 	}
 
 	/**
@@ -312,13 +263,6 @@ public class InstructionSearchArmThumbTest extends AbstractGhidraHeadedIntegrati
 		waitForTasks();
 
 		instructionTable = dialog.getTablePanel().getTable();
-		previewTable = dialog.getPreviewTablePanel().getTable();
 	}
 
-	private Address getMinInitExecAddress() {
-		AddressSetView executeSet = program.getMemory().getExecuteSet();
-		AddressSetView initializedAddressSet = program.getMemory().getAllInitializedAddressSet();
-		Address minExecInitAddress = executeSet.findFirstAddressInCommon(initializedAddressSet);
-		return minExecInitAddress;
-	}
 }
