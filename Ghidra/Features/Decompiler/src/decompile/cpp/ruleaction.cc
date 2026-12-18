@@ -6363,6 +6363,17 @@ void AddTreeState::calcSubtype(void)
     offset = (offset - ptrOff) & ptrmask;
     correct = (correct - ptrOff) & ptrmask;
   }
+  if ((multsum != 0 || !multiple.empty()) && ptr->isWritten()) {
+    PcodeOp *ptrsub = ptr->getDef();
+    if (ptrsub->code() == CPUI_PTRSUB) {
+      Datatype *dt = ptrsub->getIn(0)->getTypeReadFacing(ptrsub);
+      if (dt->getMetatype() == TYPE_PTR) {
+	dt = ((TypePointer *)dt)->getPtrTo();
+	if (!dt->isArrayAt(ptrsub->getIn(1)->getOffset()))
+	  valid = false;				// Don't generate multiples off of PTRSUB if there is no array
+      }
+    }
+  }
 }
 
 /// The data-type from the pointer input (of either a PTRSUB or PTRADD) is propagated to the
@@ -6476,7 +6487,7 @@ bool AddTreeState::apply(void)
     return buildDegenerate();
   spanAddTree(baseOp,(MultiplyMod *)0);
   if (!valid) {
-    return checkPtrsubAdd();
+    return false;
   }
   calcSubtype();
   bool modsPerformed = false;
@@ -6674,6 +6685,8 @@ int4 RulePtrArith::applyOp(PcodeOp *op,Funcdata &data)
   if (state.initAlternateForm()) {
     if (state.apply()) return 1;
   }
+  if (state.checkPtrsubAdd())
+    return 1;
   return 0;
 }
 
@@ -6995,7 +7008,7 @@ bool RulePtraddUndo::undoBadType(PcodeOp *op,Funcdata &data)
 /// If found, combine the PTRADD and PTRSUB into a single INT_ADD.
 /// \param op is the PTRADD
 /// \param data is the function
-/// \return \b true
+/// \return \b true if a PTRADD and PTRSUB are collapsed
 bool RulePtraddUndo::undoPtrsubChain(PcodeOp *op,Funcdata &data)
 
 {
@@ -7015,11 +7028,8 @@ bool RulePtraddUndo::undoPtrsubChain(PcodeOp *op,Funcdata &data)
   dt = ((TypePointer *)dt)->getPtrTo();
   uintb val  = (indexvn->getOffset() * op->getIn(2)->getOffset() + offset) & calc_mask(vn->getSize());
   if (dt->getAlignSize() == 0 || val < dt->getAlignSize()) {	// Does adding the PTRADD extend past the base data-type
-    while(dt != (Datatype *)0) {
-      if (dt->getMetatype() == TYPE_ARRAY) return false;
-      if (dt->getMetatype() == TYPE_UNION) return false;
-      dt = dt->getSubType(offset,&offset);
-    }
+    if (dt->isArrayAt(offset))
+      return false;
     // Reaching here we know vn is not a is not a pointer to an array-like object
   }
   // Combine constants

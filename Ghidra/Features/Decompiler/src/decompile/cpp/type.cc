@@ -394,6 +394,21 @@ bool Datatype::isPrimitiveWhole(void) const
   return false;
 }
 
+/// The array may be in a sub-component.
+/// \param off is the given offset
+/// \return \b true if an array starts here
+bool Datatype::isArrayAt(int8 off) const
+
+{
+  const Datatype *dt = this;
+  while(dt != (Datatype *)0) {
+    if (dt->getMetatype() == TYPE_ARRAY && off == 0) return true;
+    if (dt->getMetatype() == TYPE_UNION) return true;
+    dt = dt->getSubType(off,&off);
+  }
+  return false;
+}
+
 /// \brief Find the \e array subcomponent nearest to the given offset
 ///
 /// This method passes back the offset of the best component, preferring an array closer

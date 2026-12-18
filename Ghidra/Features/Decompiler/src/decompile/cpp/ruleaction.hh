@@ -98,7 +98,6 @@ class AddTreeState {
   bool isDegenerate;		///< Set to \b true if pointer to unitsize or smaller
   uint8 getMultCoeff(PcodeOp *op,MultiplyMod *last);	///< Get the constant coefficient of the given multiply op
   void unknownMultCoeff(MultiplyMod *last);	///< Record the coefficient of an unknown additive term
-  bool checkPtrsubAdd(void);			///< Check if a PTRSUB -> INT_ADD chain needs to be collapsed
   bool checkMultTerm(Varnode *vn,PcodeOp *op,MultiplyMod *multMod);	///< Accumulate details of INT_MULT term and continue traversal if appropriate
   bool checkMultiequalTerm(Varnode *vn,PcodeOp *op,MultiplyMod *multMod);	///< Check for MULTIEQUAL for possible index expression
   bool checkTerm(Varnode *vn,MultiplyMod *multMod);		///< Accumulate details of given term and continue tree traversal
@@ -115,8 +114,9 @@ class AddTreeState {
 public:
   AddTreeState(Funcdata &d,PcodeOp *op,int4 slot);	///< Construct given root of ADD tree and pointer
   ~AddTreeState(void) { clearMods(); }	///< Destructor
-  bool apply(void);		///< Attempt to transform the pointer expression
+  bool apply(void);			///< Attempt to transform the pointer expression
   bool initAlternateForm(void);		///< Prepare analysis if there is an alternate form of the base pointer
+  bool checkPtrsubAdd(void);		///< Check if a PTRSUB -> INT_ADD chain needs to be collapsed
 };
 
 class RuleEarlyRemoval : public Rule {
