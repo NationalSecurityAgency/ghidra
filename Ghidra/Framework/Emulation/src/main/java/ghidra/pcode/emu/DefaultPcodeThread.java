@@ -509,11 +509,15 @@ public class DefaultPcodeThread<T> implements PcodeThread<T> {
 		PcodeProgram inj = getInject(counter);
 		if (inj != null) {
 			instruction = null;
+			machine.cb.beforeExecuteInject(this, counter, inj);
 			frame = executor.begin(inj);
 		}
 		else {
+			machine.cb.beforeDecodeInstruction(this, counter, context);
 			instruction = decoder.decodeInstruction(counter, context);
 			PcodeProgram pcode = PcodeProgram.fromInstruction(instruction);
+			preExecuteInstruction();
+			machine.cb.beforeExecuteInstruction(this, instruction, pcode);
 			frame = executor.begin(pcode);
 		}
 	}
