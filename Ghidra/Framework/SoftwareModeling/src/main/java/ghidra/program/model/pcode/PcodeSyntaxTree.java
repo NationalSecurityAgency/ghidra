@@ -232,17 +232,20 @@ public class PcodeSyntaxTree implements PcodeFactory {
 	}
 
 	/**
-	 * return all PcodeOps (alive or dead) ordered by SequenceNumber
-	 * @return -- Iterator to PcodeOps
+	 * Returns all operations (alive or dead) in {@link SequenceNumber} order. To traverse the
+	 * operations within a basic block in block order, use {@link PcodeBlockBasic#getIterator()}.
+	 * @return iterator over the operations
 	 */
 	public Iterator<PcodeOpAST> getPcodeOps() {
 		return opbank.allOrdered();
 	}
 
 	/**
-	 * return all PcodeOps associated with a particular instruction Address
-	 * @param addr -- Address of instruction generating PcodeOps
-	 * @return -- Iterator to PcodeOps
+	 * Returns the operations whose sequence number has the given target address, ordered by
+	 * {@link SequenceNumber#getTime()}. To visit matching operations in block order, filter
+	 * the block's {@link PcodeBlockBasic#getIterator() iterator} by target address.
+	 * @param addr target address
+	 * @return iterator over the matching operations
 	 */
 	public Iterator<PcodeOpAST> getPcodeOps(Address addr) {
 		return opbank.allOrdered(addr);
