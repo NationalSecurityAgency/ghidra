@@ -17,8 +17,7 @@ package ghidra.app.plugin.core.sourcefilestable;
 
 import static ghidra.program.util.ProgramEvent.*;
 
-import java.io.File;
-import java.io.FileNotFoundException;
+import java.io.*;
 import java.util.*;
 
 import docking.DockingWindowManager;
@@ -232,14 +231,25 @@ public class SourceFilesTablePlugin extends ProgramPlugin implements OptionsChan
 
 		if (transformedPath == null) {
 			Msg.showWarn(this, null, "No Path Transform",
-				"No path transformation applies to " + sourceFile.toString());
+				"No path transformation applies to " + sourceFile);
 			return;
 		}
 
 		File localSourceFile = new File(transformedPath);
-		if (!localSourceFile.exists()) {
+		if (!localSourceFile.isFile()) {
 			Msg.showWarn(transformer, null, "File Not Found",
-				localSourceFile.getAbsolutePath() + " does not exist");
+				"File '%s' does not exist".formatted(localSourceFile));
+			return;
+		}
+
+		// The path may come from an untrusted source. Work with the canonical form to avoid any
+		// badness from making its way to the command line.
+		try {
+			localSourceFile = localSourceFile.getCanonicalFile();
+		}
+		catch (IOException e) {
+			Msg.showError(transformer, null, "Invalid Path",
+				"Unable to resolve " + localSourceFile, e);
 			return;
 		}
 
