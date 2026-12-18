@@ -28,11 +28,14 @@ data/languages/mips64_32_o32.cspec||GHIDRA||||END|
 data/languages/mips64_32_o64.cspec||GHIDRA||||END|
 data/languages/mips64be.cspec||GHIDRA||||END|
 data/languages/mips64be.slaspec||GHIDRA||||END|
+data/languages/mips64be_octeon.slaspec||GHIDRA||||END|
 data/languages/mips64le.cspec||GHIDRA||||END|
 data/languages/mips64le.slaspec||GHIDRA||||END|
+data/languages/mips64le_octeon.slaspec||GHIDRA||||END|
 data/languages/mips64micro.pspec||GHIDRA||||END|
 data/languages/mips_dsp.sinc||GHIDRA||||END|
 data/languages/mips_mt.sinc||GHIDRA||||END|
+data/languages/mips_octeon.sinc||GHIDRA||||END|
 data/languages/mipsfloat.sinc||GHIDRA||||END|
 data/languages/mipsmicro.sinc||GHIDRA||||END|
 data/manuals/MIPS.idx||GHIDRA||||END|

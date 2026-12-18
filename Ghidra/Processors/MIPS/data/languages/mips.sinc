@@ -381,8 +381,12 @@ define register offset=0x3200 size=$(REGSIZE) [
 	HW_RES16	HW_RES17		HW_RES18	HW_RES19
 	HW_RES20	HW_RES21		HW_RES22	HW_RES23
 	HW_RES24	HW_RES25		HW_RES26	HW_RES27
-	HW_RES28	HW_ULR			HW_RESIM30	HW_RESIM31
+	HW_RES28	HW_ULR			HW_ChOrd	HW_CvmCount
 ];
+
+@ifdef MIPS64
+define register offset=0x3800 size=8 [ MPL0 MPL1 MPL2 P0 P1 P2 ];
+@endif
 
 @ifdef ISA_VARIANT 
 define register offset=0x3F00 size=1 [ ISAModeSwitch ];
@@ -652,6 +656,10 @@ define token instr(32)
     simmed      = (0,15) signed
     simmseq     = (6,15) signed
     simmed11    = (0,10) signed
+    p_bbit      = (16,20)
+    lenm1       = (11,15)
+    p_pos       = (6,10)
+    zero10      = (6,15)
 ;
 
 attach variables [ rs rt rd base index baser6 ] [ 
@@ -669,7 +677,7 @@ attach variables [ rd_hw ] [
 	HW_RES26	HW_RES17		HW_RES18	HW_RES19
 	HW_RES20	HW_RES21		HW_RES22	HW_RES23
 	HW_RES24	HW_RES25		HW_RES26	HW_RES27
-	HW_RES28	HW_ULR			HW_RESIM30	HW_RESIM31
+	HW_RES28	HW_ULR			HW_ChOrd	HW_CvmCount
 ];
 
 @ifdef MIPS64
