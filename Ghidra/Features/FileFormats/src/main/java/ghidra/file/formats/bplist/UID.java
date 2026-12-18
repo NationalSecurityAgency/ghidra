@@ -37,6 +37,7 @@ public class UID extends NSObject {
 	@Override
 	public DataType toDataType() throws DuplicateNameException, IOException {
 		Structure structure = new StructureDataType( "UID" + bytes.length, 0 );
+		structure.add( BYTE, "objectDescriptor", null );
 		structure.add( new ArrayDataType( BYTE, bytes.length, BYTE.getLength( ) ), "UID", null );
 		return structure;
 	}
