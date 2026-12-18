@@ -2,6 +2,7 @@
 
 <compiler_spec>
   <data_organization>
+     <char_type signed="false" />
      <absolute_max_alignment value="0" />
      <machine_alignment value="4" />
      <default_alignment value="1" />
