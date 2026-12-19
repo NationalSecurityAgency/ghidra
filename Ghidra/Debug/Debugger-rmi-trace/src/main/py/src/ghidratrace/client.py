@@ -277,9 +277,12 @@ class Trace(Generic[E]):
     @contextmanager
     def open_tx(self, description: str,
                 undoable: bool = False) -> Generator['Transaction', None, None]:
+        """Commit pending changes on exit, even if the body raises."""
         tx = self.start_tx(description, undoable)
-        yield tx
-        tx.commit()
+        try:
+            yield tx
+        finally:
+            tx.commit()
 
     def _end_tx(self, txid: int, abort: bool) -> Union[
             None, RemoteResult[Any, None]]:
@@ -969,7 +972,7 @@ class Client(object):
         return None
 
     @contextmanager
-    def batch(self) -> Generator[Batch, None, Optional[List[Any]]]:
+    def batch(self) -> Generator[Batch, None, None]:
         """Execute a number of RMI calls in an asynchronous batch.
 
         This returns a context manager, meant to be used as follows:
@@ -992,8 +995,10 @@ class Client(object):
         """
 
         batch = self.start_batch()
-        yield batch
-        return self.end_batch()
+        try:
+            yield batch
+        finally:
+            self.end_batch()
 
     def _batch_or_now(self, root: bufs.RootMessage, field_name: str,
                       handler: Callable[[T], U]) -> Union[U, RemoteResult[T, U]]:
