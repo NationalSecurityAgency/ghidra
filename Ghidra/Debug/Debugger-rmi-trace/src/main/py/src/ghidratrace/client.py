@@ -1372,7 +1372,15 @@ class Receiver(Thread):
         self._is_shutdown: bool = False
 
     def shutdown(self) -> None:
-        self._is_shutdown = True
+        with self.qlock:
+            self._is_shutdown = True
+            pending = self.req_queue
+            self.req_queue = deque()
+
+        # Completing a future can invoke callbacks that re-enter the receiver.
+        for request in pending:
+            if request.set_running_or_notify_cancel():
+                request.set_exception(ConnectionError("Trace RMI connection closed"))
 
     def _handle_invoke_method(self, request: bufs.XRequestInvokeMethod) -> None:
         reply = bufs.RootMessage()
@@ -1389,6 +1397,8 @@ class Receiver(Thread):
 
     def _handle_reply(self, reply: bufs.RootMessage) -> None:
         with self.qlock:
+            if self._is_shutdown:
+                return
             request = self.req_queue.popleft()
         if reply.HasField('error'):
             request.set_exception(TraceRmiError(reply.error.message))
@@ -1408,6 +1418,8 @@ class Receiver(Thread):
               handler: Callable[[T], U]) -> RemoteResult[T, U]:
         fut = RemoteResult(field_name, handler)
         with self.qlock:
+            if self._is_shutdown:
+                raise ConnectionError("Trace RMI connection closed")
             self.req_queue.append(fut)
         return fut
 
@@ -1418,8 +1430,8 @@ class Receiver(Thread):
             try:
                 reply = recv_delimited(
                     self.client.s, bufs.RootMessage(), dbg_seq)
-            except BaseException as e:
-                self._is_shutdown = True
+            except BaseException:
+                self.shutdown()
                 return
             # print(f"Got one: {reply.WhichOneof('msg')}")
             dbg_seq += 1
