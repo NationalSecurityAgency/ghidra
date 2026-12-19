@@ -54,6 +54,9 @@ public class SubtableSymbol extends TripleSymbol {
 	}
 
 	public Constructor getConstructor(int i) {
+		if (i < 0 || i >= construct.length) {
+			throw new SleighException("Constructor index out of range: " + i);
+		}
 		return construct[i];
 	}
 
@@ -81,6 +84,9 @@ public class SubtableSymbol extends TripleSymbol {
 	public void decode(Decoder decoder, SleighLanguage sleigh) throws DecoderException {
 //		int el = decoder.openElement(ELEM_SUBTABLE_SYM);
 		int numct = (int) decoder.readSignedInteger(ATTRIB_NUMCT);
+		if (numct < 0) {
+			throw new DecoderException("Bad constructor count for subtable: " + getName());
+		}
 		construct = new Constructor[numct];		// Array must be built
 		// before restoring constructors
 		for (int i = 0; i < numct; ++i) {
@@ -89,9 +95,23 @@ public class SubtableSymbol extends TripleSymbol {
 			construct[i] = ct;
 			ct.decode(decoder, sleigh);
 		}
-		if (decoder.peekElement() != 0) {
-			decisiontree = new DecisionNode();
-			decisiontree.decode(decoder, null, this);
+		int subel = decoder.peekElement();
+		while (subel != 0) {
+			if (subel == ELEM_DECISION.id()) {
+				if (decisiontree != null) {
+					throw new DecoderException(
+						"Duplicate decision tree for subtable: " + getName());
+				}
+				decisiontree = new DecisionNode();
+				decisiontree.decode(decoder, null, this);
+			}
+			else {
+				throw new DecoderException("Unexpected element in subtable: " + getName());
+			}
+			subel = decoder.peekElement();
+		}
+		if (decisiontree == null) {
+			throw new DecoderException("Missing decision tree for subtable: " + getName());
 		}
 		decoder.closeElement(ELEM_SUBTABLE_SYM.id());
 	}

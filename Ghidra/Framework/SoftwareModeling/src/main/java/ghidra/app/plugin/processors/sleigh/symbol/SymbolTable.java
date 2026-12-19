@@ -32,6 +32,11 @@ import ghidra.program.model.pcode.DecoderException;
  * Full symbol table for sleigh
  */
 public class SymbolTable {
+	/** Maximum number of scopes, matching the native decoder */
+	public static final int MAX_TABLES = 0x100000;
+	/** Maximum number of symbols, matching the native decoder */
+	public static final int MAX_SYMBOLS = 0x1000000;
+
 	private Symbol[] symbollist;		// List of all Symbols, index by id
 	private UseropSymbol[] userOps;		// List all user ops, indexed by index
 	private SymbolScope[] table;		// All SymbolScopes, indexed by id
@@ -93,21 +98,44 @@ public class SymbolTable {
 	}
 
 	public Symbol findSymbol(int id) {
+		if (id < 0 || id >= symbollist.length) {
+			throw new SleighException("Bad symbol id: exceeds symbollist size");
+		}
 		return symbollist[id];
 	}
 
 	public void decode(Decoder decoder, SleighLanguage sleigh) throws DecoderException {
 		int el = decoder.openElement(ELEM_SYMBOL_TABLE);
 		int scopesize = (int) decoder.readSignedInteger(ATTRIB_SCOPESIZE);
-		table = new SymbolScope[scopesize];
 		int symsize = (int) decoder.readSignedInteger(ATTRIB_SYMBOLSIZE);
+		if (scopesize <= 0 || symsize < 0) {
+			throw new SleighException("Bad symbol table size");
+		}
+		if (scopesize > MAX_TABLES) {
+			throw new SleighException("Maximum scopes exceeded");
+		}
+		if (symsize > MAX_SYMBOLS) {
+			throw new SleighException("Maximum symbols exceeded");
+		}
+		table = new SymbolScope[scopesize];
 		symbollist = new Symbol[symsize];
 
 		// Decode the scopes
 		for (int i = 0; i < scopesize; ++i) {
 			int subel = decoder.openElement(ELEM_SCOPE);
 			int id = (int) decoder.readUnsignedInteger(ATTRIB_ID);
+			if (id < 0 || id >= scopesize) {
+				throw new SleighException(
+					"Bad symbol scope id: exceeds symbol scope table size");
+			}
 			int parent = (int) decoder.readUnsignedInteger(ATTRIB_PARENT);
+			if (parent < 0 || parent >= scopesize) {
+				throw new SleighException(
+					"Bad symbol scope parent id: exceeds symbol scope table size");
+			}
+			if (table[id] != null) {
+				throw new SleighException("Bad symbol scope id: not unique");
+			}
 			SymbolScope sscope;
 			if (parent == id) {
 				sscope = null;
@@ -124,16 +152,33 @@ public class SymbolTable {
 			decodeSymbolHeader(decoder);
 		}
 
+		boolean[] decoded = new boolean[symsize];
 		ArrayList<UseropSymbol> userops = new ArrayList<UseropSymbol>();
 		while (decoder.peekElement() != 0) {				// Decode the symbol content
 			decoder.openElement();
 			int id = (int) decoder.readUnsignedInteger(ATTRIB_ID);
+			if (id < 0 || id >= symsize) {
+				throw new SleighException("Bad symbol id: exceeds symbol table size");
+			}
+			if (decoded[id]) {
+				throw new DecoderException("Symbol content decoded more than once");
+			}
+			decoded[id] = true;
 			Symbol sym = findSymbol(id);
+			if (sym == null) {
+				throw new DecoderException("Missing symbol header for id: " + id);
+			}
 			sym.decode(decoder, sleigh);
 			// Tag closed by decode method
 //			decoder.closeElement(subel);
 			if (sym instanceof UseropSymbol) {
 				userops.add((UseropSymbol) sym);
+			}
+		}
+		for (int i = 0; i < symsize; ++i) {
+			if (!decoded[i]) {		// Every symbol must have its content filled in
+				throw new DecoderException("Missing content for symbol: " +
+					(symbollist[i] != null ? symbollist[i].getName() : ("#" + i)));
 			}
 		}
 		userOps = new UseropSymbol[userops.size()];
@@ -187,8 +232,22 @@ public class SymbolTable {
 			throw new SleighException("Bad symbol encoding");
 		}
 		sym.decodeHeader(decoder);	// Decode basic elements of symbol
-		symbollist[sym.getId()] = sym;
-		table[sym.getScopeId()].addSymbol(sym);
+		int id = sym.getId();
+		int scopeid = sym.getScopeId();
+		if (id < 0 || id >= symbollist.length) {
+			throw new SleighException("Bad symbol id: exceeds symbollist size");
+		}
+		if (symbollist[id] != null) {
+			throw new SleighException("Bad symbol id: not unique");
+		}
+		if (scopeid < 0 || scopeid >= table.length) {
+			throw new SleighException("Bad symbol scope id: too large");
+		}
+		if (table[scopeid] == null) {
+			throw new SleighException("Bad symbol scope id: undefined");
+		}
+		symbollist[id] = sym;
+		table[scopeid].addSymbol(sym);
 	}
 
 	public int getNumberOfUserDefinedOpNames() {
