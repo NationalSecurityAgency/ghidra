@@ -140,13 +140,8 @@ public class SocketSetupRunnable implements Runnable {
 
 	private void lookup(String symbolName, PrintWriter output) {
 		EclipseMessageUtils.info("Looking for symbol name: " + symbolName);
-		boolean result = openDeclsDialog.open(symbolName);
-		if (result) {
-			output.write("Found symbol " + symbolName + "\n");
-		}
-		else {
-			output.write("Couldn't find " + symbolName + "\n");
-		}
+		openDeclsDialog.open(symbolName);
+		output.write("Symbol lookup request received\n");
 		output.flush();
 	}
 }
