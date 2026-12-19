@@ -814,6 +814,11 @@ class Client(object):
                 to.long_value = value
                 return
         elif isinstance(value, str):
+            if schema == sch.CHAR:
+                if len(value) != 1 or ord(value) > 0xffff:
+                    raise ValueError("CHAR requires one UTF-16 code unit")
+                to.char_value = ord(value)
+                return
             if schema == sch.CHAR_ARR:
                 to.char_arr_value = value
                 return
