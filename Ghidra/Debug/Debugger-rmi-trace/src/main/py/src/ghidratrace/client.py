@@ -29,6 +29,7 @@ import socket
 import sys
 from threading import Thread, Lock, RLock
 import traceback
+import types
 from typing import (Annotated, Any, Callable, Collection, Dict, Generator,
                     Generic, Iterable, List, MutableSequence, Optional,
                     Sequence, Tuple, TypeVar, Union)
@@ -587,7 +588,9 @@ C = TypeVar('C', bound=Callable)
 
 
 def unopt_type(t: type) -> type:
-    if not get_origin(t) is Union:
+    origin = get_origin(t)
+    if origin is not Union and not (
+            sys.version_info >= (3, 10) and origin is types.UnionType):
         return t
     sub = [a for a in get_args(t) if a is not type(None)]
     if len(sub) != 1:
