@@ -348,6 +348,12 @@ class Trace(Generic[E]):
             return None
         result = self.client._create_overlay_space(self.id, base, name)
         self.overlays.add(name)
+        if result is not None:
+            def _done(fut: Future[None]) -> None:
+                if fut.cancelled() or fut.exception() is not None:
+                    self.overlays.discard(name)
+
+            result.add_done_callback(_done)
         return result
 
     def put_bytes(self, address: Address, data: bytes,
