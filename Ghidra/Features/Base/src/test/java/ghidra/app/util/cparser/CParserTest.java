@@ -486,6 +486,16 @@ public class CParserTest extends AbstractGhidraHeadlessIntegrationTest {
 		assertTrue("not a function", dt instanceof FunctionDefinition);
 		assertTrue("Caller should noreturn", ((FunctionDefinition) dt).hasNoReturn());
 
+		dt = dtMgr.getDataType(new CategoryPath("/functions"), "ida_exit");
+		assertTrue("not a function", dt instanceof FunctionDefinition);
+		assertTrue("Caller should noreturn", ((FunctionDefinition) dt).hasNoReturn());
+
+		dt = dtMgr.getDataType(new CategoryPath("/functions"), "ida_fast_exit");
+		assertTrue("not a function", dt instanceof FunctionDefinition);
+		assertTrue("Caller should noreturn", ((FunctionDefinition) dt).hasNoReturn());
+		assertEquals("calling convention ida_fast_exit", "__fastcall",
+			((FunctionDefinition) dt).getCallingConventionName());
+
 		dt = dtMgr.getDataType(new CategoryPath("/"), "UINT2");
 		assertTrue(dt instanceof TypeDef);
 		assertEquals("ushort", ((TypeDef) dt).getBaseDataType().getName());

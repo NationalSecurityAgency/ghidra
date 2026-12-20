@@ -416,6 +416,11 @@ void     _exit(int) __attribute__((noreturn));
 // C11 noreturn
 void     _Noreturn _Noreturn_exit(int);
 
+// IDA noreturn
+void     __noreturn ida_exit(int);
+
+void     __fastcall __noreturn ida_fast_exit(int);
+
 
 // C23 Attributes
 int      [[deprecated]] imDeprecated(int);
