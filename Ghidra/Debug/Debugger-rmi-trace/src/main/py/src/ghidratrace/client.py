@@ -238,6 +238,26 @@ class TraceObjectValue:
     schema: sch.Schema
 
 
+def _map_future(source: Future[T], convert: Callable[[T], U]) -> Future[U]:
+    result: Future[U] = Future()
+
+    def _done(fut: Future[T]) -> None:
+        if fut.cancelled():
+            result.cancel()
+            return
+        if not result.set_running_or_notify_cancel():
+            return
+        try:
+            value = convert(fut.result())
+        except BaseException as exc:
+            result.set_exception(exc)
+        else:
+            result.set_result(value)
+
+    source.add_done_callback(_done)
+    return result
+
+
 class Trace(Generic[E]):
 
     def __init__(self, client: 'Client', id: int, extra: E) -> None:
@@ -444,21 +464,11 @@ class Trace(Generic[E]):
             return TraceObject(self, fut_or_d_obj.id, fut_or_d_obj.path)
 
         if isinstance(path_or_id, int):
-            fut_path: Future[str] = Future()
-
-            def _done(fut_d_obj: Future[DetachedObject]) -> None:
-                fut_path.set_result(fut_d_obj.result().path)
-
-            fut_or_d_obj.add_done_callback(_done)
+            fut_path = _map_future(fut_or_d_obj, lambda obj: obj.path)
             return TraceObject(self, path_or_id, fut_path)
 
         if isinstance(path_or_id, str):
-            fut_id: Future[int] = Future()
-
-            def _done(fut_d_obj: Future[DetachedObject]) -> None:
-                fut_id.set_result(fut_d_obj.result().id)
-
-            fut_or_d_obj.add_done_callback(_done)
+            fut_id = _map_future(fut_or_d_obj, lambda obj: obj.id)
             return TraceObject(self, fut_id, path_or_id)
 
     def _fix_value(self, value: Any, schema: sch.Schema) -> Any:
@@ -487,13 +497,7 @@ class Trace(Generic[E]):
         if isinstance(results, List):
             return self._make_values(results)
 
-        fut_values: Future[List[TraceObjectValue]] = Future()
-
-        def _done(fut: Future[List[Tuple[DetachedObject, Lifespan, str,
-                                         Tuple[Any, sch.Schema]]]]) -> None:
-            fut_values.set_result(self._make_values(fut.result()))
-
-        return fut_values
+        return _map_future(results, self._make_values)
 
     def get_values(self, pattern: str,
                    span: Optional[Lifespan] = None) -> Union[
