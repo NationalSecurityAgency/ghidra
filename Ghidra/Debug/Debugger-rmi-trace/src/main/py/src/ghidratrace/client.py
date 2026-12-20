@@ -859,7 +859,8 @@ class Client(object):
         to.name = p.name
         to.type.name = p.schema.name
         to.required = p.required
-        Client._write_value(to.default_value, p.default)
+        schema = None if p.schema == sch.ANY else p.schema
+        Client._write_value(to.default_value, p.default, schema)
         to.display = p.display
         to.description = p.description
 
