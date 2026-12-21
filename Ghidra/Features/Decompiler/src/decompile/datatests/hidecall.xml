@@ -1,0 +1,52 @@
+<decompilertest>
+<binaryimage arch="x86:LE:64:default:gcc">
+<!-- Compute an argument used only by log_value, then return 7. -->
+<bytechunk space="ram" offset="0x100000" readonly="true">
+83c72ae818010000b807000000c3
+</bytechunk>
+<!-- Branch past the normal return to a non-returning failure call. -->
+<bytechunk space="ram" offset="0x100020" readonly="true">
+85ff7406b809000000c3e8e1000000
+</bytechunk>
+<!-- Returning the result of trace keeps this call visible. -->
+<bytechunk space="ram" offset="0x100040" readonly="true">
+e8bb000000c3
+</bytechunk>
+<symbol space="ram" offset="0x100000" name="discard_trace"/>
+<symbol space="ram" offset="0x100020" name="guarded"/>
+<symbol space="ram" offset="0x100040" name="use_trace"/>
+<symbol space="ram" offset="0x100100" name="trace"/>
+<symbol space="ram" offset="0x100110" name="fail_guard"/>
+<symbol space="ram" offset="0x100120" name="log_value"/>
+</binaryimage>
+<script>
+  <com>parse line extern int4 discard_trace(int4 x);</com>
+  <com>parse line extern int4 guarded(int4 x);</com>
+  <com>parse line extern int4 use_trace(int4 x);</com>
+  <com>parse line extern void log_value(int4 value);</com>
+  <com>parse line extern int4 trace(int4 value);</com>
+  <com>parse line extern void fail_guard(void);</com>
+  <com>option noreturn fail_guard</com>
+  <com>fixup apply __hide log_value</com>
+  <com>fixup apply __hide trace</com>
+  <com>fixup apply __hide_flow fail_guard</com>
+  <com>lo fu discard_trace</com>
+  <com>decompile</com>
+  <com>print C</com>
+  <com>lo fu guarded</com>
+  <com>decompile</com>
+  <com>print C</com>
+  <com>lo fu use_trace</com>
+  <com>decompile</com>
+  <com>print C</com>
+  <com>quit</com>
+</script>
+<stringmatch name="Hide: hide unused call" min="0" max="0">log_value\(</stringmatch>
+<stringmatch name="Hide: hide argument computation" min="0" max="0">x \+ </stringmatch>
+<stringmatch name="Hide: keep return after hidden call" min="1" max="1">return 7;</stringmatch>
+<stringmatch name="Hide: hide failure call" min="0" max="0">fail_guard\(</stringmatch>
+<stringmatch name="Hide: hide failure branch" min="0" max="0">if \(</stringmatch>
+<stringmatch name="Hide: keep normal return" min="1" max="1">return 9;</stringmatch>
+<stringmatch name="Hide: warn for used result" min="1" max="1">Cannot hide call to trace .*Return value is used\.</stringmatch>
+<stringmatch name="Hide: keep call with used result" min="1" max="1">trace\(x\);</stringmatch>
+</decompilertest>

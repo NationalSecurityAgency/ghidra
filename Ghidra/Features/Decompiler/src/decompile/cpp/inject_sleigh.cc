@@ -193,6 +193,22 @@ void InjectPayloadCallfixup::decode(Decoder &decoder)
     throw LowlevelError("<callfixup> is missing <pcode> subtag: "+name);
 }
 
+void InjectPayloadCallfixup::decodeAdditional(Decoder &decoder)
+
+{
+  uint4 elemId = decoder.openElement(ELEM_CALLFIXUP);
+  for(;;) {
+    uint4 subId = decoder.openElement();
+    if (subId == 0) break;
+    if (subId == ELEM_TARGET)
+      targetSymbolNames.push_back(decoder.readString(ATTRIB_NAME));
+    else
+      throw LowlevelError("<callfixup> expecting only <target> tags");
+    decoder.closeElement(subId);
+  }
+  decoder.closeElement(elemId);
+}
+
 InjectPayloadCallother::InjectPayloadCallother(const string &sourceName)
   : InjectPayloadSleigh(sourceName,"unknown",CALLOTHERFIXUP_TYPE)
 {

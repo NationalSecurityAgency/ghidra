@@ -784,6 +784,19 @@ public:
   virtual int4 apply(Funcdata &data);
 };
 
+/// \brief Process any CALL or CALLIND that has a registered \e modifier.
+///
+/// Data-flow and control-flow near the CALL may be modified, possibly by removing the CALL.
+class ActionCallModifiers : public Action {
+public:
+  ActionCallModifiers(const string &g) : Action( 0, "callmodify",g) {}	///< Constructor
+  virtual Action *clone(const ActionGroupList &grouplist) const {
+    if (!grouplist.contains(getGroup())) return (Action *)0;
+    return new ActionCallModifiers(getGroup());
+  }
+  virtual int4 apply(Funcdata &data);
+};
+
 // \brief If there are any sub-function calls with \e paramshifts, add the shifted parameters.
 // class ActionParamShiftStart : public Action {
 // public:

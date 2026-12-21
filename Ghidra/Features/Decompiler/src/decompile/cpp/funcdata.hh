@@ -70,7 +70,8 @@ class Funcdata {
     baddata_present = 0x1000,	///< Set if function flowed into bad data
     double_precis_on = 0x2000,	///< Set if we are performing double precision recovery
     typerecovery_exceeded= 0x4000,	///< Set if data-type propagation passes reached maximum
-    normalization_on = 0x8000	///< Set if normalization will be performed
+    normalization_on = 0x8000,	///< Set if normalization will be performed
+    has_call_modifiers = 0x10000	///< Set if \b this Funcdata calls hidden functions
   };
   uint4 flags;			///< Boolean properties associated with \b this function
   uint4 clean_up_index;		///< Creation index of first Varnode created after start of cleanup
@@ -168,6 +169,13 @@ public:
   void setDoublePrecisRecovery(bool val) { if (val) flags |= double_precis_on; else flags &= ~double_precis_on; }
 
   bool isDoublePrecisOn(void) const { return ((flags & double_precis_on)!=0); }	///< Is double precision analysis enabled
+
+  /// \brief Toggle whether call modifiers need to be addressed
+  ///
+  /// \param val is \b true if there are still call modifiers in the call-specs list
+  void setCallModifiers(bool val) { if (val) flags |= has_call_modifiers; else flags &= ~has_call_modifiers; }
+
+  bool hasCallModifiers(void) const { return ((flags & has_call_modifiers)!=0); }	///< Are call modifiers still present
   bool hasNoStructBlocks(void) const { return (sblocks.getSize() == 0); }	///< Return \b true if no block structuring was performed
   void clear(void);						///< Clear out old disassembly
   void warning(const string &txt,const Address &ad) const;	///< Add a warning comment in the function body
@@ -278,6 +286,7 @@ public:
   int4 numCalls(void) const { return qlst.size(); }	///< Get the number of calls made by \b this function
   FuncCallSpecs *getCallSpecs(int4 i) const { return qlst[i]; }	///< Get the i-th call specification
   FuncCallSpecs *getCallSpecs(const PcodeOp *op) const;	///< Get the call specification associated with a CALL op
+  int4 triggerCallModifiers(void);			///< Remove hidden calls and their associated callspecs
   int4 fillinExtrapop(void);			///< Recover and return the \e extrapop for this function
 
   // Varnode routines
@@ -486,6 +495,7 @@ public:
   void opSetAllInput(PcodeOp *op,const vector<Varnode *> &vvec);	///< Set all input Varnodes for the given PcodeOp simultaneously
   void opRemoveInput(PcodeOp *op,int4 slot);			///< Remove a specific input slot for the given PcodeOp
   void opInsertInput(PcodeOp *op,Varnode *vn,int4 slot);	///< Insert a new Varnode into the operand list for the given PcodeOp
+  void opRemoveCall(FuncCallSpecs *fspec);			///< Remove a CALL/CALLIND op
   void opMarkStartBasic(PcodeOp *op) { op->setFlag(PcodeOp::startbasic); }	///< Mark PcodeOp as starting a basic block
   void opMarkStartInstruction(PcodeOp *op) { op->setFlag(PcodeOp::startmark); }	///< Mark PcodeOp as starting its instruction
   void opMarkNonPrinting(PcodeOp *op) { op->setFlag(PcodeOp::nonprinting); }	///< Mark PcodeOp as not being printed

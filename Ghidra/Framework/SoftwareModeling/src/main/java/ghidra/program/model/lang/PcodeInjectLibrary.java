@@ -4,9 +4,9 @@
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
- * 
+ *
  *      http://www.apache.org/licenses/LICENSE-2.0
- * 
+ *
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
@@ -40,6 +40,16 @@ public class PcodeInjectLibrary {
 	private Map<String, InjectPayload> exePcodeMap;			// Map of registered p-code scripts
 	private InjectPayloadSleigh[] programPayload;			// List of Program specific payloads
 
+	private void installBuiltInPayloads() {
+		ConstructTpl empty = InjectPayloadEmpty.buildEmptyTemplate(language);
+		InjectPayload payload = new InjectPayloadEmpty("__empty", empty);
+		callFixupMap.put(payload.getName(), payload);
+		payload = new InjectPayloadEmpty("__hide", empty);
+		callFixupMap.put(payload.getName(), payload);
+		payload = new InjectPayloadEmpty("__hide_flow", empty);
+		callFixupMap.put(payload.getName(), payload);
+	}
+
 	public PcodeInjectLibrary(SleighLanguage l) {
 		language = l;
 		uniqueBase = UniqueLayout.INJECT.getOffset(l);
@@ -49,6 +59,7 @@ public class PcodeInjectLibrary {
 		callMechFixupMap = new TreeMap<>();
 		exePcodeMap = new TreeMap<>();
 		programPayload = null;
+		installBuiltInPayloads();
 	}
 
 	/**
@@ -403,7 +414,12 @@ public class PcodeInjectLibrary {
 
 	public InjectPayload restoreXmlInject(String source, String name, int tp, XmlPullParser parser)
 			throws XmlParseException {
-		InjectPayload payload = allocateInject(source, name, tp);
+		InjectPayload payload = getPayload(tp, name);
+		if (payload != null) {
+			payload.restoreAdditional(parser, language);
+			return payload;
+		}
+		payload = allocateInject(source, name, tp);
 		payload.restoreXml(parser, language);
 		registerInject(payload);
 		return payload;

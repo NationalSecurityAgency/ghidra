@@ -185,6 +185,15 @@ public:
   /// \return the boolean value
   virtual bool readBool(const AttributeId &attribId)=0;
 
+  /// \brief Find and parse a specific attribute in the next \e unopened element as a boolean value
+  ///
+  /// The set of attributes for the current element is searched for a match to the given attribute id.
+  /// This attribute is then parsed as a boolean and its value returned.
+  /// If there is no attribute matching the id, an exception is thrown.  Stream position is not advanced.
+  /// \param attribId is the specific attribute id to match
+  /// \return the boolean value
+  virtual bool peekBool(const AttributeId &attribId)=0;
+
   /// \brief Parse the current attribute as a signed integer value
   ///
   /// The last attribute, as returned by getNextAttributeId, is treated as a signed integer, and its value is returned.
@@ -200,6 +209,15 @@ public:
   /// \param attribId is the specific attribute id to match
   /// \return the signed integer value
   virtual intb readSignedInteger(const AttributeId &attribId)=0;
+
+  /// \brief Find and parse a specific attribute in the next \e unopened element as a signed integer
+  ///
+  /// The set of attributes for the next element is searched for a match to the given attribute id.
+  /// This attribute is then parsed as a signed integer and its value returned.
+  /// If there is no attribute matching the id, an exception is thrown.  Stream position is not advanced.
+  /// \param attribId is the specific attribute id to match
+  /// \return the signed integer value
+  virtual intb peekSignedInteger(const AttributeId &attribId)=0;
 
   /// \brief Parse the current attribute as either a signed integer value or a string.
   ///
@@ -240,6 +258,15 @@ public:
   /// \return the unsigned integer value
   virtual uintb readUnsignedInteger(const AttributeId &attribId)=0;
 
+  /// \brief Find and parse a specific attribute in the next \e unopened element as an unsigned integer
+  ///
+  /// The set of attributes for the next element is searched for a match to the given attribute id.
+  /// This attribute is then parsed as an unsigned integer and its value returned.
+  /// If there is no attribute matching the id, an exception is thrown.  Stream position is not advanced.
+  /// \param attribId is the specific attribute id to match
+  /// \return the unsigned integer value
+  virtual uintb peekUnsignedInteger(const AttributeId &attribId)=0;
+
   /// \brief Parse the current attribute as a string
   ///
   /// The last attribute, as returned by getNextAttributeId, is returned as a string.
@@ -254,6 +281,15 @@ public:
   /// \param attribId is the specific attribute id to match
   /// \return the string associated with the attribute
   virtual string readString(const AttributeId &attribId)=0;
+
+  /// \brief Find the specific attribute in the next \e unopened element and return it as a string
+  ///
+  /// The set of attributes for the next element is searched for a match to the given attribute id.
+  /// This attribute is then returned as a string.
+  /// If there is no attribute matching the id, an exception is thrown.  Stream position is not advanced.
+  /// \param attribId is the specific attribute id to match
+  /// \return the string associated with the attribute
+  virtual string peekString(const AttributeId &attribId)=0;
 
   /// \brief Parse the current attribute as an address space
   ///
@@ -408,6 +444,7 @@ class XmlDecode : public Decoder {
   int4 attributeIndex;				///< Position of \e current attribute to parse (in \e current element)
   int4 scope;					///< Scope of element/attribute tags to look up
   int4 findMatchingAttribute(const Element *el,const string &attribName);
+  const string &peekAttribute(const string &attribName);
 public:
   XmlDecode(const AddrSpaceManager *spc,const Element *root,int4 sc=0) : Decoder(spc) {
     document = (Document *)0; rootElement = root; attributeIndex = -1; scope = sc; }	///< Constructor with preparsed root
@@ -426,14 +463,18 @@ public:
   virtual uint4 getIndexedAttributeId(const AttributeId &attribId);
   virtual bool readBool(void);
   virtual bool readBool(const AttributeId &attribId);
+  virtual bool peekBool(const AttributeId &attribId);
   virtual intb readSignedInteger(void);
   virtual intb readSignedInteger(const AttributeId &attribId);
+  virtual intb peekSignedInteger(const AttributeId &attribId);
   virtual intb readSignedIntegerExpectString(const string &expect,intb expectval);
   virtual intb readSignedIntegerExpectString(const AttributeId &attribId,const string &expect,intb expectval);
   virtual uintb readUnsignedInteger(void);
   virtual uintb readUnsignedInteger(const AttributeId &attribId);
+  virtual uintb peekUnsignedInteger(const AttributeId &attribId);
   virtual string readString(void);
   virtual string readString(const AttributeId &attribId);
+  virtual string peekString(const AttributeId &attribId);
   virtual AddrSpace *readSpace(void);
   virtual AddrSpace *readSpace(const AttributeId &attribId);
   virtual OpCode readOpcode(void);
@@ -582,14 +623,18 @@ public:
   virtual uint4 getIndexedAttributeId(const AttributeId &attribId);
   virtual bool readBool(void);
   virtual bool readBool(const AttributeId &attribId);
+  virtual bool peekBool(const AttributeId &attribId);
   virtual intb readSignedInteger(void);
   virtual intb readSignedInteger(const AttributeId &attribId);
+  virtual intb peekSignedInteger(const AttributeId &attribId);
   virtual intb readSignedIntegerExpectString(const string &expect,intb expectval);
   virtual intb readSignedIntegerExpectString(const AttributeId &attribId,const string &expect,intb expectval);
   virtual uintb readUnsignedInteger(void);
   virtual uintb readUnsignedInteger(const AttributeId &attribId);
+  virtual uintb peekUnsignedInteger(const AttributeId &attribId);
   virtual string readString(void);
   virtual string readString(const AttributeId &attribId);
+  virtual string peekString(const AttributeId &attribId);
   virtual AddrSpace *readSpace(void);
   virtual AddrSpace *readSpace(const AttributeId &attribId);
   virtual OpCode readOpcode(void);

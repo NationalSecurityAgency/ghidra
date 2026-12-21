@@ -154,8 +154,9 @@ void Funcdata::startProcessing(void)
     throw LowlevelError("Function processing already started");
   flags |= processing_started;
 
-  if (funcp.isInline())
+  if (funcp.isInline()) {
     warningHeader("This is an inlined function");
+  }
   localmap->clearUnlocked();
   funcp.clearUnlockedOutput();
   Address baddr(baseaddr.getSpace(),0);
@@ -531,6 +532,39 @@ void Funcdata::deleteCallSpecs(PcodeOp *op)
       return;
     }
   }
+}
+
+/// For each sub-function, run any CallModify object registered with its FuncCallSpecs.
+/// A CallModify may not immediately apply, in which case this method will need to be called again.
+/// If hasCallModifiers() returns \b true, there are more modifiers that can be applied.
+/// \return the number of calls that were modified
+int4 Funcdata::triggerCallModifiers(void)
+
+{
+  bool pendingModifies = false;
+  int4 modifyCount = 0;
+  for(int4 i=0;i<numCalls();++i) {
+    FuncCallSpecs *fc = getCallSpecs(i);
+    if (fc->getInjectId() < 0) continue;
+    if (fc->cannotModify()) continue;
+    InjectPayload *inject = glb->pcodeinjectlib->getPayload(fc->getInjectId());
+    if (inject->getType() != InjectPayload::MODIFY_TYPE) continue;
+    PcodeOp *op = fc->getOp();
+    CallModify *callModify = (CallModify *)inject;
+    if (callModify->apply(*this,fc)) {
+      modifyCount += 1;
+      if (op->isDead())		// Call was removed
+	i -= 1;			// New FuncCallSpecs in its place
+      else
+	fc->setCannotModify();
+    }
+    else {
+      pendingModifies = true;
+    }
+  }
+  if (!pendingModifies)
+    setCallModifiers(false);		// Clear the flag
+  return modifyCount;
 }
 
 /// If \e extrapop is unknown, recover it from what we know about this function

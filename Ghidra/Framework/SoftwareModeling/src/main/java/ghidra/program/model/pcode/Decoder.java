@@ -134,6 +134,17 @@ public interface Decoder extends ByteIngest {
 	public boolean readBool(AttributeId attribId) throws DecoderException;
 
 	/**
+	  * Find and parse a specific attribute in the next unopened element as a boolean value
+	  * The set of attributes for the next element is searched for a match to the given attribute
+	  * id. This attribute is then parsed as a boolean and its value returned. If there is no
+	  * attribute matching the id, an exception is thrown.  Stream position is not advanced.
+	  * @param attribId is the specific attribute id to match
+	  * @return the boolean value
+	  * @throws DecoderException if the expected value is not present
+	  */
+	public boolean peekBool(AttributeId attribId) throws DecoderException;
+
+	/**
 	 * Parse the current attribute as a signed integer value
 	 * The last attribute, as returned by getNextAttributeId, is treated as a signed integer,
 	 * and its value is returned.
@@ -153,6 +164,17 @@ public interface Decoder extends ByteIngest {
 	 * @throws DecoderException if the expected value is not present
 	 */
 	public long readSignedInteger(AttributeId attribId) throws DecoderException;
+
+	/**
+	  * Find and parse a specific attribute in the next unopened element as a signed integer
+	  * The set of attributes for the next element is searched for a match to the given attribute
+	  * id. This attribute is then parsed as a signed integer and its value returned. If there is
+	  * no attribute matching the id, an exception is thrown.  Stream position is not advanced.
+	  * @param attribId is the specific attribute id to match
+	  * @return the signed integer value
+	  * @throws DecoderException if the expected value is not present
+	  */
+	public long peekSignedInteger(AttributeId attribId) throws DecoderException;
 
 	/**
 	 * Parse the current attribute as either a signed integer value or a string.
@@ -208,6 +230,17 @@ public interface Decoder extends ByteIngest {
 	public long readUnsignedInteger(AttributeId attribId) throws DecoderException;
 
 	/**
+	  * Find and parse a specific attribute in the next unopened element as an unsigned integer
+	  * The set of attributes for the next element is searched for a match to the given attribute
+	  * id. This attribute is then parsed as an unsigned integer and its value returned. If there
+	  * is no attribute matching the id, an exception is thrown.  Stream position is not advanced.
+	  * @param attribId is the specific attribute id to match
+	  * @return the unsigned integer value
+	  * @throws DecoderException if the expected value is not present
+	  */
+	public long peekUnsignedInteger(AttributeId attribId) throws DecoderException;
+
+	/**
 	 * Parse the current attribute as a string
 	 * The last attribute, as returned by getNextAttributeId, is returned as a string.
 	 * @return the string associated with the current attribute.
@@ -225,6 +258,17 @@ public interface Decoder extends ByteIngest {
 	 * @throws DecoderException if the expected value is not present
 	 */
 	public String readString(AttributeId attribId) throws DecoderException;
+
+	/**
+	  * Find the specific attribute in the next unopened element and return it as a string
+	  * The set of attributes for the next element is searched for a match to the given attribute
+	  * id. This attribute is then returned as a string. If there is no attribute matching the id,
+	  * an exception is thrown.  Stream position is not advanced.
+	  * @param attribId is the specific attribute id to match
+	  * @return the string associated with the attribute
+	  * @throws DecoderException if the expected value is not present
+	  */
+	public String peekString(AttributeId attribId) throws DecoderException;
 
 	/**
 	 * Parse the current attribute as an address space

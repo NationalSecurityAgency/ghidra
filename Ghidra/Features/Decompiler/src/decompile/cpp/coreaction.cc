@@ -1581,6 +1581,8 @@ void ActionFuncLink::funcLinkInput(FuncCallSpecs *fc,Funcdata &data)
   AddrSpace *spacebase = fc->getSpacebase();	// Non-zero spacebase indicates we need a stackplaceholder
   ParamActive *active = fc->getActiveInput();
 
+  if (fc->doesModify())
+    data.setCallModifiers(true);		// Trigger ActionCallModify
   if ((!inputlocked)||varargs)
     fc->initActiveInput();
   if (inputlocked) {
@@ -1925,6 +1927,13 @@ int4 ActionActiveReturn::apply(Funcdata &data)
     }
   }
   return 0;
+}
+
+int4 ActionCallModifiers::apply(Funcdata &data)
+
+{
+  if (!data.hasCallModifiers()) return 0;
+  return data.triggerCallModifiers();
 }
 
 // int4 ActionParamShiftStart::apply(Funcdata &data)
@@ -5828,7 +5837,7 @@ void ActionDatabase::buildDefaultGroups(void)
 			    "fixateglobals", "fixateproto", "constsequence", "bitfields",
 			    "segment", "returnsplit", "nodejoin", "doubleload", "doubleprecis",
 			    "unreachable", "subvar", "floatprecision",
-			    "conditionalexe", "" };
+			    "conditionalexe", "callmodify", "" };
   setGroup("decompile",members);
 
   const char *jumptab[] = { "base", "noproto", "localrecovery", "deadcode", "stackptrflow",
@@ -5839,7 +5848,7 @@ void ActionDatabase::buildDefaultGroups(void)
 			    "deadcode", "stackptrflow", "normalanalysis",
 			    "stackvars", "deadcontrolflow", "analysis", "fixateproto", "nodejoin",
 			    "unreachable", "subvar", "floatprecision", "normalizebranches",
-			    "conditionalexe", "" };
+			    "conditionalexe", "callmodify", "" };
   setGroup("normalize",normali);
 
   const  char *paramid[] = { "base", "protorecovery", "protorecovery_b", "deindirect", "localrecovery",
@@ -5898,6 +5907,7 @@ void ActionDatabase::universalAction(Architecture *conf)
       actmainloop->addAction( new ActionDirectWrite("protorecovery_b", false) );
       actmainloop->addAction( new ActionActiveParam("protorecovery") );
       actmainloop->addAction( new ActionReturnRecovery("protorecovery") );
+      actmainloop->addAction( new ActionCallModifiers("callmodify") );
       //      actmainloop->addAction( new ActionParamShiftStop("paramshift") );
       actmainloop->addAction( new ActionRestrictLocal("localrecovery") ); // Do before dead code removed
       actmainloop->addAction( new ActionDeadCode("deadcode") );

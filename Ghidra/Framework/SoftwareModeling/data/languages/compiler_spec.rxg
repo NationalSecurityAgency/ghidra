@@ -110,8 +110,10 @@
               <element name="target">
                 <attribute name="name"/>
               </element>
-            </zeroOrMore>          
-            <element name="pcode"><ref name="pcode_type"/></element>  
+            </zeroOrMore>
+            <optional>          
+              <element name="pcode"><ref name="pcode_type"/></element>
+            </optional>
           </element>
         </zeroOrMore>
         

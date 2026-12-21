@@ -3062,6 +3062,7 @@ void IfcFixupApply::execute(istream &s)
   int4 injectid = dcp->conf->pcodeinjectlib->getPayloadId(InjectPayload::CALLFIXUP_TYPE, fixupName);
   if (injectid < 0)
     throw IfaceExecutionError("Unknown fixup: " + fixupName);
+  InjectPayload *payload = dcp->conf->pcodeinjectlib->getPayload(injectid);
 
   string basename;
   Scope *funcscope = dcp->conf->symboltab->resolveScopeFromSymbolName(funcName,basename,(Scope *)0);
@@ -3071,7 +3072,7 @@ void IfcFixupApply::execute(istream &s)
   if (fd == (Funcdata *)0)
     throw IfaceExecutionError("Unknown function name: "+funcName);
 
-  fd->getFuncProto().setInjectId(injectid);
+  fd->getFuncProto().setInject(injectid,payload);
   *status->optr << "Successfully applied callfixup" << endl;
 }
 

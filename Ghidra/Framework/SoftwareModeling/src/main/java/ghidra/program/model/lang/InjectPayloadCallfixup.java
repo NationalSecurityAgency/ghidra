@@ -4,9 +4,9 @@
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
- * 
+ *
  *      http://www.apache.org/licenses/LICENSE-2.0
- * 
+ *
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
@@ -57,6 +57,9 @@ public class InjectPayloadCallfixup extends InjectPayloadSleigh {
 		targetSymbolNames = new ArrayList<>();
 	}
 
+	/**
+	 * @return the list of function symbol names to which this fixup should be automatically applied
+	 */
 	public List<String> getTargets() {
 		return targetSymbolNames;
 	}
@@ -100,6 +103,28 @@ public class InjectPayloadCallfixup extends InjectPayloadSleigh {
 		}
 		if (!pcodeSubtag) {
 			throw new XmlParseException("<callfixup> missing <pcode> subtag: " + name);
+		}
+		parser.end(fixupEl);
+	}
+
+	@Override
+	public void restoreAdditional(XmlPullParser parser, SleighLanguage language)
+			throws XmlParseException {
+		XmlElement fixupEl = parser.start("callfixup");
+		while (parser.peek().isStart()) {
+			String elname = parser.peek().getName();
+			if (elname.equals("target")) {
+				XmlElement subel = parser.start();
+				String targetName = subel.getAttribute("name");
+				if (targetName == null) {
+					throw new XmlParseException("Invalid callfixup target, missing target name");
+				}
+				targetSymbolNames.add(targetName);
+				parser.end(subel);
+			}
+			else {
+				throw new XmlParseException("Unexpected callfixup tag: " + elname);
+			}
 		}
 		parser.end(fixupEl);
 	}

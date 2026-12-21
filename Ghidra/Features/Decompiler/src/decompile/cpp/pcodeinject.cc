@@ -4,9 +4,9 @@
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
- * 
+ *
  *      http://www.apache.org/licenses/LICENSE-2.0
- * 
+ *
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 #include "pcodeinject.hh"
-#include "architecture.hh"
+#include "funcdata.hh"
 
 namespace ghidra {
 
@@ -205,6 +205,139 @@ uintb ExecutablePcode::evaluate(const vector<uintb> &input)
   return emulator.getTempValue(outputList[0]);
 }
 
+void InjectPayloadEmpty::inject(InjectContext &context,PcodeEmit &emit) const
+
+{
+  // Dump the p-code: `tmp:1 = 0;` as a placeholder for the original CALL/CALLIND/CALLOTHER op.
+  // It can serve as a branch target during p-code generation, but is ultimately removed as dead code.
+  VarnodeData outvar;
+  outvar.space = context.glb->getUniqueSpace();
+  outvar.offset = context.glb->translate->getUniqueStart(Translate::INJECT);
+  outvar.size = 1;
+  VarnodeData invar;
+  invar.space = context.glb->getConstantSpace();
+  invar.offset = 0;
+  invar.size = 1;
+  emit.dump(context.baseaddr, CPUI_COPY, &outvar, &invar, 1);
+}
+
+/// A call cannot be hidden if its return value is used.  If a call is marked as \b noreturn, it cannot
+/// be hidden unless it is also marked to modify flow.  If the call cannot be hidden, mark it and generate
+/// a header warning.
+/// \param data is the function making the call
+/// \param fspec is the given call to evaluate
+/// \return \b true if the call can be hidden, \b false otherwise
+bool HideCall::canBeHidden(Funcdata &data,FuncCallSpecs *fspec)
+
+{
+  const char *errmsg = (const char *)0;
+  PcodeOp *op = fspec->getOp();
+  if (op->getOut() != (Varnode *)0) {
+    errmsg = "Return value is used.";
+  }
+  if (fspec->isNoReturn()) {
+    errmsg = "Call does not return.";
+  }
+  if (errmsg == (const char *)0) return true;
+  fspec->setCannotModify();
+  ostringstream s;
+  s << "Cannot hide call";
+  Funcdata *callFd = fspec->getFuncdata();
+  if (callFd != (Funcdata *)0)
+    s << " to " << callFd->getName();
+  s << " at ";
+  op->getAddr().printRaw(s);
+  s << ". " << errmsg;
+  data.warningHeader(s.str());
+  return false;
+}
+
+bool HideCall::apply(Funcdata &data,FuncCallSpecs *fspec)
+
+{
+  if (fspec->isInputActive()) return false;	// Wait until parameter recovery is done
+  if (fspec->isOutputActive()) return false;
+  if (!canBeHidden(data, fspec))
+    return true;
+  data.opRemoveCall(fspec);
+  return true;
+}
+
+/// A call cannot be hidden if its return value is used.  If the call cannot be hidden, mark it and generate
+/// a header warning.
+/// \param data is the function making the call
+/// \param fspec is the given call to evaluate
+/// \return \b true if the call can be hidden, \b false otherwise
+bool HideCallFlow::canBeHidden(Funcdata &data,FuncCallSpecs *fspec)
+
+{
+  const char *errmsg = (const char *)0;
+  PcodeOp *op = fspec->getOp();
+  if (op->getOut() != (Varnode *)0) {
+    errmsg = "Return value is used.";
+  }
+  const BlockBasic *bl = op->getParent();
+  if (bl->sizeIn() > 1)
+    errmsg = "Flow cannot be modified.";
+  else if (bl->sizeIn() == 1) {
+    const BlockBasic *decision = (const BlockBasic *)bl->getIn(0);
+    PcodeOp *cbranch = decision->lastOp();
+    if (cbranch == (PcodeOp *)0 || cbranch->code() != CPUI_CBRANCH)
+      errmsg = "Flow cannot be modified.";
+  }
+  if (errmsg == (const char *)0) return true;
+  fspec->setCannotModify();
+  ostringstream s;
+  s << "Cannot hide call";
+  Funcdata *callFd = fspec->getFuncdata();
+  if (callFd != (Funcdata *)0)
+    s << " to " << callFd->getName();
+  s << " at ";
+  op->getAddr().printRaw(s);
+  s << ". " << errmsg;
+  data.warningHeader(s.str());
+  return false;
+}
+
+bool HideCallFlow::apply(Funcdata &data,FuncCallSpecs *fspec)
+
+{
+  if (fspec->isInputActive()) return false;	// Wait until parameter recovery is done
+  if (fspec->isOutputActive()) return false;
+  if (!canBeHidden(data, fspec))
+    return true;
+  PcodeOp *op = fspec->getOp();
+  BlockBasic *bl = op->getParent();
+  if (bl->sizeIn() == 1) {
+    BlockBasic *decision = (BlockBasic *)bl->getIn(0);
+    PcodeOp *cbranch = decision->lastOp();	// canBeHidden checked that this is a CBRANCH
+    bool decisionValue = (decision->getFalseOut() == bl);	// Force value that misses CALL block
+    if (cbranch->isBooleanFlip())
+      decisionValue = !decisionValue;
+    data.opSetInput(cbranch, data.newConstant(1, decisionValue ? 1 : 0), 1);	// Eliminate decision point
+    bl->markHidden();	// Mark block as hidden, so warning isn't issued when its removed
+  }
+  data.opRemoveCall(fspec);
+  return true;
+
+}
+
+PcodeInjectLibrary::PcodeInjectLibrary(Architecture *g,uint4 tmpbase)
+
+{
+  glb = g;
+  tempbase = tmpbase;
+  InjectPayload *payload = new InjectPayloadEmpty("__empty",InjectPayload::CALLFIXUP_TYPE);
+  injection.push_back(payload);
+  registerCallFixup(payload->getName(), 0);
+  payload = new HideCall();
+  injection.push_back(payload);
+  registerCallFixup(payload->getName(), 1);
+  payload = new HideCallFlow();
+  injection.push_back(payload);
+  registerCallFixup(payload->getName(), 2);
+}
+
 PcodeInjectLibrary::~PcodeInjectLibrary(void)
 
 {
@@ -352,7 +485,12 @@ string PcodeInjectLibrary::getCallMechanismName(int4 injectid) const
 int4 PcodeInjectLibrary::decodeInject(const string &src,const string &nm,int4 tp,Decoder &decoder)
 
 {
-  int4 injectid = allocateInject(src, nm, tp);
+  int4 injectid = getPayloadId(tp, nm);
+  if (injectid >= 0) {
+    getPayload(injectid)->decodeAdditional(decoder);
+    return injectid;
+  }
+  injectid = allocateInject(src, nm, tp);
   getPayload(injectid)->decode(decoder);
   registerInject(injectid);
   return injectid;
