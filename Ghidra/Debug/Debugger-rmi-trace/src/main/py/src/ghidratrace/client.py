@@ -1390,6 +1390,9 @@ class Receiver(Thread):
     def _handle_reply(self, reply: bufs.RootMessage) -> None:
         with self.qlock:
             request = self.req_queue.popleft()
+        # Consume the reply even when the caller has cancelled its future.
+        if not request.set_running_or_notify_cancel():
+            return
         if reply.HasField('error'):
             request.set_exception(TraceRmiError(reply.error.message))
         elif not reply.HasField(request.field_name):
