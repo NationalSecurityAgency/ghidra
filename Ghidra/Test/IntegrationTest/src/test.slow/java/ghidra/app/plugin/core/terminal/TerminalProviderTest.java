@@ -18,8 +18,12 @@ package ghidra.app.plugin.core.terminal;
 import static org.junit.Assert.*;
 import static org.junit.Assume.*;
 
+import java.awt.event.InputEvent;
+import java.awt.event.KeyEvent;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.UnsupportedEncodingException;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
@@ -54,6 +58,71 @@ public class TerminalProviderTest extends AbstractGhidraHeadedDebuggerTest {
 			""");
 	TerminalService terminalService;
 	ClipboardService clipboardService;
+
+	private void collectOutput(ByteArrayOutputStream output, ByteBuffer buffer) {
+		byte[] bytes = new byte[buffer.remaining()];
+		buffer.get(bytes);
+		output.writeBytes(bytes);
+	}
+
+	private void typeCharacter(TerminalProvider provider, int modifiers, char c) {
+		runSwing(() -> provider.panel.eventEncoder.keyTyped(new KeyEvent(provider.panel.fieldPanel,
+			KeyEvent.KEY_TYPED, 0, modifiers, KeyEvent.VK_UNDEFINED, c)));
+	}
+
+	@Test
+	public void testBackspaceEncodingAndRepeatedTypedEvents() throws Exception {
+		terminalService = addPlugin(tool, TerminalPlugin.class);
+		ByteArrayOutputStream output = new ByteArrayOutputStream();
+		try (DefaultTerminal term = (DefaultTerminal) terminalService.createNullTerminal(
+			StandardCharsets.UTF_8, buf -> collectOutput(output, buf))) {
+			TerminalProvider provider = term.provider;
+			runSwing(() -> provider.panel.eventEncoder.keyPressed(new KeyEvent(
+				provider.panel.fieldPanel, KeyEvent.KEY_PRESSED, 0, 0, KeyEvent.VK_BACK_SPACE,
+				'\b'),
+				provider.panel.model.cursorKeyMode, provider.panel.model.keypadMode));
+			// Synthetic repeats without intervening pressed/released events, not OS autorepeat.
+			typeCharacter(provider, 0, '\b');
+			typeCharacter(provider, 0, '\b');
+			assertArrayEquals(bytes(0x7f, 0x7f), output.toByteArray());
+
+			output.reset();
+			runSwing(() -> provider.setBackspaceSendsBs(true));
+			assertTrue(runSwing(() -> provider.actionBackspaceSendsBs.isSelected()));
+			typeCharacter(provider, 0, '\b');
+			typeCharacter(provider, 0, '\b');
+			assertArrayEquals(bytes(0x08, 0x08), output.toByteArray());
+
+			output.reset();
+			runSwing(() -> provider.setBackspaceSendsBs(false));
+			assertFalse(runSwing(() -> provider.actionBackspaceSendsBs.isSelected()));
+			typeCharacter(provider, 0, '\b');
+			assertArrayEquals(bytes(0x7f), output.toByteArray());
+		}
+	}
+
+	@Test
+	public void testBackspaceModifiersAndOtherInput() throws Exception {
+		terminalService = addPlugin(tool, TerminalPlugin.class);
+		ByteArrayOutputStream output = new ByteArrayOutputStream();
+		try (DefaultTerminal term = (DefaultTerminal) terminalService.createNullTerminal(
+			StandardCharsets.UTF_8, buf -> collectOutput(output, buf))) {
+			for (boolean sendsBs : new boolean[] { false, true }) {
+				runSwing(() -> term.provider.setBackspaceSendsBs(sendsBs));
+				typeCharacter(term.provider, InputEvent.SHIFT_DOWN_MASK, '\b');
+				// CTRL-H and CTRL-modified BS cannot be distinguished in typed events.
+				typeCharacter(term.provider, InputEvent.CTRL_DOWN_MASK, '\b');
+				// Modified DEL is not assumed to be physical Backspace.
+				typeCharacter(term.provider, InputEvent.CTRL_DOWN_MASK, '\u007f');
+				typeCharacter(term.provider, 0, '\u007f');
+				runSwing(() -> term.provider.panel.paste("paste\b\n"));
+				assertArrayEquals(ascii("%c\b\033[3~\033[3~paste\b\r".formatted(
+					sendsBs ? 0x08 : 0x7f)),
+					output.toByteArray());
+				output.reset();
+			}
+		}
+	}
 
 	@Test
 	public void testDecodeUnicode() throws Exception {

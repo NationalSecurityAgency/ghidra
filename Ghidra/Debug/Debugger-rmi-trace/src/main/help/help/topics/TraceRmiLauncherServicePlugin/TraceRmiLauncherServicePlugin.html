@@ -55,6 +55,19 @@
     notably <B>CTRL-C</B>, are interpreted by the terminal, rather than Ghidra's action system, to
     achieve their expected behavior, e.g., interrupt.</P>
 
+    <H3><A name="backspace"></A>Backspace Sends BS (0x08)</H3>
+
+    <P>By default, plain <B>Backspace</B> sends the raw DEL byte (<TT>0x7f</TT>).
+    Select this option in the terminal's local drop-down menu to send the raw BS byte
+    (<TT>0x08</TT>) instead, if required by the application. Clear it to restore DEL. The option
+    applies only to this terminal and is not saved for new terminals. It does not change
+    <B>CTRL-H</B>, which sends BS, the <B>Delete</B> key's escape sequence, or pasted text.</P>
+
+    <P>The option applies to typed BS events without <B>CTRL</B>. Typed events do not reliably
+    identify the physical key, so modified <B>Backspace</B> is platform-dependent: a BS event
+    with <B>CTRL</B> still sends BS, and a DEL event still sends the <B>Delete</B> escape sequence
+    (<TT>ESC[3~</TT>), regardless of this option.</P>
+
     <H3><A name="copy"></A>Copy</H3>
 
     <P>This is accessed using the toolbar button or the key sequence <B>CTRL-SHIFT-C</B>. As

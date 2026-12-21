@@ -4,9 +4,9 @@
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
- * 
+ *
  *      http://www.apache.org/licenses/LICENSE-2.0
- * 
+ *
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
@@ -46,6 +46,8 @@ public abstract class TerminalAwtEventEncoder {
 	}
 
 	public static final byte ESC = (byte) 0x1b;
+	private static final byte BS = 0x08;
+	private static final byte DEL = 0x7f;
 
 	public static final byte[] CODE_INSERT = vtseq(2);
 	public static final byte[] CODE_DELETE = vtseq(3);
@@ -97,6 +99,7 @@ public abstract class TerminalAwtEventEncoder {
 
 	protected final ByteBuffer bb = ByteBuffer.allocate(16);
 	protected final CharBuffer cb = CharBuffer.allocate(16);
+	private byte backspaceCode = DEL;
 
 	public TerminalAwtEventEncoder(String charsetName) {
 		this(Charset.forName(charsetName));
@@ -213,7 +216,24 @@ public abstract class TerminalAwtEventEncoder {
 	}
 
 	public void keyTyped(KeyEvent e) {
+		// Typed events have no physical key identity. Keep CTRL-H as BS, and do not
+		// interpret DEL (including modified Backspace on some platforms) as Backspace.
+		if (e.getKeyChar() == BS && !e.isControlDown()) {
+			// Bypass sendChar: raw DEL is not the Delete key's escape sequence.
+			bb.put(backspaceCode);
+			generateBytesExc();
+			return;
+		}
 		sendChar(e.getKeyChar());
+	}
+
+	/**
+	 * Selects whether typed BS without CTRL sends raw BS instead of the default raw DEL.
+	 *
+	 * @param sendsBs true to send BS (0x08), false to send DEL (0x7f)
+	 */
+	void setBackspaceSendsBs(boolean sendsBs) {
+		backspaceCode = sendsBs ? BS : DEL;
 	}
 
 	public void mousePressed(MouseEvent e, int row, int col) {

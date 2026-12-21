@@ -629,6 +629,15 @@ public class TerminalPanel extends JPanel implements FieldLocationListener, Fiel
 		this.outputCb = outputCb;
 	}
 
+	/**
+	 * Selects whether typed BS without CTRL sends BS instead of DEL for this terminal.
+	 *
+	 * @param sendsBs true to send BS (0x08), false to send DEL (0x7f)
+	 */
+	void setBackspaceSendsBs(boolean sendsBs) {
+		eventEncoder.setBackspaceSendsBs(sendsBs);
+	}
+
 	protected void placeCursor(boolean scroll) {
 		int scrollBack = model.getScrollBackSize();
 		fieldPanel.setCursorPosition(BigInteger.valueOf(model.getCursorRow() + scrollBack), 0, 0,
