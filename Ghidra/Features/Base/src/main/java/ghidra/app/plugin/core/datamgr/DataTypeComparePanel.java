@@ -135,33 +135,43 @@ class DataTypeComparePanel extends JPanel {
 
 	/**
 	 * Sets the data types currently displayed in this panel.
-	 * @param dataType1 the first data type to display.
-	 * @param dataType2 the second data type to display.
+	 * @param dt1 the first data type to display.
+	 * @param dt2 the second data type to display.
 	 */
-	void setDataTypes(DataType dataType1, DataType dataType2) {
+	void setDataTypes(DataType dt1, DataType dt2) {
 
-		DataTypePath path1 = dataType1 != null ? dataType1.getDataTypePath() : null;
-		DataTypePath path2 = dataType2 != null ? dataType2.getDataTypePath() : null;
+		updateLabels(dt1, leftNameLabel, leftDescriptionLabel);
+		updateLabels(dt2, rightNameLabel, rightDescriptionLabel);
 
-		CategoryPath catPath1 = path1.getCategoryPath();
-		CategoryPath catPath2 = path2.getCategoryPath();
-		leftNameLabel.setText(localName + ':' + catPath1.getPath());
-		rightNameLabel.setText(sourceName + ':' + catPath2.getPath());
-
-		leftDescriptionLabel.setText(path1.getDataTypeName());
-		rightDescriptionLabel.setText(path2.getDataTypeName());
-
-		HTMLDataTypeRepresentation representation1 = ToolTipUtils.getHTMLRepresentation(dataType1);
-		HTMLDataTypeRepresentation representation2 = ToolTipUtils.getHTMLRepresentation(dataType2);
-
+		HTMLDataTypeRepresentation representation1 = ToolTipUtils.getHTMLRepresentation(dt1);
+		HTMLDataTypeRepresentation representation2 = ToolTipUtils.getHTMLRepresentation(dt2);
 		HTMLDataTypeRepresentation[] diffs = representation1.diff(representation2);
 
 		// Display the data types.
-		String dt1Text = (dataType1 != null) ? diffs[0].getFullHTMLString() : "";
-		String dt2Text = (dataType2 != null) ? diffs[1].getFullHTMLString()
-				: (dataType1 != null) ? "<Removed>" : "";
+		String dt1Text = (dt1 != null) ? diffs[0].getFullHTMLString() : "";
+		String dt2Text = (dt2 != null) ? diffs[1].getFullHTMLString()
+				: (dt1 != null) ? "<Removed>" : "";
 		leftDtPane.setText(dt1Text);
 		rightDtPane.setText(dt2Text);
+	}
+
+	private void updateLabels(DataType dt, JLabel nameLabel, JLabel descriptionLabel) {
+		String pathText = "";
+		String dtName = "";
+		if (dt != null) {
+			DataTypePath dtPath = dt.getDataTypePath();
+			if (dtPath != null) {
+				dtName = dtPath.getDataTypeName();
+				CategoryPath catPath = dtPath.getCategoryPath();
+				if (catPath != null) {
+					pathText = catPath.getPath();
+				}
+			}
+
+		}
+
+		nameLabel.setText(sourceName + ':' + pathText);
+		descriptionLabel.setText(dtName);
 	}
 
 	public boolean isLeft(Component component) {
