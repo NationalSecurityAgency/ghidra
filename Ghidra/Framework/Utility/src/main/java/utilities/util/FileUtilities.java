@@ -928,17 +928,26 @@ public final class FileUtilities {
 	 * {@code untrustedPathname} that is safe from 
 	 * <a href="https://en.wikipedia.org/wiki/Directory_traversal_attack"> path traversal 
 	 * attacks</a>}
-	 * 
+	 * <p>
+	 * Both the normalized and the {@link File#getCanonicalPath() canonical} paths are checked, so
+	 * a pathname that escapes {@code secureBaseDir} through a symbolic link (in any existing part
+	 * of the path) is also refused.
+	 *
 	 * @param secureBaseDir The trusted base directory from which to create the {@link File}
 	 * @param untrustedPathname A pathname relative to the {@code baseDir} used to form the new {@link File},
 	 *   possibly supplied or controlled by an attacker
-	 * @throws IOException if a path traversal attack is detected
+	 * @throws IOException if a path traversal attack is detected, or if an I/O error occurs while
+	 *   resolving the canonical paths
 	 */
 	public static File getSecureFile(File secureBaseDir, String untrustedPathname)
 			throws IOException {
 		File f = new File(secureBaseDir, untrustedPathname);
 		if (!startsWith(secureBaseDir.getPath(), f.getPath())) {
 			throw new IOException("Path traversal detected! '%s' escapes '%s'"
+					.formatted(untrustedPathname, secureBaseDir));
+		}
+		if (!startsWith(secureBaseDir.getCanonicalPath(), f.getCanonicalPath())) {
+			throw new IOException("Path traversal detected! '%s' escapes '%s' via a link"
 					.formatted(untrustedPathname, secureBaseDir));
 		}
 		return f;
