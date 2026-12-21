@@ -24,7 +24,7 @@ import ghidra.program.model.listing.Program;
 /**
  * Event for telling a tool to close a program
  * @deprecated Clients should not be constructing and firing this event.  Instead clients should
- *             be using {@link ProgramManager#closeProgram(Program)}.
+ *             be using {@link ProgramManager#closeProgram(Program, boolean)}.
  */
 @Deprecated(since = "12.3")
 public class CloseProgramPluginEvent extends PluginEvent {
