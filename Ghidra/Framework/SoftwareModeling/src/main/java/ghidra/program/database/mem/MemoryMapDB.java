@@ -179,10 +179,6 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 		blocks = adapter.getMemoryBlocks();
 		lastBlock = null;
 		nameBlockMap = new HashMap<>();
-		for (MemoryBlock block : blocks) {
-			nameBlockMap.put(block.getName(), block);
-		}
-
 		addrSetViews = null; // signal stale views
 		addrMap.memoryMapChanged(this);
 		if (program != null) {
@@ -382,7 +378,18 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 
 	@Override
 	public MemoryBlock getBlock(String blockName) {
-		return lock.withRead(() -> nameBlockMap.get(blockName));
+		return lock.withRead(() -> {
+			initializeBlockCache();
+			return nameBlockMap.get(blockName);
+		});
+	}
+
+	private void initializeBlockCache() {
+		if (nameBlockMap.isEmpty()) {
+			for (MemoryBlock block : blocks) {
+				nameBlockMap.put(block.getName(), block);
+			}
+		}
 	}
 
 	private MemoryBlock getBlockDB(Address addr) {
