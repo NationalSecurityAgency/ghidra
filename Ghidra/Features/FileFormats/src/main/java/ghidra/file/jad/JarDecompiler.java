@@ -16,7 +16,9 @@
 package ghidra.file.jad;
 
 import java.io.*;
+import java.nio.file.*;
 import java.util.Iterator;
+import java.util.stream.Stream;
 import java.util.zip.ZipException;
 
 import org.apache.commons.io.FileUtils;
@@ -56,11 +58,13 @@ public class JarDecompiler {
 
 	public void decompile(TaskMonitor monitor) throws IOException, CancelledException {
 		FileUtilities.checkedMkdirs(outputDirectory);
+		checkForLinks();
 		monitor.setMessage("");
 		unzip(monitor);
 		if (monitor.isCancelled()) {
 			return;
 		}
+		checkForLinks();
 		monitor.setMessage("");
 		processListing(outputDirectory, monitor);
 		monitor.setMessage("");
@@ -68,6 +72,24 @@ public class JarDecompiler {
 
 	public MessageLog getLog() {
 		return log;
+	}
+
+	/**
+	 * Refuses to proceed if the output directory tree contains any symbolic links.  Extracted
+	 * files (and the files JAD writes next to them) could otherwise be written through a
+	 * pre-existing link to a location outside of the output directory.
+	 * 
+	 * @throws IOException if a symbolic link was found, or if an I/O error occurred
+	 */
+	private void checkForLinks() throws IOException {
+		Path root = outputDirectory.toPath();
+		try (Stream<Path> paths = Files.walk(root)) {
+			Path link = paths.filter(Files::isSymbolicLink).findFirst().orElse(null);
+			if (link != null) {
+				throw new IOException(
+					"Output directory '%s' contains a symbolic link: '%s'".formatted(root, link));
+			}
+		}
 	}
 
 	private String getRelPath(File directory) {
@@ -104,8 +126,14 @@ public class JarDecompiler {
 				if (!file.isDirectory()) {
 					monitor.setMessage("Unzipping jar file... ");
 					monitor.incrementProgress(1);
-					try (ByteProvider fileBP = fs.getByteProvider(file, monitor)) {
-						FSUtilities.copyByteProviderToFile(fileBP, outputFile, monitor);
+					// Don't follow a link at the destination, even one created after the earlier
+					// checks were made
+					try (ByteProvider fileBP = fs.getByteProvider(file, monitor);
+							InputStream is = fileBP.getInputStream(0);
+							OutputStream os = Files.newOutputStream(outputFile.toPath(),
+								StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING,
+								StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS)) {
+						FSUtilities.streamCopy(is, os, monitor);
 					}
 				}
 			}
