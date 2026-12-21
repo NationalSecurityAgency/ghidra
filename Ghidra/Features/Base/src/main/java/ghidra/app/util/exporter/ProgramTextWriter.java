@@ -22,6 +22,7 @@ import java.util.List;
 import generic.theme.GThemeDefaults.Colors.Messages;
 import ghidra.app.util.EolComments;
 import ghidra.app.util.template.TemplateSimplifier;
+import ghidra.app.util.viewer.field.CommentUtils;
 import ghidra.app.util.viewer.field.EolExtraCommentsOption;
 import ghidra.framework.plugintool.ServiceProvider;
 import ghidra.program.model.address.Address;
@@ -29,6 +30,7 @@ import ghidra.program.model.address.AddressSetView;
 import ghidra.program.model.listing.*;
 import ghidra.program.model.mem.*;
 import ghidra.program.model.symbol.*;
+import ghidra.util.HTMLUtilities;
 import ghidra.util.exception.NoValueException;
 import ghidra.util.task.TaskMonitor;
 
@@ -172,7 +174,7 @@ class ProgramTextWriter {
 
 				String repeatableComment = currentFunction.getRepeatableComment();
 				if (repeatableComment != null) {
-					writer.println(fill + options.getCommentPrefix() + repeatableComment);
+					writeComments(CommentUtils.getDisplayString(repeatableComment, program), fill);
 				}
 				writer.println(fill + options.getCommentPrefix() +
 					currentFunction.getPrototypeString(false, false));
@@ -204,7 +206,7 @@ class ProgramTextWriter {
 				if (pre != null && pre.length > 0) {
 					String fill = genFill(options.getAddrWidth() + options.getBytesWidth());
 					for (String element : pre) {
-						writeComments(element, fill);
+						writeComments(CommentUtils.getDisplayString(element, program), fill);
 					}
 				}
 			}
@@ -305,7 +307,7 @@ class ProgramTextWriter {
 				if (post != null) {
 					String fill = genFill(options.getAddrWidth() + options.getBytesWidth());
 					for (String element : post) {
-						writeComments(element, fill);
+						writeComments(CommentUtils.getDisplayString(element, program), fill);
 					}
 				}
 			}
@@ -363,11 +365,12 @@ class ProgramTextWriter {
 			if (i > 0) {
 				buffy.append(fill);
 			}
-			String text = options.getCommentPrefix() + comments.get(i);
+			String comment = CommentUtils.getDisplayString(comments.get(i), program);
+			String text = options.getCommentPrefix() + comment;
 			if (text.length() > options.getEolWidth()) {
 				text = clip(text, options.getEolWidth(), true, true);
 			}
-			buffy.append(text);
+			buffy.append(escapeCommentIfHTML(text));
 			writer.println(buffy.toString());
 			buffy = new StringBuilder();
 		}
@@ -745,7 +748,8 @@ class ProgramTextWriter {
 		}
 
 		for (String element : plate) {
-			String s = clip(element, width, false, true);
+			String comment = CommentUtils.getDisplayString(element, program);
+			String s = clip(comment, width, false, true);
 			len = s.length();
 			if (plate.length == 1) {
 				before = (width - 2 - len) / 2;
@@ -773,8 +777,11 @@ class ProgramTextWriter {
 		if (fill != null) {
 			buffy.append(fill);
 		}
-		buffy.append(options.getCommentPrefix());
-		buffy.append(what);
+		buffy.append(escapeCommentIfHTML(options.getCommentPrefix() + what));
 		writer.println(buffy.toString());
+	}
+
+	private String escapeCommentIfHTML(String text) {
+		return options.isHTML() ? HTMLUtilities.escapeHTML(text) : text;
 	}
 }
