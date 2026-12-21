@@ -1220,7 +1220,7 @@ TOKEN :
     |
     <PASCALCALL : ( [ "_" ] )+ "pascal">
     |
-    <NORETURN : "_Noreturn" >
+    <NORETURN : ("_Noreturn" | "__noreturn") >
     |
     <ALIGNAS : "_Alignas" >
     |
