@@ -3456,6 +3456,37 @@ void ProtoStoreInternal::encode(Encoder &encoder) const
   encoder.closeElement(ELEM_INTERNALLIST);
 }
 
+/// \brief Calculate storage for input and output parameters given a list of data-type \b pieces
+///
+/// ParameterPieces initially only contain data-type info.  This method fills in the Address
+/// for each element of \b pieces.  pieces[0] is the output data-type.
+/// If the model, calls for a \e hidden \e return parameter, an extra ParameterPiece is inserted in the list.
+/// \param pieces is the list of data-types
+/// \param proto holds the ProtoModel and any other accumulated knowledge about the prototype
+void ProtoStoreInternal::generateStorage(vector<ParameterPieces> &pieces,PrototypePieces &proto)
+
+{
+  proto.outtype = pieces[0].type;
+  for(int4 i=1;i<pieces.size();++i) // Save off the decoded types
+    proto.intypes.push_back( pieces[i].type );
+  vector<ParameterPieces> addrPieces;
+  proto.model->assignParameterStorage(proto,addrPieces,true);
+  addrPieces.swap(pieces);
+  bool hashiddenret = false;
+  uint4 k = 0;
+  for(uint4 i=0;i<pieces.size();++i) {
+    if ((pieces[i].flags & ParameterPieces::hiddenretparm)!=0) {
+	hashiddenret = true;
+	continue;	// Increment i but not k
+    }
+    pieces[i].flags = addrPieces[k].flags;		// Use the original flags
+    k = k + 1;
+  }
+  if (pieces[0].addr.isInvalid() && !hashiddenret) {	// If could not get valid storage for output
+    pieces[0].flags &= ~((uint4)ParameterPieces::typelock);		// Treat as unlocked void
+  }
+}
+
 void ProtoStoreInternal::decode(Decoder &decoder,ProtoModel *model)
 
 {
@@ -3526,25 +3557,8 @@ void ProtoStoreInternal::decode(Decoder &decoder,ProtoModel *model)
   decoder.closeElement(elemId);
   ProtoParameter *curparam;
   if (!addressesdetermined) {
-    // If addresses for parameters are not provided, use
-    // the model to derive them from type info
-    proto.outtype = pieces[0].type;
-    for(int4 i=1;i<pieces.size();++i) // Save off the decoded types
-      proto.intypes.push_back( pieces[i].type );
-    vector<ParameterPieces> addrPieces;
-    model->assignParameterStorage(proto,addrPieces,true);
-    addrPieces.swap(pieces);
-    uint4 k = 0;
-    for(uint4 i=0;i<pieces.size();++i) {
-      if ((pieces[i].flags & ParameterPieces::hiddenretparm)!=0)
-	continue;	// Increment i but not k
-      pieces[i].flags = addrPieces[k].flags;		// Use the original flags
-      k = k + 1;
-    }
-    if (pieces[0].addr.isInvalid()) {	// If could not get valid storage for output
-      pieces[0].flags &= ~((uint4)ParameterPieces::typelock);		// Treat as unlocked void
-    }
-    curparam = setOutput(pieces[0]);
+    generateStorage(pieces,proto);
+    curparam = setOutput(pieces[0]);		/// The storage for output may have been altered
     curparam->setTypeLock((pieces[0].flags & ParameterPieces::typelock)!=0);
   }
   uint4 j=0;
