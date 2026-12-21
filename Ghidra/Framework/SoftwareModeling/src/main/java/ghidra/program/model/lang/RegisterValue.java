@@ -15,11 +15,11 @@
  */
 package ghidra.program.model.lang;
 
-import ghidra.util.exception.AssertException;
-
 import java.math.BigInteger;
 import java.util.Arrays;
 import java.util.HexFormat;
+
+import ghidra.util.exception.AssertException;
 
 /**
  * Class for representing register values that keep track of which bits are actually set.  
@@ -57,6 +57,7 @@ public class RegisterValue {
 
 	/**
 	 * Constructs a new RegisterValue object for the given register and value.
+	 * @param register the register
 	 * @param value the value to set. All mask bits for the given register are set to "valid" (on).
 	 */
 	public RegisterValue(Register register, BigInteger value) {
@@ -82,7 +83,7 @@ public class RegisterValue {
 
 	/**
 	 * Constructs a new RegisterValue using a specified value and mask
-	 * @param register
+	 * @param register the register
 	 * @param value value corresponding to specified register
 	 * @param mask value mask identifying which value bits are valid
 	 */
@@ -167,7 +168,8 @@ public class RegisterValue {
 			newValIndex = newSize - keepLen;
 			oldMaskIndex = oldFieldLen - keepLen;
 			newMaskIndex = newFieldLen - keepLen;
-			// TODO: if growing and old mask is all ff's set new upper mask bits
+
+			// consider changing: if growing and old mask is all ff's set new upper mask bits
 		}
 
 		int maskFill = newMaskIndex;
@@ -245,15 +247,15 @@ public class RegisterValue {
 	}
 
 	/**
-	 * Returns this register value in terms of the base register
+	 * {@return this register value in terms of the base register}
 	 */
 	public RegisterValue getBaseRegisterValue() {
 		return new RegisterValue(register.getBaseRegister(), bytes);
 	}
 
 	/**
-	 * Returns the value mask that indicates which bits relative to the base register have a
-	 * valid value.
+	 * {@return the value mask that indicates which bits relative to the base register have a
+	 * valid value}
 	 */
 	public byte[] getBaseValueMask() {
 		byte[] mask = register.getBaseMask();
@@ -265,7 +267,7 @@ public class RegisterValue {
 	}
 
 	/**
-	 * Returns a value mask which is sized based upon the register
+	 * {@return a value mask which is sized based upon the register}
 	 */
 	public BigInteger getValueMask() {
 		BigInteger valueMask = new BigInteger(1, getBaseValueMask());
@@ -281,7 +283,8 @@ public class RegisterValue {
 	public RegisterValue assign(Register subRegister, RegisterValue value) {
 		checkBaseRegister(subRegister);
 		RegisterValue otherValue =
-			new RegisterValue(subRegister, value.getUnsignedValueIgnoreMask(), value.getValueMask());
+			new RegisterValue(subRegister, value.getUnsignedValueIgnoreMask(),
+				value.getValueMask());
 		return combineValues(otherValue);
 	}
 
@@ -390,7 +393,8 @@ public class RegisterValue {
 			return (bytes[startByte] & mask) == mask;
 		}
 
-		if ((bytes[startByte] & START_BYTE_MASK[bitInStartByte]) != START_BYTE_MASK[bitInStartByte]) {
+		if ((bytes[startByte] &
+			START_BYTE_MASK[bitInStartByte]) != START_BYTE_MASK[bitInStartByte]) {
 			return false;
 		}
 
@@ -528,12 +532,9 @@ public class RegisterValue {
 		return 1;
 	}
 
-	/**
-	 * Tests if the all the mask bits from startBit (least significant bit) to endBit (most significant bit)
-	 * are on.
-	 * @param startBit the least significant bit position 
-	 * @param endBit the most significant bit position
-	 * @return true if all mask bits from startBit to endBit are on.
+	/*
+	 * Tests if the all the mask bits from startBit (least significant bit) to endBit (most 
+	 * significant bit) are on.
 	 */
 	private boolean isMaskOn() {
 		// translate bit positions to change 0 to mean the most significant bit for internal use
@@ -551,7 +552,8 @@ public class RegisterValue {
 			return (bytes[startByte] & mask) == mask;
 		}
 
-		if ((bytes[startByte] & START_BYTE_MASK[bitInStartByte]) != START_BYTE_MASK[bitInStartByte]) {
+		if ((bytes[startByte] &
+			START_BYTE_MASK[bitInStartByte]) != START_BYTE_MASK[bitInStartByte]) {
 			return false;
 		}
 
@@ -564,16 +566,6 @@ public class RegisterValue {
 			}
 		}
 
-		return true;
-	}
-
-	private static boolean isMaskAllOn(byte[] bytes) {
-		int cnt = bytes.length / 2;
-		for (int i = 0; i < cnt; i++) {
-			if (bytes[i] != -1) {
-				return false;
-			}
-		}
 		return true;
 	}
 

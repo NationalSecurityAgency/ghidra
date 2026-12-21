@@ -19,6 +19,7 @@ import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.event.KeyEvent;
 import java.awt.event.KeyListener;
+import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -35,10 +36,12 @@ import ghidra.app.util.PseudoInstruction;
 import ghidra.program.model.address.Address;
 import ghidra.program.model.address.AddressSetView;
 import ghidra.program.model.lang.*;
-import ghidra.program.model.listing.Program;
+import ghidra.program.model.listing.*;
 import ghidra.program.model.mem.MemoryAccessException;
 import ghidra.util.Msg;
-import ghidra.util.SystemUtilities;
+import ghidra.util.Swing;
+import ghidra.util.exception.CancelledException;
+import ghidra.util.task.*;
 
 /**
  * Widget that allows the user to input bytes in binary or hex format. The bytes
@@ -46,24 +49,6 @@ import ghidra.util.SystemUtilities;
  *
  */
 public class InsertBytesWidget extends ReusableDialogComponentProvider implements KeyListener {
-
-	// The input text area.  This is a generic JTextArea but displays a textual 'hint' to inform
-	// the user of what type of input is required.
-	private HintTextArea inputBytesTA;
-
-	private SelectionModeWidget selectionModeWidget;
-	private EndianFlipWidget endianFlipWidget;
-
-	// Add a simple label to show warnings/errors that crop up from this dialog.
-	private MessagePanel msgPanel;
-
-	// This is the class that does the work of converting a string of bytes into a meaningful
-	// set of instructions.
-	private PseudoDisassembler disassembler;
-
-	private InstructionSearchDialog dialog = null;
-
-	private Program program;
 
 	// Error text to show when the user has entered invalid input.
 	private String errorMsg = "";
@@ -79,6 +64,33 @@ public class InsertBytesWidget extends ReusableDialogComponentProvider implement
 
 	private final String HINT_TEXT = "<input hex or binary data; full bytes only>";
 
+	private static final String LOW_BIT_CODE_MODE_REGISTER_NAME = "LowBitCodeMode";
+
+	// The input text area.  This is a generic JTextArea but displays a textual 'hint' to inform
+	// the user of what type of input is required.
+	private HintTextArea inputBytesTA;
+
+	private SelectionModeWidget selectionModeWidget;
+	private EndianFlipWidget endianFlipWidget;
+	private RegisterModeWidget registerModeWidget; // may be null
+
+	// Add a simple label to show warnings/errors that crop up from this dialog.
+	private MessagePanel msgPanel;
+
+	// This is the class that does the work of converting a string of bytes into a meaningful
+	// set of instructions.
+	private PseudoDisassembler disassembler;
+
+	private InstructionSearchDialog dialog = null;
+
+	private Program program;
+
+	private boolean supportsLowBitCodeMode;
+	private Register lbcmReg;
+	private RegisterValue lowBitCodeRegValue;
+	private RegisterValue notLowBitCodeRegValue;
+	private boolean useLowBitCodeMode;
+
 	/**
 	 * Constructor.
 	 *
@@ -92,6 +104,13 @@ public class InsertBytesWidget extends ReusableDialogComponentProvider implement
 		this.program = program;
 
 		disassembler = new PseudoDisassembler(program);
+
+		supportsLowBitCodeMode = PseudoDisassembler.hasLowBitCodeModeInAddrValues(program);
+		if (supportsLowBitCodeMode) {
+			lbcmReg = program.getProgramContext().getRegister(LOW_BIT_CODE_MODE_REGISTER_NAME);
+			lowBitCodeRegValue = new RegisterValue(lbcmReg, BigInteger.ONE);
+			notLowBitCodeRegValue = new RegisterValue(lbcmReg, BigInteger.ZERO);
+		}
 
 		addWorkPanel(createWorkPanel());
 		addApplyButton();
@@ -116,8 +135,26 @@ public class InsertBytesWidget extends ReusableDialogComponentProvider implement
 	 */
 	public void loadBytes(String bytes) {
 
-		SystemUtilities.runSwingLater(() -> {
+		Swing.runLater(() -> {
 			inputBytesTA.setText(bytes);
+			applyButton.doClick();
+		});
+	}
+
+	/**
+	 * Load a set of bytes (in string form; hex or binary) into the search
+	 * dialog. The bytes are disassembled and displayed in the
+	 * {@link InstructionTable}.
+	 *
+	 * @param bytes the bytes to load
+	 * @param newUseLowBitCodeMode true for low bit code mode; this changes the mode setting 
+	 */
+	public void loadBytes(String bytes, boolean newUseLowBitCodeMode) {
+
+		Swing.runLater(() -> {
+			inputBytesTA.setText(bytes);
+			this.useLowBitCodeMode = newUseLowBitCodeMode;
+
 			applyButton.doClick();
 		});
 	}
@@ -135,10 +172,6 @@ public class InsertBytesWidget extends ReusableDialogComponentProvider implement
 		populateDialog();
 		toFront();
 	}
-
-	/*********************************************************************************************
-	 * PROTECTED METHODS
-	 ********************************************************************************************/
 
 	/**
 	 * Creates the visual components for this dialog.
@@ -165,6 +198,11 @@ public class InsertBytesWidget extends ReusableDialogComponentProvider implement
 		southPanel.add(endianFlipWidget, BorderLayout.CENTER);
 		southPanel.add(msgPanel, BorderLayout.SOUTH);
 
+		if (supportsLowBitCodeMode) {
+			registerModeWidget = new RegisterModeWidget(this, useLowBitCodeMode);
+			southPanel.add(registerModeWidget, BorderLayout.EAST);
+		}
+
 		// Use a border layout so we can put the text area in the CENTER location and have it
 		// grow automatically as the panel is resized.
 		contentPanel.setLayout(new BorderLayout());
@@ -181,13 +219,8 @@ public class InsertBytesWidget extends ReusableDialogComponentProvider implement
 		Msg.showError(this, this.getComponent(), "Instruction Search Input Error", errorMsg);
 	}
 
-	/*********************************************************************************************
-	 * PRIVATE METHODS
-	 ********************************************************************************************/
-
 	private void populateDialog() {
 
-		// Clear out the message panel, if there was anything in there.
 		msgPanel.clear();
 
 		// When bringing up the dialog, always populate it with whatever is in the main dialog so
@@ -221,15 +254,36 @@ public class InsertBytesWidget extends ReusableDialogComponentProvider implement
 		inputBytesTA.setSelectionEnd(inputBytesTA.getText().length());
 	}
 
-	public void disassemble() {
+	private void disassemble() {
 
 		if (dialog == null) {
 			return;
 		}
 
-		// Clear the message panel.
 		msgPanel.clear();
 
+		String input = getByteInput();
+		if (input == null) {
+			return;
+		}
+
+		List<Byte> allBytes = InstructionSearchUtils.toByteArray(input);
+		Address addr = getDisassembleAddress();
+		if (addr == null) {
+			msgPanel.setMessageText("No suitable address to pseudo disassemble the pattern. " +
+				"Either no initialized executable memory or no address with chosed context.",
+				Messages.ERROR);
+			return;
+		}
+
+		List<InstructionMetadata> instructions = createInstructions(allBytes, addr);
+		if (instructions != null) {
+			// update the display
+			dialog.getSearchData().setInstructions(instructions);
+		}
+	}
+
+	private String getByteInput() {
 		// Get the input and strip out any spaces.
 		String input = inputBytesTA.getText();
 
@@ -237,65 +291,38 @@ public class InsertBytesWidget extends ReusableDialogComponentProvider implement
 		// and contains full bytes (no nibbles or individual bits).
 		if (!validateInput(input)) {
 			showError();
-			return;
+			return null;
 		}
 
 		// Now strip off all spaces and process.
-		input = inputBytesTA.getText().replaceAll("\\s", "");
+		input = input.replaceAll("\\s", "");
 
 		// Now convert the input from hex to binary (if it's hex).  We process the input from
 		// here on out assuming it's binary.
 		if (selectionModeWidget.getInputMode() == InputMode.HEX) {
 			input = InstructionSearchUtils.toBinary(input);
 		}
+		return input;
+	}
 
-		// Everything looks good, so take the input and convert it to a Byte list, which we'll
-		// need for the PseudoDisassembler.
-		List<Byte> allBytes = InstructionSearchUtils.toByteArray(input);
-
-		// Now we have a valid byte string so we can start disassembling. To do this, we pass
-		// the entire string to the pseudo-disassembler and it will return the first
-		// instruction. We save that one off, then remove those bytes from the main string and
-		// pass the now-shorter string to the disassembler, where it will return the next
-		// instruction, and so on, and so on...
-		//
-		// TODO: Possibly modify the PseudoDisassembler to disassemble the entire thing at
-		// once, not just one instruction at a time.
-		//
-		// NOTE: Some instructions have operands that cannot be accurately calculated
-		//       without having a specific instruction instance (ie: an operand that is an
-		//       offset from the instruction address). This is obviously problematic because we
-		//       aren't dealing with 'real' instructions that map to an address in a program;
-		//       we're just loading bytes and trying to figure out what instructions they
-		//       might represent. In these cases we just use the minimum address of the intersection
-		//		 of initialized memory and executable memory.
-
-		AddressSetView executeSet = program.getMemory().getExecuteSet();
-		AddressSetView initializedAddressSet = program.getMemory().getAllInitializedAddressSet();
-		Address minExecInitAddress = executeSet.findFirstAddressInCommon(initializedAddressSet);
-
-		if (minExecInitAddress == null) {
-			msgPanel.setMessageText("No initialized executable memory to pseudo disassemble the " +
-				"pattern.", Messages.ERROR);
-			return;
-		}
+	private List<InstructionMetadata> createInstructions(List<Byte> bytes, Address addr) {
 
 		List<InstructionMetadata> instructions = new ArrayList<>();
 
-		while (allBytes.size() > 0) {
+		while (bytes.size() > 0) {
 			try {
 
 				// First call the disassembler to get the first instruction.
-				Byte[] bytearray = new Byte[allBytes.size()];
-				bytearray = allBytes.toArray(bytearray);
+				Byte[] bytearray = new Byte[bytes.size()];
+				bytearray = bytes.toArray(bytearray);
 
-				PseudoInstruction instruction = disassembler.disassemble(minExecInitAddress,
+				PseudoInstruction instruction = disassembler.disassemble(addr,
 					InstructionSearchUtils.toPrimitive(bytearray));
 
 				if (instruction == null) {
 					msgPanel.setMessageText("Input invalid: unknown disassembly error.",
 						Messages.ERROR);
-					return;
+					return null;
 				}
 
 				// Now create the metadata for the instruction and operands.
@@ -310,12 +337,12 @@ public class InsertBytesWidget extends ReusableDialogComponentProvider implement
 				// array does not contain at least as many bytes as the instruction, then
 				// there's a problem with the input. Just print a message to the user and
 				// exit.
-				if (allBytes.size() < instruction.getLength()) {
+				if (bytes.size() < instruction.getLength()) {
 					msgPanel.setMessageText("Input invalid: unknown disassembly error.",
 						Messages.ERROR);
-					return;
+					return null;
 				}
-				allBytes.subList(0, instruction.getLength()).clear();
+				bytes.subList(0, instruction.getLength()).clear();
 			}
 			catch (InsufficientBytesException | UnknownInstructionException
 					| UnknownContextException | MemoryAccessException e) {
@@ -325,12 +352,41 @@ public class InsertBytesWidget extends ReusableDialogComponentProvider implement
 				msgPanel.setMessageText("Input invalid: unknown disassembly error.",
 					Messages.ERROR);
 				Msg.debug(this, "Error disassembling instruction", e);
-				return;
+				return null;
 			}
 		}
+		return instructions;
+	}
 
-		// Now add the instructions to the instruction table and display them.
-		dialog.getSearchData().setInstructions(instructions);
+	private Address getDisassembleAddress() {
+		// Now we have a valid byte string so we can start disassembling. To do this, we pass
+		// the entire string to the pseudo-disassembler and it will return the first
+		// instruction. We save that one off, then remove those bytes from the main string and
+		// pass the now-shorter string to the disassembler, where it will return the next
+		// instruction, and so on, and so on...
+		//
+		// Idea: Possibly modify the PseudoDisassembler to disassemble the entire thing at
+		// once, not just one instruction at a time.
+		//
+		// NOTE: Some instructions have operands that cannot be accurately calculated
+		//       without having a specific instruction instance (i.e., an operand that is an
+		//       offset from the instruction address). This is obviously problematic because we
+		//       aren't dealing with 'real' instructions that map to an address in a program;
+		//       we're just loading bytes and trying to figure out what instructions they
+		//       might represent. In these cases we just use the minimum address of the intersection
+		//		 of initialized memory and executable memory.
+		AddressSetView initializedAddressSet = program.getMemory().getAllInitializedAddressSet();
+		AddressSetView executeSet = program.getMemory().getExecuteSet();
+		Address addr = executeSet.findFirstAddressInCommon(initializedAddressSet);
+
+		if (supportsLowBitCodeMode) {
+			boolean lowBitCodeMode = useLowBitCodeMode();
+			FindLowBitCodeAddressTask task = new FindLowBitCodeAddressTask(addr, lowBitCodeMode);
+			TaskLauncher.launch(task);
+			addr = task.getResultAddress();
+		}
+
+		return addr;
 	}
 
 	/**
@@ -512,6 +568,17 @@ public class InsertBytesWidget extends ReusableDialogComponentProvider implement
 		}
 	}
 
+	void setLowBitCodeMode(boolean b) {
+		this.useLowBitCodeMode = b;
+	}
+
+	private boolean useLowBitCodeMode() {
+		if (!supportsLowBitCodeMode) {
+			return false;
+		}
+		return useLowBitCodeMode;
+	}
+
 	@Override
 	public void keyTyped(KeyEvent e) {
 		// Do nothing.
@@ -543,4 +610,67 @@ public class InsertBytesWidget extends ReusableDialogComponentProvider implement
 	public SelectionModeWidget getSelectionModeWidget() {
 		return this.selectionModeWidget;
 	}
+
+	private class FindLowBitCodeAddressTask extends Task {
+
+		private Address startAddress;
+		private Address resultAddress;
+		private boolean useLowBitCode;
+
+		public FindLowBitCodeAddressTask(Address startAddress, boolean useLowBitCode) {
+			super("Find Low Bit Code Address");
+			this.startAddress = startAddress;
+			this.useLowBitCode = useLowBitCode;
+		}
+
+		Address getResultAddress() {
+			return resultAddress;
+		}
+
+		@Override
+		public void run(TaskMonitor monitor) throws CancelledException {
+			resultAddress = findLowBitCodeAddress(startAddress, monitor);
+		}
+
+		private Address findLowBitCodeAddress(Address addr, TaskMonitor monitor)
+				throws CancelledException {
+
+			if (isLowBitCodeSet(addr)) {
+				return addr;
+			}
+
+			FunctionIterator functions = program.getFunctionManager().getFunctions(addr, true);
+			for (Function f : functions) {
+				monitor.checkCancelled();
+				if (f.isExternal()) {
+					continue;
+				}
+				Address address = f.getEntryPoint();
+				if (isLowBitCodeSet(address)) {
+					return address;
+				}
+			}
+			return null;
+		}
+
+		/**
+		 * Get the value of the LOW_BIT_CODE_MODE_REGISTER_NAME register at the given address and 
+		 * check against the user's choice of that register setting.
+		 * 
+		 * @param address the address to check the register value for
+		 * @return true if the register is set
+		 */
+		private Boolean isLowBitCodeSet(Address address) {
+
+			BigInteger regValue = program.getProgramContext().getValue(lbcmReg, address, false);
+			if (regValue == null) {
+				return false;
+			}
+
+			RegisterValue reg = useLowBitCode ? lowBitCodeRegValue : notLowBitCodeRegValue;
+			BigInteger unsignedValue = reg.getUnsignedValue();
+			return regValue.equals(unsignedValue);
+		}
+	}
+
 }

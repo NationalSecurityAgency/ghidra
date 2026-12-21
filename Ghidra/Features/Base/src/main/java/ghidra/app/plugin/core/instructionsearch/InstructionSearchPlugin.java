@@ -144,7 +144,7 @@ public class InstructionSearchPlugin extends ProgramPlugin {
 		// immediately return and display an error message if they do.
 		if (selection.getNumAddresses() == 0) {
 			dialog.displayMessage(
-				"Select instructions from the listing (and hit reload/add) to populate the table.",
+				"Select instructions from the listing (and press reload/add) to populate the table.",
 				Messages.NORMAL);
 			return false;
 		}
