@@ -1033,13 +1033,31 @@ class Client(object):
 
         def _handle(reply: bufs.ReplyCreateTrace) -> None:
             pass
-        self._batch_or_now(root, 'reply_create_trace', _handle)
+
+        def _discard() -> None:
+            with self.tlock:
+                trace.closed = True
+                self._traces.pop(trace.id, None)
+
+        def _done(fut: Future[None]) -> None:
+            if fut.cancelled() or fut.exception() is not None:
+                _discard()
+
+        try:
+            result = self._batch_or_now(root, 'reply_create_trace', _handle)
+        except Exception:
+            _discard()
+            raise
+        if result is not None:
+            result.add_done_callback(_done)
         return trace
 
     def _close_trace(self, id: int) -> Union[None, RemoteResult[Any, None]]:
         root = bufs.RootMessage()
         root.request_close_trace.oid.id = id
-        del self._traces[id]
+        with self.tlock:
+            if self._traces.pop(id, None) is None:
+                return None
 
         def _handle(reply: bufs.ReplyCloseTrace) -> None:
             pass
