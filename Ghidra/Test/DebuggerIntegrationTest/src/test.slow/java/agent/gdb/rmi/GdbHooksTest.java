@@ -16,10 +16,15 @@
 package agent.gdb.rmi;
 
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.blankOrNullString;
 import static org.hamcrest.Matchers.greaterThan;
 import static org.hamcrest.Matchers.instanceOf;
+import static org.hamcrest.Matchers.not;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assume.assumeNoException;
+import static org.junit.Assume.assumeTrue;
 
 import java.nio.ByteBuffer;
 import java.util.List;
@@ -30,6 +35,7 @@ import org.junit.experimental.categories.Category;
 
 import generic.test.category.NightlyCategory;
 import ghidra.app.plugin.core.debug.utils.ManagedDomainObject;
+import ghidra.framework.OperatingSystem;
 import ghidra.program.model.address.AddressSpace;
 import ghidra.pty.testutil.DummyProc;
 import ghidra.trace.database.ToyDBTraceBuilder;
@@ -335,6 +341,44 @@ public class GdbHooksTest extends AbstractGdbTraceRmiTest {
 				assertEquals("STOPPED", tb.objValue(inf, lastSnap(conn), "_state"));
 				assertEquals("STOPPED", tb.objValue(thread, lastSnap(conn), "_state"));
 			}, RUN_TIMEOUT_MS, RETRY_MS);
+		}
+	}
+
+	@Test
+	public void testOnExtendedRemoteAttach() throws Exception {
+		assumeTrue(OperatingSystem.CURRENT_OPERATING_SYSTEM == OperatingSystem.LINUX);
+		String gdbserver;
+		try {
+			gdbserver = which("gdbserver");
+		}
+		catch (RuntimeException e) {
+			assumeNoException("gdbserver is required for extended-remote attach", e);
+			return;
+		}
+		try (DummyProc target = DummyProc.run("expTraceableSleep");
+				GdbAndTrace conn = startAndSyncGdb()) {
+			// #10565: attach can emit a continue event before GDB selects a thread.
+			conn.execute("""
+					maint set internal-error corefile no
+					maint set internal-error quit yes
+					set debuginfod enabled off
+					set sysroot /
+					target extended-remote | exec '%s' --once --multi stdio 2>/dev/null
+					attach %d""".formatted(gdbserver, target.pid));
+
+			waitForPass(() -> {
+				TraceObject thread = tb.obj("Inferiors[1].Threads[1]");
+				assertNotNull(thread);
+				long snap = lastSnap(conn);
+				assertEquals("STOPPED", tb.objValue(thread, snap, "_state"));
+				assertThat((String) tb.objValue(thread, snap, "_display"),
+					not(blankOrNullString()));
+			}, RUN_TIMEOUT_MS, RETRY_MS);
+
+			conn.execute("detach");
+			assertEquals("0",
+				conn.executeCapture("python print(gdb.selected_inferior().pid)").trim());
+			assertTrue(target.process.isAlive());
 		}
 	}
 

@@ -1381,7 +1381,7 @@ def compute_thread_display(t: gdb.InferiorThread) -> str:
     return line
 
 
-def put_threads() -> None:
+def put_threads(*, include_details: bool = True) -> None:
     trace = STATE.require_trace()
     radix = gdb.parameter('output-radix')
     inf = gdb.selected_inferior()
@@ -1391,13 +1391,14 @@ def put_threads() -> None:
         tobj = trace.create_object(tpath)
         keys.append(THREAD_KEY_PATTERN.format(tnum=t.num))
         tobj.set_value('State', convert_state(t))
-        tobj.set_value('Name', t.name)
         tid = convert_tid(t.ptid)
         tobj.set_value('TID', tid)
         tidstr = ('0x{:x}' if radix ==
                   16 else '0{:o}' if radix == 8 else '{}').format(tid)
         tobj.set_value('_short_display', f'[{inf.num}.{t.num}:{tidstr}]')
-        tobj.set_value('_display', compute_thread_display(t))
+        if include_details:
+            tobj.set_value('Name', t.name)
+            tobj.set_value('_display', compute_thread_display(t))
         tobj.insert()
         stackobj = trace.create_object(tpath+".Stack")
         stackobj.insert()

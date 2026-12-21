@@ -120,7 +120,10 @@ class InferiorState(object):
 
     def record_continued(self) -> None:
         commands.put_inferiors()
-        commands.put_threads()
+        # Extended-remote attach can emit cont before GDB selects a thread.
+        # Even selected_thread(), t.name, and `info thread` can assert here
+        # (#7176, #10565). Record new threads' details at the next stop.
+        commands.put_threads(include_details=False)
 
     def record_exited(self, exit_code: int) -> None:
         inf = gdb.selected_inferior()
@@ -284,11 +287,6 @@ def on_register_changed(event: gdb.RegisterChangedEvent) -> None:
 
 @log_errors
 def on_cont(event):
-    if gdb.selected_thread() is None:
-        # thread-based state computed in record_continued will
-        # fail in some versions of gdb because the current_thread is None
-        # and gdb fails to test for None before switching
-        return
     if (HOOK_STATE.check_skip_continue()):
         return
     inf = gdb.selected_inferior()
