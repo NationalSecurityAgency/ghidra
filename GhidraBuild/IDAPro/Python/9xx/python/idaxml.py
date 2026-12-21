@@ -3241,6 +3241,29 @@ class XmlImporter(IdaXml):
             self.import_member(member, sptr)
                 
 
+    def resolve_bytes_file(self, fname):
+        """
+        Resolves a MEMORY_CONTENTS FILE_NAME relative to the XML file's
+        folder, refusing any name that leaves that folder (for example
+        through "..", an absolute path, or a symbolic link).
+
+        Args:
+            fname: String containing the FILE_NAME attribute value.
+
+        Returns:
+            String containing the resolved absolute path of the bytes file.
+
+        Raises:
+            ValueError: if the resolved path is outside the XML file's folder.
+        """
+        base_dir = os.path.realpath(os.path.dirname(os.path.abspath(self.filename)))
+        candidate = os.path.realpath(os.path.join(base_dir, fname))
+        prefix = os.path.normcase(base_dir.rstrip(os.sep) + os.sep)
+        if not os.path.normcase(candidate).startswith(prefix):
+            raise ValueError("MEMORY_CONTENTS FILE_NAME is outside the XML file's folder: %r" % fname)
+        return candidate
+
+
     def import_memory_contents(self, memory_contents, start, size):
         """
         Processes MEMORY_CONTENTS to load data for a memory block.
@@ -3258,10 +3281,7 @@ class XmlImporter(IdaXml):
             length = size
         else:
             length = self.get_attribute_value(memory_contents, LENGTH)
-        #(binfilename, ext) = os.path.splitext(self.filename)
-        #binfilename += ".bytes"
-        (binfilename, fileext) = os.path.split(self.filename)
-        binfilename += "/" + fname
+        binfilename = self.resolve_bytes_file(fname)
         binfile = ida_idaapi.loader_input_t()
         binfile.open(binfilename)
         binfile.file2base(offset,saddr,saddr+length,False)
