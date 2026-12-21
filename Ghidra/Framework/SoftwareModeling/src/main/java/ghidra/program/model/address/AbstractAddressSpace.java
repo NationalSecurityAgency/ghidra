@@ -35,7 +35,8 @@ abstract class AbstractAddressSpace implements AddressSpace {
 	protected long spaceSize; // number of address locations (2^size * unitSize) - is always even number (spaceSize=0 when all 64-bits of address offset are used)
 	protected final int spaceID;
 
-	private Integer hashcode;
+	private int hashcode;
+	private boolean hashComputed;
 	private boolean showSpaceName; // show space name when displaying an address	
 	private boolean hasMemoryMappedRegisters = false;
 
@@ -557,8 +558,9 @@ abstract class AbstractAddressSpace implements AddressSpace {
 
 	@Override
 	public final int hashCode() {
-		if (hashcode == null) {
+		if (!hashComputed) {
 			hashcode = computeHashCode();
+			hashComputed = true;
 		}
 		return hashcode;
 	}
