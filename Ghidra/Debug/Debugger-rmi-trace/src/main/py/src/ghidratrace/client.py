@@ -997,9 +997,7 @@ class Client(object):
 
     def _batch_or_now(self, root: bufs.RootMessage, field_name: str,
                       handler: Callable[[T], U]) -> Union[U, RemoteResult[T, U]]:
-        with self.slock:
-            fut = self._recv(field_name, handler)
-            send_delimited(self.s, root)
+        fut = self._send_request(root, field_name, handler)
         if self.cur_batch is None:
             return fut.result()
         self.cur_batch.append(fut)
@@ -1007,17 +1005,22 @@ class Client(object):
 
     def _now(self, root: bufs.RootMessage, field_name: str,
              handler: Callable[[T], U]) -> U:
-        with self.slock:
-            fut = self._recv(field_name, handler)
-            send_delimited(self.s, root)
-        return fut.result()
+        return self._send_request(root, field_name, handler).result()
 
     def _send(self, root: bufs.RootMessage) -> None:
         with self.slock:
             send_delimited(self.s, root)
 
-    def _recv(self, name: str, handler: Callable[[T], U]) -> RemoteResult[T, U]:
-        return self.receiver._recv(name, handler)
+    def _send_request(self, root: bufs.RootMessage, field_name: str,
+                      handler: Callable[[T], U]) -> RemoteResult[T, U]:
+        with self.slock:
+            fut = self.receiver._recv(field_name, handler)
+            try:
+                send_delimited(self.s, root)
+            except Exception:
+                self.receiver._discard_request(fut)
+                raise
+            return fut
 
     def create_trace(self, path: str, language: str,
                      compiler: str = 'default', *, extra: E) -> Trace:
@@ -1410,6 +1413,12 @@ class Receiver(Thread):
         with self.qlock:
             self.req_queue.append(fut)
         return fut
+
+    def _discard_request(self, request: RemoteResult[Any, Any]) -> None:
+        # The sender still holds slock, so no later request can be queued.
+        with self.qlock:
+            if self.req_queue and self.req_queue[-1] is request:
+                self.req_queue.pop()
 
     def run(self) -> None:
         dbg_seq = 0
