@@ -159,13 +159,13 @@ public class DBTraceMemoryBufferEntry extends DBAnnotatedObject {
 	protected int doGetCompressedBytes(ByteBuffer buf, int srcOffset, int len, int blockNum)
 			throws IOException {
 		try (InputStream is = new GZIPInputStream(new DBBufferInputStream(buffer))) {
-			is.skip((blockNum << DBTraceMemorySpace.BLOCK_SHIFT) + srcOffset);
-			int amt = is.read(buf.array(), buf.arrayOffset() + buf.position(), len);
-			buf.position(buf.position() + amt);
+			is.skipNBytes((blockNum << DBTraceMemorySpace.BLOCK_SHIFT) + srcOffset);
+			int amt = is.readNBytes(buf.array(), buf.arrayOffset() + buf.position(), len);
 			if (amt != len) {
 				// There should always be enough
 				throw new IOException("compressed memory buffer is corrupt");
 			}
+			buf.position(buf.position() + len);
 			return len;
 		}
 	}
@@ -175,18 +175,13 @@ public class DBTraceMemoryBufferEntry extends DBAnnotatedObject {
 		assert isInUse(blockNum);
 		if (compressed) {
 			doGetCompressedBlock(blockNum, data);
+			return;
 		}
 		buffer.get(blockNum << DBTraceMemorySpace.BLOCK_SHIFT, data);
 	}
 
 	protected void doGetCompressedBlock(int blockNum, byte[] data) throws IOException {
-		try (InputStream is = new GZIPInputStream(new DBBufferInputStream(buffer))) {
-			is.skip(blockNum << DBTraceMemorySpace.BLOCK_SHIFT);
-			int amt = is.read(data);
-			if (amt != data.length) {
-				throw new IOException("compressed memory buffer is corrupt");
-			}
-		}
+		doGetCompressedBytes(ByteBuffer.wrap(data), 0, data.length, blockNum);
 	}
 
 	public void copyFrom(int dstBlockNum, DBTraceMemoryBufferEntry srcBuf, int srcBlockNum)
@@ -222,7 +217,7 @@ public class DBTraceMemoryBufferEntry extends DBAnnotatedObject {
 	protected int doCmpCompressedBytes(ByteBuffer buf, int blkOffset, int len, int blockNum)
 			throws IOException {
 		try (InputStream is = new GZIPInputStream(new DBBufferInputStream(buffer))) {
-			is.skip((blockNum << DBTraceMemorySpace.BLOCK_SHIFT) + blkOffset);
+			is.skipNBytes((blockNum << DBTraceMemorySpace.BLOCK_SHIFT) + blkOffset);
 			int rightPos = buf.position();
 			for (int i = 0; i < len; i++) {
 				int left = is.read();
