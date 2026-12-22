@@ -621,7 +621,8 @@ class LongArrayListIterator implements ListIterator<Long> {
 	
 	@Override
 	public void add(Long o) {
-		list.add(nextIndex, o);
+		list.add(nextIndex++, o);
+		lastReturnedIndex = -1;
 	}
 
 	@Override
