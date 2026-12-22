@@ -34,7 +34,7 @@
 :fmax.d  drD, drJ, drK          is op15_31=0x212 & drD & drJ & drK {
 	local jval = drJ;
 	local kval = drK;
-	local test = jval f>= kval;
+	local test = (jval f>= kval) || nan(kval);
 	drD = (zext(test) * jval) + (zext(!test) * kval);
 }
 
@@ -44,7 +44,7 @@
 :fmin.d  drD, drJ, drK          is op15_31=0x216 & drD & drJ & drK {
 	local jval = drJ;
 	local kval = drK;
-	local test = jval f<= kval;
+	local test = (jval f<= kval) || nan(kval);
 	drD = (zext(test) * jval) + (zext(!test) * kval);
 }
 
@@ -54,7 +54,7 @@
 :fmaxa.d  drD, drJ, drK         is op15_31=0x21a & drD & drJ & drK {
 	local jval = drJ;
 	local kval = drK;
-	local test = (abs(jval) f>= abs(kval));
+	local test = (abs(jval) f>= abs(kval)) || nan(kval);
 	drD = (zext(test) * jval) + (zext(!test) * kval);
 }
 
@@ -64,7 +64,7 @@
 :fmina.d  drD, drJ, drK         is op15_31=0x21e & drD & drJ & drK {
 	local jval = drJ;
 	local kval = drK;
-	local test = (abs(jval) f<= abs(kval));
+	local test = (abs(jval) f<= abs(kval)) || nan(kval);
 	drD = (zext(test) * jval) + (zext(!test) * kval);
 }
 

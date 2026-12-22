@@ -167,7 +167,7 @@ define pcodeop uncertain_fcsr;
 :fmax.s  frD, frJ, frK               is op15_31=0x211 & frD & frJ & frK {
 	local jval = frJ;
 	local kval = frK;
-	local test = (jval f>= kval);
+	local test = (jval f>= kval) || nan(kval);
 	frD = (zext(test) * jval) + (zext(!test) * kval);
 }
 
@@ -176,7 +176,7 @@ define pcodeop uncertain_fcsr;
 :fmin.s  frD, frJ, frK               is op15_31=0x215 & frD & frJ & frK {
 	local jval = frJ;
 	local kval = frK;
-	local test = (jval f<= kval);
+	local test = (jval f<= kval) || nan(kval);
 	frD = (zext(test) * jval) + (zext(!test) * kval);
 }
 
@@ -186,7 +186,7 @@ define pcodeop uncertain_fcsr;
 :fmaxa.s  frD, frJ, frK              is op15_31=0x219 & frD & frJ & frK {
 	local jval = frJ;
 	local kval = frK;
-	local test = (abs(jval) f>= abs(kval));
+	local test = (abs(jval) f>= abs(kval)) || nan(kval);
 	frD = (zext(test) * jval) + (zext(!test) * kval);
 }
 
@@ -195,7 +195,7 @@ define pcodeop uncertain_fcsr;
 :fmina.s  frD, frJ, frK              is op15_31=0x21d & frD & frJ & frK {
 	local jval = frJ;
 	local kval = frK;
-	local test = (abs(jval) f<= abs(kval));
+	local test = (abs(jval) f<= abs(kval)) || nan(kval);
 	frD = (zext(test) * jval) + (zext(!test) * kval);
 }
 
