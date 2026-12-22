@@ -4,9 +4,9 @@
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
- * 
+ *
  *      http://www.apache.org/licenses/LICENSE-2.0
- * 
+ *
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
@@ -65,7 +65,7 @@ public class CachingPool<T> {
 	 *
 	 * @param timeout the new timeout.
 	 */
-	public void setCleanupTimeout(long timeout) {
+	public synchronized void setCleanupTimeout(long timeout) {
 		this.disposeTimeout = timeout;
 	}
 
@@ -75,12 +75,15 @@ public class CachingPool<T> {
 	 * @return a cached or new {@code T}
 	 * @throws Exception if there is a problem instantiating a new instance
 	 */
-	public synchronized T get() throws Exception {
-		stopCleanupTimer();
-		if (cache.isEmpty() || isDisposed) {
-			return factory.create();
+	public T get() throws Exception {
+		synchronized (this) {
+			stopCleanupTimer();
+			if (!cache.isEmpty() && !isDisposed) {
+				return cache.pop();
+			}
 		}
-		return cache.pop();
+		// Create outside the pool monitor so slow factory startup does not serialize threads.
+		return factory.create();
 	}
 
 	/**
@@ -88,28 +91,58 @@ public class CachingPool<T> {
 	 * the pool until it is disposed via the cleanup timer, if it is running.
 	 * @param t the item to release
 	 */
-	public synchronized void release(T t) {
-		restartCleanupTimer();
-		if (isDisposed) {
-			factory.dispose(t);
-			return;
+	public void release(T t) {
+		boolean shouldDispose = false;
+		synchronized (this) {
+			if (isDisposed) {
+				shouldDispose = true;
+			}
+			else {
+				restartCleanupTimer();
+				cache.push(t);
+			}
 		}
-		cache.push(t);
+		// Dispose outside the monitor to avoid blocking other callers during resource teardown.
+		if (shouldDispose) {
+			factory.dispose(t);
+		}
 	}
 
 	/**
 	 * Triggers all pooled object to be disposed via this pool's factory.   Future calls to
 	 * {@link #get()} will still create new objects, but the internal cache will no longer be used.
 	 */
-	public synchronized void dispose() {
-		stopCleanupTimer();
-		isDisposed = true;
-
-		disposeCachedItems();
+	public void dispose() {
+		List<T> itemsToDispose;
+		synchronized (this) {
+			stopCleanupTimer();
+			isDisposed = true;
+			itemsToDispose = drainCache();
+		}
+		// Drain under lock and dispose outside so teardown does not hold the pool monitor.
+		disposeItems(itemsToDispose);
 	}
 
-	private synchronized void disposeCachedItems() {
-		for (T t : cache) {
+	private void disposeCachedItems() {
+		List<T> itemsToDispose;
+		synchronized (this) {
+			itemsToDispose = drainCache();
+		}
+		disposeItems(itemsToDispose);
+	}
+
+	// Must be called while holding this monitor; returns a snapshot and empties the pool.
+	private List<T> drainCache() {
+		if (cache.isEmpty()) {
+			return Collections.emptyList();
+		}
+		List<T> items = new ArrayList<>(cache);
+		cache.clear();
+		return items;
+	}
+
+	private void disposeItems(List<T> items) {
+		for (T t : items) {
 			factory.dispose(t);
 		}
 	}
