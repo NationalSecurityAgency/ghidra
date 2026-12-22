@@ -76,7 +76,8 @@ public class ObjectRangeMap <T> {
 			newRange = adjustPreviousRangeForOverlap(start, end, object, newRange, previousIndex);
 		}
 
-		int insertionIndex = Math.max(0, previousIndex+1);
+		// if the previous range was merged into the new range, it is no longer in the list
+		int insertionIndex = newRange.getStart() < start ? previousIndex : previousIndex + 1;
 		long newEnd = newRange.getEnd();
 		removeCompletelyOverlappedRanges(insertionIndex, newEnd);
 		

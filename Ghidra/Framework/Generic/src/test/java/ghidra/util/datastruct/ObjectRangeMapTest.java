@@ -172,6 +172,20 @@ public class ObjectRangeMapTest extends AbstractGenericTest {
 		assertEquals(null, map.getObject(91));
 	}
 @Test
+    public void testSetMergingWithPreviousRangeBeforeAnotherRange() {
+		ObjectRangeMap<Object> map = new ObjectRangeMap<Object>();
+		Object obj1 = new Object();
+		Object obj2 = new Object();
+		map.setObject(0,2,obj1);
+		map.setObject(5,8,obj2);
+		map.setObject(2,6,obj1);
+		assertEquals(obj1, map.getObject(0));
+		assertEquals(obj1, map.getObject(6));
+		assertEquals(obj2, map.getObject(7));
+		assertEquals(obj2, map.getObject(8));
+		assertEquals(null, map.getObject(9));
+	}
+@Test
     public void testClear() {
 		ObjectRangeMap<Object> map = new ObjectRangeMap<Object>();
 		Object obj1 = new Object();
