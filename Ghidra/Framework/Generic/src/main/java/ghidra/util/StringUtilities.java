@@ -269,9 +269,9 @@ public class StringUtilities {
 		else if (charSize > 4) {
 			throw new IllegalArgumentException("unsupported charSize: " + charSize);
 		}
-		int shortage = bytes.length % charSize;
-		if (shortage != 0) {
-			byte[] paddedBytes = new byte[bytes.length + shortage];
+		int remainder = bytes.length % charSize;
+		if (remainder != 0) {
+			byte[] paddedBytes = new byte[bytes.length + charSize - remainder];
 			System.arraycopy(bytes, 0, paddedBytes, 0, bytes.length);
 			bytes = paddedBytes;
 		}
