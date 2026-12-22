@@ -40,8 +40,10 @@ def no_pagination() -> Generator[None, None, None]:
 def no_confirm() -> Generator[None, None, None]:
     before = gdb.parameter('confirm')
     util.set_bool_param('confirm', False)
-    yield
-    util.set_bool_param('confirm', bool(before))
+    try:
+        yield
+    finally:
+        util.set_bool_param('confirm', bool(before))
 
 
 class GdbExecutor(Executor):
