@@ -4,9 +4,9 @@
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
- * 
+ *
  *      http://www.apache.org/licenses/LICENSE-2.0
- * 
+ *
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
@@ -20,6 +20,7 @@ import java.awt.event.*;
 
 import org.apache.logging.log4j.message.ParameterizedMessage;
 
+import docking.action.MultipleKeyAction;
 import ghidra.util.Msg;
 import gui.event.MouseBinding;
 
@@ -29,7 +30,14 @@ import gui.event.MouseBinding;
  * <p>
  * {@link #install()} must be called in order to install this <code>Singleton</code> into Java's
  * mouse event processing system.
- *
+ * <p>
+ * Implementation Note: Unlike the {@link KeyBindingOverrideKeyEventDispatcher}, this class does not
+ * use context to find the correct action to fire. The result of this is that the concept of shared
+ * key binding actions does not work with mouse bindings. There can be only 1 action assigned to a
+ * given mouse binding in the system. This means that if the user assigns a mouse binding to a 
+ * shared action, the mouse binding will not work as expected. This can be fixed in the future by
+ * changing {@link DockingMouseBindingAction} to function much like {@link MultipleKeyAction}.
+ * 
  * @see KeyBindingOverrideKeyEventDispatcher
  */
 public class MouseBindingMouseEventDispatcher {
@@ -133,12 +141,12 @@ public class MouseBindingMouseEventDispatcher {
 			inProgressAction = null;
 
 			String command = null;
+			int id = ActionEvent.ACTION_PERFORMED;
 			Object source = e.getSource();
 			long when = e.getWhen();
 			int modifiers = e.getModifiersEx();
-
-			action.actionPerformed(
-				new ActionEvent(source, ActionEvent.ACTION_PERFORMED, command, when, modifiers));
+			ActionEvent actionEvent = new ActionEvent(source, id, command, when, modifiers);
+			action.actionPerformed(actionEvent);
 		}
 
 		int eventButton = e.getButton();

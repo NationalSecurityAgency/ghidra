@@ -25,6 +25,7 @@ import javax.swing.KeyStroke;
 
 import docking.*;
 import docking.actions.KeyBindingUtils;
+import docking.actions.SharedStubKeyBindingAction;
 import ghidra.util.Msg;
 import ghidra.util.exception.AssertException;
 import gui.event.MouseBinding;
@@ -40,7 +41,7 @@ public class KeyBindingsManager implements PropertyChangeListener {
 	// this map exists to update the MultiKeyBindingAction when the key binding changes
 	private Map<DockingActionIf, ComponentProvider> actionToProviderMap = new HashMap<>();
 	private Map<KeyStroke, DockingKeyBindingAction> dockingKeyMap = new HashMap<>();
-	private Map<MouseBinding, DockingMouseBindingAction> dockingMouseMap = new HashMap<>();
+	private Map<MouseBinding, MouseBindingRegistration> dockingMouseMap = new HashMap<>();
 	private Map<String, DockingActionIf> systemActionsByFullName = new HashMap<>();
 
 	private Tool tool;
@@ -88,6 +89,10 @@ public class KeyBindingsManager implements PropertyChangeListener {
 		action.removePropertyChangeListener(this);
 		actionToProviderMap.remove(action);
 		removeKeyBinding(action.getKeyBinding(), action);
+		KeyBindingData keyData = action.getKeyBindingData();
+		if (keyData != null) {
+			doRemoveMouseBinding(keyData.getMouseBinding(), action);
+		}
 	}
 
 	private void addKeyBinding(ComponentProvider provider, DockingActionIf action,
@@ -213,19 +218,46 @@ public class KeyBindingsManager implements PropertyChangeListener {
 
 	private void doAddMouseBinding(DockingActionIf action, MouseBinding mouseBinding) {
 
-		DockingMouseBindingAction mouseBindingAction = dockingMouseMap.get(mouseBinding);
-		if (mouseBindingAction != null) {
-			String existingName = mouseBindingAction.getFullActionName();
-			String message = """
-					Attempted to use the same mouse binding for multiple actions. \
-					Multiple mouse bindings are not supported. Binding: %s \
-					New action: %s; existing action: %s
-					""".formatted(mouseBinding, action.getFullName(), existingName);
-			Msg.error(this, message);
+		if (isSharedAction(action)) {
+			// We don't currently support shared actions. See MouseBindingMouseEventDispatcher.
 			return;
 		}
 
-		dockingMouseMap.put(mouseBinding, new DockingMouseBindingAction(action, mouseBinding));
+		MouseBindingRegistration existing = dockingMouseMap.get(mouseBinding);
+		if (existing == null) {
+			DockingMouseBindingAction mouseAction =
+				new DockingMouseBindingAction(action, mouseBinding);
+			dockingMouseMap.put(mouseBinding, new MouseBindingRegistration(action, mouseAction));
+			return;
+		}
+
+		String existingName = existing.dockingAction().getFullName();
+		String message = """
+				Attempted to use the same mouse binding for multiple actions. \
+				Multiple mouse bindings are not supported. Binding: %s \
+				New action: %s; existing action: %s
+				""".formatted(mouseBinding, action.getFullName(), existingName);
+		Msg.error(this, message);
+		return;
+
+	}
+
+	private boolean isSharedAction(DockingActionIf action) {
+		/*
+		 	Unusual Code: an action with a getKeyBindingType() of SHARED is added manages by this 
+		 	class, along with a stub that manages action. We do not want to allow mouse bindings to
+		 	either the action or the stub.
+		 */
+		return action instanceof SharedStubKeyBindingAction ||
+			action.getKeyBindingType() == KeyBindingType.SHARED;
+	}
+
+	private void doRemoveMouseBinding(MouseBinding mouseBinding, DockingActionIf action) {
+		// Other actions may declare this binding even though their registrations were rejected.
+		MouseBindingRegistration existing = dockingMouseMap.get(mouseBinding);
+		if (existing != null && existing.dockingAction() == action) {
+			dockingMouseMap.remove(mouseBinding);
+		}
 	}
 
 	private void addSystemKeyBinding(DockingActionIf action, KeyStroke keyStroke) {
@@ -289,7 +321,7 @@ public class KeyBindingsManager implements PropertyChangeListener {
 
 			MouseBinding mouseBinding = keyData.getMouseBinding();
 			if (mouseBinding != null) {
-				dockingMouseMap.remove(mouseBinding);
+				doRemoveMouseBinding(mouseBinding, action);
 			}
 		}
 
@@ -312,7 +344,8 @@ public class KeyBindingsManager implements PropertyChangeListener {
 	}
 
 	public Action getDockingAction(MouseBinding mouseBinding) {
-		return dockingMouseMap.get(mouseBinding);
+		MouseBindingRegistration registration = dockingMouseMap.get(mouseBinding);
+		return registration == null ? null : registration.mouseAction();
 	}
 
 	public boolean isSystemAction(DockingActionIf action) {
@@ -333,4 +366,7 @@ public class KeyBindingsManager implements PropertyChangeListener {
 		actionToProviderMap.clear();
 		systemActionsByFullName.clear();
 	}
+
+	private record MouseBindingRegistration(DockingActionIf dockingAction,
+			DockingMouseBindingAction mouseAction) {}
 }
