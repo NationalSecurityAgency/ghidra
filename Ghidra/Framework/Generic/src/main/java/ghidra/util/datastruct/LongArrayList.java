@@ -336,7 +336,7 @@ public class LongArrayList implements List<Long>, RandomAccess {
 			}
 		}
 		longs = newValues;
-		boolean changed = (size == newIndex);
+		boolean changed = (size != newIndex);
 		size = newIndex;
 		return changed;
 	}
