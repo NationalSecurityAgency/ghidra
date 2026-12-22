@@ -1,4 +1,3 @@
 ##VERSION: 2.0
 README.txt||GHIDRA||||END|
 support/app_config_breakout.txt||GHIDRA||||END|
-support/jacoco.excludes.src.txt||GHIDRA||||END|
