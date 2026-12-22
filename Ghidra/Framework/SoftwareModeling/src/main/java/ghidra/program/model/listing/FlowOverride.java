@@ -4,9 +4,9 @@
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
- * 
+ *
  *      http://www.apache.org/licenses/LICENSE-2.0
- * 
+ *
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
@@ -95,6 +95,8 @@ public enum FlowOverride {
 	 */
 	RETURN;
 
+	private static final FlowOverride[] VALUES = values();
+
 	/**
 	 * Return FlowOrdinal with the specified ordinal value.
 	 * NONE will be returned for an unknown value.
@@ -102,10 +104,8 @@ public enum FlowOverride {
 	 * @return FlowOrdinal
 	 */
 	public static FlowOverride getFlowOverride(int ordinal) {
-		for (FlowOverride value : FlowOverride.values()) {
-			if (value.ordinal() == ordinal) {
-				return value;
-			}
+		if (ordinal >= 0 && ordinal < VALUES.length) {
+			return VALUES[ordinal];
 		}
 		return NONE;
 	}
