@@ -762,7 +762,7 @@ def ghidra_trace_remove_obj(path: str, *, is_mi: bool, from_tty: bool = True,
 
 def to_bytes(value: gdb.Value, type: gdb.Type) -> bytes:
     min, max = type.range()
-    return bytes(int(value[i]) for i in range(min, max + 1))
+    return bytes(int(value[i]) & 0xff for i in range(min, max + 1))
 
 
 def to_string(value: gdb.Value, type: gdb.Type, encoding: str,
