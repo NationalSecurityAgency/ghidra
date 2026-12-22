@@ -424,10 +424,13 @@ def ghidra_trace_txabort(*, is_mi: bool, **kwargs) -> None:
 
 @contextmanager
 def open_tracked_tx(description: str) -> Generator[Transaction, None, None]:
-    with STATE.require_trace().open_tx(description) as tx:
+    trace = STATE.require_trace()
+    previous = STATE.tx
+    with trace.open_tx(description) as tx:
         STATE.tx = tx
         yield tx
-    STATE.reset_tx()
+    if STATE.trace is trace and STATE.tx is tx:
+        STATE.tx = previous
 
 
 @cmd('ghidra trace tx-open', '-ghidra-trace-tx-open', gdb.COMMAND_DATA, False)
