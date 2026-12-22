@@ -271,7 +271,7 @@ public class StringUtilities {
 		}
 		int shortage = bytes.length % charSize;
 		if (shortage != 0) {
-			byte[] paddedBytes = new byte[bytes.length + shortage];
+			byte[] paddedBytes = new byte[bytes.length + charSize - shortage];
 			System.arraycopy(bytes, 0, paddedBytes, 0, bytes.length);
 			bytes = paddedBytes;
 		}

@@ -40,6 +40,9 @@ public class StringUtilitiesTest {
 		assertEquals("'\\x04'", toQuotedString(new byte[] { (byte) '\u0004' }));
 		assertEquals("'\\u0004'", toQuotedString(new byte[] { 0, 4 }, 2));
 		assertEquals("'\\U00000004'", toQuotedString(new byte[] { 0, 0, 0, 4 }, 4));
+		// trailing partial characters are zero padded
+		assertEquals("\"\\U00000004\\U05000000\"",
+			toQuotedString(new byte[] { 0, 0, 0, 4, 5 }, 4));
 
 		// string
 		assertEquals("\"'a'\"", toQuotedString("'a'".getBytes()));
