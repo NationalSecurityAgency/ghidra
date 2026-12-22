@@ -316,14 +316,13 @@ public class LongArrayList implements List<Long>, RandomAccess {
 	@Override
 	public boolean removeAll(Collection<?> c) {
 		boolean changed = false;
-		Iterator<?> it = c.iterator();
-		while(it.hasNext()) {
-			if (remove(it.next())) {
+		for (int i = size - 1; i >= 0; i--) {
+			if (c.contains(longs[i])) {
+				remove(i);
 				changed = true;
 			}
 		}
 		return changed;
-	
 	}
 
 	@Override
@@ -530,9 +529,10 @@ public class LongArrayList implements List<Long>, RandomAccess {
 		@Override
 		public boolean removeAll(Collection<?> c) {
 			boolean changed = false;
-			Iterator<?> it = c.iterator();
+			Iterator<Long> it = iterator();
 			while(it.hasNext()) {
-				if (remove(it.next())) {
+				if (c.contains(it.next())) {
+					it.remove();
 					changed = true;
 				}
 			}
