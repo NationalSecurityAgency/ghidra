@@ -62,6 +62,9 @@ public class StringArrayArrayTest extends AbstractGenericTest {
         saa.remove(1);
         assertNull(saa.get(1));
         
+        saa.put(2, null);
+        assertNull(saa.get(2));
+        
         saa.put(10, new String[] {"0","1","2","3","4","5","6"});
         s = saa.get(10);
         assertEquals(7,s.length);
