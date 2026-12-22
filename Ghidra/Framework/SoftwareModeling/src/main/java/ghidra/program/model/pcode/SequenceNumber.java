@@ -4,9 +4,9 @@
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
- * 
+ *
  *      http://www.apache.org/licenses/LICENSE-2.0
- * 
+ *
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
@@ -24,11 +24,10 @@ import ghidra.program.model.address.Address;
 import ghidra.program.model.address.AddressSpace;
 
 /**
- * 
- *
- * Basically a unique address for a PcodeOp
- * It is unique, maintains original assembly instruction address, and is comparable
- * within a basic block
+ * Identifies a p-code operation by its target address and time. Sequence numbers are compared
+ * first by target address and then by time, which distinguishes operations at that address.
+ * An operation introduced during decompilation can share the address of an existing operation.
+ * @see PcodeBlockBasic#getIterator()
  */
 public class SequenceNumber implements Comparable<SequenceNumber> {
 	private Address pc;					// Address of assembly language instruction
