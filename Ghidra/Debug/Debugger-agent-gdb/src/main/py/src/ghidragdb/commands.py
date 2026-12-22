@@ -891,10 +891,10 @@ def ghidra_trace_set_value(path: str, key: str, value: str,
 @cmd('ghidra trace retain-values', '-ghidra-trace-retain-values',
      gdb.COMMAND_DATA, True)
 def ghidra_trace_retain_values(path: str, *keys, is_mi: bool, **kwargs) -> None:
-    """Retain only those keys listed, settings all others to null.
+    """Retain only the listed keys, setting all others of the selected kind to null.
 
-    Takes a list of keys to retain. The first argument may optionally be one of
-    the following:
+    With no keys, clear all values of the selected kind. The first argument
+    after the path may optionally be one of the following:
 
         --elements To set all other elements to null (default)
         --attributes To set all other attributes to null
@@ -907,17 +907,11 @@ def ghidra_trace_retain_values(path: str, *keys, is_mi: bool, **kwargs) -> None:
 
     trace, tx = STATE.require_tx()
     kinds = 'elements'
-    if keys[0] == '--elements':
-        kinds = 'elements'
+    if keys and keys[0].startswith('--'):
+        kinds = keys[0][2:]
+        if kinds not in ('elements', 'attributes', 'both'):
+            raise gdb.GdbError("Invalid argument: " + keys[0])
         keys = keys[1:]
-    elif keys[0] == '--attributes':
-        kinds = 'attributes'
-        keys = keys[1:]
-    elif keys[0] == '--both':
-        kinds = 'both'
-        keys = keys[1:]
-    elif keys[0].startswith('--'):
-        raise gdb.GdbError("Invalid argument: " + keys[0])
     trace.proxy_object_path(path).retain_values(keys, kinds=kinds)
 
 
