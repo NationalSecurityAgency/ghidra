@@ -37,7 +37,7 @@ public class FixedSizeStack<E> extends Stack<E> {
 
 	@Override
 	public E push(E item) {
-		if (size() > maxSize) {
+		if (size() >= maxSize) {
 			list.remove(0);
 		}
 		return super.push(item);
@@ -45,7 +45,7 @@ public class FixedSizeStack<E> extends Stack<E> {
 
 	@Override
 	public void add(E item) {
-		if (size() > maxSize) {
+		if (size() >= maxSize) {
 			list.remove(0);
 		}
 		super.add(item);

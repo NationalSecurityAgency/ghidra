@@ -522,6 +522,19 @@ public class HistoryListTest {
 			"end of the list - list: " + debugList(), historyList.hasNext());
 	}
 
+	@Test
+	public void testOldestItemDroppedAtMaxSize() {
+
+		historyList = new HistoryList<>(3, callback);
+
+		addHistory(A);
+		addHistory(B);
+		addHistory(C);
+		addHistory(D);
+
+		assertHistory(B, C, D);
+	}
+
 	private void assertCannotGoForward() {
 		assertFalse("History list should have been all the way to the end of the list - list: " +
 			debugList(), historyList.hasNext());
