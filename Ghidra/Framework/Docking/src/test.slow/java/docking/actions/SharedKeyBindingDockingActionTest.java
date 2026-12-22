@@ -4,9 +4,9 @@
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
- * 
+ *
  *      http://www.apache.org/licenses/LICENSE-2.0
- * 
+ *
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
@@ -17,12 +17,14 @@ package docking.actions;
 
 import static org.junit.Assert.*;
 
-import java.awt.event.KeyEvent;
+import java.awt.Component;
+import java.awt.KeyboardFocusManager;
+import java.awt.event.*;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 
-import javax.swing.JComponent;
-import javax.swing.KeyStroke;
+import javax.swing.*;
 
 import org.apache.commons.collections4.IterableUtils;
 import org.junit.Before;
@@ -30,6 +32,7 @@ import org.junit.Test;
 
 import docking.*;
 import docking.action.*;
+import docking.action.builder.ActionBuilder;
 import docking.test.AbstractDockingTest;
 import docking.tool.util.DockingToolConstants;
 import ghidra.framework.options.ActionTrigger;
@@ -422,9 +425,174 @@ public class SharedKeyBindingDockingActionTest extends AbstractDockingTest {
 		spyLogger.assertLogMessage("does", "not", "support", "bindings");
 	}
 
+	@Test
+	public void tesSharedKeyBindingAction_NoKeyBinding_MouseBinding_NotSupported() {
+
+		/*
+		 	We currently do not support shared key bindings. 
+		 */
+
+		MouseBinding mouseBinding =
+			new MouseBinding(MouseEvent.BUTTON2, InputEvent.SHIFT_DOWN_MASK);
+		AtomicInteger actionCalls = new AtomicInteger();
+		DockingAction action = new ActionBuilder(SHARED_NAME, OWNER_1)
+				.sharedKeyBinding()
+				.onAction(context -> actionCalls.incrementAndGet())
+				.build();
+
+		action.setKeyBindingData(new KeyBindingData(mouseBinding));
+		tool.addAction(action);
+
+		showTool();
+
+		performMouseBinding(mouseBinding);
+		assertEquals("Shared action should not have been performed", 0, actionCalls.get());
+	}
+
+	@Test
+	public void testNonSharedKeyBinding_DuplicateActions_NoKeyBinding_MouseBinding_Remove_AddNew() {
+
+		/*
+		 	 Tests that if an action is added and removed, that a duplicate action can then be 
+		 	 added.
+		 */
+
+		MouseBinding mouseBinding =
+			new MouseBinding(MouseEvent.BUTTON2, InputEvent.SHIFT_DOWN_MASK);
+		AtomicInteger actionCalls = new AtomicInteger();
+		AtomicInteger newActionCalls = new AtomicInteger();
+		DockingAction original = new ActionBuilder(NON_SHARED_NAME, OWNER_1)
+				.onAction(context -> actionCalls.incrementAndGet())
+				.build();
+		DockingAction replacement = new ActionBuilder(NON_SHARED_NAME, OWNER_1)
+				.onAction(context -> newActionCalls.incrementAndGet())
+				.build();
+		original.setKeyBindingData(new KeyBindingData(mouseBinding));
+		replacement.setKeyBindingData(new KeyBindingData(mouseBinding));
+
+		tool.addAction(original);
+
+		showTool();
+
+		performMouseBinding(mouseBinding);
+		assertEquals(1, actionCalls.get());
+		assertEquals(0, newActionCalls.get());
+
+		runSwing(() -> tool.removeAction(original));
+		performMouseBinding(mouseBinding);
+		assertEquals(1, actionCalls.get());
+		assertEquals(0, newActionCalls.get());
+
+		runSwing(() -> tool.addAction(replacement));
+		performMouseBinding(mouseBinding);
+		assertEquals(1, newActionCalls.get());
+		assertEquals(1, actionCalls.get());
+	}
+
+	@Test
+	public void testNonSharedKeyBinding_SeparateActions_DuplicateMouseBinding_SecondActionCannotChangePrimaryKeyBinding() {
+		MouseBinding mouseBinding =
+			new MouseBinding(MouseEvent.BUTTON2, InputEvent.SHIFT_DOWN_MASK);
+		AtomicInteger actionCalls = new AtomicInteger();
+		AtomicInteger newActionCalls = new AtomicInteger();
+		DockingAction action1 = new ActionBuilder(NON_SHARED_NAME, OWNER_1)
+				.onAction(context -> actionCalls.incrementAndGet())
+				.build();
+		DockingAction action2 = new ActionBuilder(NON_SHARED_NAME, OWNER_2)
+				.onAction(context -> newActionCalls.incrementAndGet())
+				.build();
+		action1.setKeyBindingData(new KeyBindingData(mouseBinding));
+		action2.setKeyBindingData(new KeyBindingData(mouseBinding));
+
+		tool.addAction(action1);
+		tool.addAction(action2);
+		spyLogger.assertLogMessage("same mouse binding for multiple actions");
+
+		ToolActions toolActions = (ToolActions) tool.getToolActions();
+		DockingMouseBindingAction registeredAction =
+			(DockingMouseBindingAction) toolActions.getAction(mouseBinding);
+		assertNotNull(registeredAction);
+		assertEquals(mouseBinding, registeredAction.getMouseBinding());
+
+		// changing second action should not affect the primary action
+		action2.setKeyBindingData(null);
+		Action currentAction = toolActions.getAction(mouseBinding);
+		assertSame(registeredAction, currentAction);
+
+		// removing duplicate action does not affect the binding
+		tool.removeAction(action2);
+		currentAction = toolActions.getAction(mouseBinding);
+		assertSame(registeredAction, currentAction);
+
+		tool.removeAction(action1);
+		currentAction = toolActions.getAction(mouseBinding);
+		assertNull(currentAction);
+	}
+
+	@Test
+	public void testSharedKeyBinding_DuplicateMouseBinding_SecondActionCannotChangePrimaryKeyBinding() {
+		MouseBinding mouseBinding = new MouseBinding(MouseEvent.BUTTON2);
+		SharedNameAction action1 = new SharedNameAction(OWNER_1, null);
+		SharedNameAction action2 = new SharedNameAction(OWNER_2, null);
+		action1.setKeyBindingData(new KeyBindingData(mouseBinding));
+		action2.setKeyBindingData(new KeyBindingData(mouseBinding));
+
+		tool.addAction(action1);
+		tool.addAction(action2);
+		ToolActions toolActions = (ToolActions) tool.getToolActions();
+		Action registeredAction = toolActions.getAction(mouseBinding);
+		assertNull(registeredAction);
+	}
+
+	@Test
+	public void tesSharedKeyBindingAction_NoKeyBinding_MouseBinding() {
+		MouseBinding mouseBinding = new MouseBinding(MouseEvent.BUTTON2);
+		SharedNameAction action1 = new SharedNameAction(OWNER_1, null);
+		SharedNameAction action2 = new SharedNameAction(OWNER_2, null);
+		action1.setKeyBindingData(new KeyBindingData(mouseBinding));
+		action2.setKeyBindingData(new KeyBindingData(mouseBinding));
+
+		tool.addAction(action1);
+		tool.addAction(action2);
+		ToolActions toolActions = (ToolActions) tool.getToolActions();
+		Action registeredAction = toolActions.getAction(mouseBinding);
+		assertNull(registeredAction);
+	}
+
 //==================================================================================================
 // Private Methods
 //==================================================================================================
+
+	private void performMouseBinding(MouseBinding binding) {
+		runSwing(() -> {
+			int button = binding.getButton();
+			int modifiers = binding.getModifiers();
+			long when = System.currentTimeMillis();
+			KeyboardFocusManager kfm = KeyboardFocusManager.getCurrentKeyboardFocusManager();
+			Component component = kfm.getFocusOwner();
+			if (component == null) {
+				component = kfm.getActiveWindow();
+			}
+			MouseEvent press = new MouseEvent(component, MouseEvent.MOUSE_PRESSED, when, modifiers,
+				0, 0, 1, false, button);
+			MouseEvent release = new MouseEvent(component, MouseEvent.MOUSE_RELEASED, when,
+				modifiers & ~InputEvent.getMaskForButton(button), 0, 0, 1, false, button);
+			component.dispatchEvent(press);
+			component.dispatchEvent(release);
+		});
+		waitForSwing();
+	}
+
+	private void showTool() {
+		DockingWindowManager windowManager = tool.getWindowManager();
+		JFrame frame = windowManager.getRootFrame();
+
+		runSwing(() -> {
+			tool.setVisible(true);
+		});
+		waitForCondition(() -> KeyboardFocusManager.getCurrentKeyboardFocusManager()
+				.getActiveWindow() == frame);
+	}
 
 	private void assertSharedStubInTool() {
 		ToolActions actionManager = (ToolActions) getInstanceField("toolActions", tool);

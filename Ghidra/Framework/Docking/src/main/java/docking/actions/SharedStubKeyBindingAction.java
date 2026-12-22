@@ -18,8 +18,10 @@ package docking.actions;
 import java.util.*;
 import java.util.Map.Entry;
 
-import org.apache.commons.collections4.Bag;
-import org.apache.commons.collections4.bag.HashBag;
+import javax.help.UnsupportedOperationException;
+
+import org.apache.commons.collections4.MultiSet;
+import org.apache.commons.collections4.multiset.HashMultiSet;
 import org.apache.commons.lang3.StringUtils;
 
 import docking.ActionContext;
@@ -65,7 +67,13 @@ public class SharedStubKeyBindingAction extends DockingAction implements Options
 	private WeakHashMap<DockingActionIf, ActionTrigger> clientActions = new WeakHashMap<>();
 
 	private ToolOptions keyBindingOptions;
-	private Bag<String> actionOwners = new HashBag<>();
+
+	/**
+	 * We use a multi-set to track owners, since some actions may use a generic 'Tool' owner and 
+	 * we do not want actions clearing that owner when they get removed. Multi-set allows duplicate
+	 * elements, which keeps the adds and removes symmetrical.
+	 */
+	private MultiSet<String> actionOwners = new HashMultiSet<>();
 
 	/**
 	 * Creates a new dummy action by the given name and default keystroke value
@@ -279,7 +287,8 @@ public class SharedStubKeyBindingAction extends DockingAction implements Options
 
 	@Override
 	public void actionPerformed(ActionContext context) {
-		// no-op; this is a dummy!
+		// shouldn't get here due to valid/enabled context checks
+		throw new UnsupportedOperationException();
 	}
 
 	@Override

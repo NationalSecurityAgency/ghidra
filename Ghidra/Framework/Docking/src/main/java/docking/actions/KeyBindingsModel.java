@@ -496,6 +496,11 @@ public class KeyBindingsModel {
 		}
 
 		@Override
+		public boolean isShared() {
+			return false;
+		}
+
+		@Override
 		KeyBindingData getCurrentKeyBindingData() {
 			if (currentKeyStroke == null && currentMouseBinding == null) {
 				return null; // no bindings or the values have been cleared
@@ -566,6 +571,11 @@ public class KeyBindingsModel {
 		@Override
 		public boolean isRegistered() {
 			return true;
+		}
+
+		@Override
+		public boolean isShared() {
+			return getRepresentativeAction().getKeyBindingType().isShared();
 		}
 
 		@Override

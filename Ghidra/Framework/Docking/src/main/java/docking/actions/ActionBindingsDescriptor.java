@@ -64,4 +64,9 @@ public interface ActionBindingsDescriptor {
 	 * has been registered}
 	 */
 	public boolean isRegistered();
+
+	/**
+	 * {@return true if this represents a shared action}
+	 */
+	public boolean isShared();
 }

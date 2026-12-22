@@ -518,6 +518,20 @@ public class KeyBindingsPanel extends JPanel {
 			Msg.showInfo(this, actionBindingPanel, "Mouse Binding In Use", message);
 			actionBindingPanel.clearMouseBinding();
 			return false;
+
+		}
+
+		// Shared actions do not support mouse bindings. See MouseBindingMouseEventDispatcher.
+		ActionBindingsDescriptor binding = getSelectedBinding();
+		if (binding.isShared()) {
+			String existingName = keyBindings.getActionForMouseBinding(mouseBinding);
+			String message = """
+					Mouse binding '%s' can not be applied to '%s'.
+					Shared actions do not currently support mouse bindings.
+					""".formatted(mouseBinding, existingName);
+			Msg.showInfo(this, actionBindingPanel, "Cannot Use Mouse Binding", message);
+			actionBindingPanel.clearMouseBinding();
+			return false;
 		}
 
 		return keyBindings.setActionMouseBinding(actionName, mouseBinding);
