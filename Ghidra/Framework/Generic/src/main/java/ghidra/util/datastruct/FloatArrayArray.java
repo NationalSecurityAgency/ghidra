@@ -92,7 +92,7 @@ public class FloatArrayArray implements Array, Serializable {
      * @throws IndexOutOfBoundsException if the index is negative
      */    
     public float[] get(int index) {
-        if (index <= starts.length) {
+        if (index < starts.length) {
             int start = starts[index];
             int len = lengths[index];
             if (start > 0) {

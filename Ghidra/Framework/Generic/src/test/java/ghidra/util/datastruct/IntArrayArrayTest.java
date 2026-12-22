@@ -44,6 +44,7 @@ public class IntArrayArrayTest extends AbstractGenericTest {
         IntArrayArray baa = new IntArrayArray();
         assertNull(baa.get(0));
         assertNull(baa.get(100));
+        assertNull(baa.get(baa.starts.length));
         baa.put(0,new int[] {0,1,2});
         int[] b = baa.get(0);
         assertEquals(3,b.length);

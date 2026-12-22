@@ -91,7 +91,7 @@ public class DoubleArrayArray implements Array, Serializable {
      * another value.
      */    
     public double[] get(int index) {
-        if (index <= starts.length) {
+        if (index < starts.length) {
             int start = starts[index];
             int len = lengths[index];
             if (start > 0) {
