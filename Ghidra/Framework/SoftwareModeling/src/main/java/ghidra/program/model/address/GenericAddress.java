@@ -198,11 +198,26 @@ public class GenericAddress implements Address {
 
 	@Override
 	public int compareTo(Address a) {
-		int comp = addrSpace.compareTo(a.getAddressSpace());
-		if (comp != 0) {
-			return comp;
+		// Fast-path identity and direct field access to skip virtual calls and same-space compare.
+		if (this == a) {
+			return 0;
 		}
-		long otherOffset = a.getOffset();
+		AddressSpace otherSpace;
+		long otherOffset;
+		if (a instanceof GenericAddress ga) {
+			otherSpace = ga.addrSpace;
+			otherOffset = ga.offset;
+		}
+		else {
+			otherSpace = a.getAddressSpace();
+			otherOffset = a.getOffset();
+		}
+		if (addrSpace != otherSpace) {
+			int comp = addrSpace.compareTo(otherSpace);
+			if (comp != 0) {
+				return comp;
+			}
+		}
 		if (addrSpace.hasSignedOffset()) {
 			return Long.compare(offset, otherOffset);
 		}

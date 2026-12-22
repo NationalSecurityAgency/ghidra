@@ -123,7 +123,8 @@ public class AddressSet implements AddressSetView {
 
 		if (lastNode != null && !lastNode.isDisposed()) {
 			Address value = lastNode.getValue();
-			if (contains(lastNode, start) || value.isSuccessor(start)) {
+			// Test isSuccessor() first to fast-path the common monotonic sequential-append case.
+			if (value.isSuccessor(start) || contains(lastNode, start)) {
 				if (end.compareTo(value) > 0) {
 					updateRangeEndAddress(lastNode, end);
 					consumeFollowOnNodes(lastNode);
@@ -137,10 +138,10 @@ public class AddressSet implements AddressSetView {
 			return;
 		}
 
-		if (start.compareTo(rbTree.getLast().getKey()) > 0) {
-			RedBlackEntry<Address, Address> last = rbTree.getLast();
+		RedBlackEntry<Address, Address> last = rbTree.getLast();
+		if (start.compareTo(last.getKey()) > 0) {
 			Address value = last.getValue();
-			if (contains(last, start) || value.isSuccessor(start)) {
+			if (value.isSuccessor(start) || value.compareTo(start) >= 0) {
 				if (end.compareTo(value) > 0) {
 					updateRangeEndAddress(last, end);
 				}
