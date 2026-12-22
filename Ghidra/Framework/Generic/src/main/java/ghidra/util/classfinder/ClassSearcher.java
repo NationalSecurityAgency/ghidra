@@ -24,6 +24,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.function.Predicate;
+import java.util.function.UnaryOperator;
 import java.util.regex.*;
 import java.util.stream.Collectors;
 
@@ -52,14 +53,10 @@ import utility.module.ModuleUtilities;
  * <p>
  * <b>Warning: Using the search feature of this class will trigger other classes to be loaded.
  * Thus, clients should not make calls to this class inside of static initializer blocks</b>
- *
- * <p>Note: if your application is not using a module structure for its release build, then
+ * <p>
+ * Note: if your application is not using a module structure for its release build, then
  * your application must create the following file, with the required entries,
- * in order to find extension points:
- * <pre>
- * 	&lt;install dir&gt;/data/ExtensionPoint.manifest
- * </pre>
- *
+ * in order to find extension points: {@code <install dir>/data/ExtensionPoint.manifest}
  */
 public class ClassSearcher {
 
@@ -75,7 +72,7 @@ public class ClassSearcher {
 		Boolean.getBoolean(GhidraClassLoader.ENABLE_RESTRICTED_EXTENSIONS_PROPERTY);
 
 	private static List<Class<?>> FILTER_CLASSES = Arrays.asList(ExtensionPoint.class);
-	private static Pattern extensionPointSuffixPattern;
+	private static UnaryOperator<String> extensionPointSuffixMatcher;
 	private static Map<String, Set<ClassFileInfo>> extensionPointSuffixToInfoMap;
 	private static Map<ClassFileInfo, Class<?>> loadedCache = new HashMap<>();
 	private static Set<ClassFileInfo> falsePositiveCache = new HashSet<>();
@@ -376,15 +373,15 @@ public class ClassSearcher {
 	 * Gets the given class's extension point suffix.
 	 * <p>
 	 * Note that if multiple suffixes match, the smallest will be chosen. For a detailed
-	 * explanation, see the comment inside {@link #loadExtensionPointSuffixes()}.
+	 * explanation, see the comment inside {@link #createSuffixMatcher(Set)}.
 	 * 
 	 * @param className The name of the potential extension point class
 	 * @return The given class's extension point suffix, or null if it is not an extension point or
 	 *   {@link #search(TaskMonitor)} has not been called yet
 	 */
 	public static String getExtensionPointSuffix(String className) {
-		if (extensionPointSuffixPattern == null) {
-			extensionPointSuffixPattern = loadExtensionPointSuffixes();
+		if (extensionPointSuffixMatcher == null) {
+			extensionPointSuffixMatcher = createSuffixMatcher(loadExtensionPointSuffixes());
 		}
 		if (className.contains("$") || className.endsWith("Test")) {
 			return null;
@@ -393,8 +390,7 @@ public class ClassSearcher {
 		if (packageIndex > 0) {
 			className = className.substring(packageIndex + 1);
 		}
-		Matcher m = extensionPointSuffixPattern.matcher(className);
-		return m.find() && m.groupCount() == 1 ? m.group(1) : null;
+		return extensionPointSuffixMatcher.apply(className);
 	}
 
 	/**
@@ -588,7 +584,7 @@ public class ClassSearcher {
 		}
 	}
 
-	private static Pattern loadExtensionPointSuffixes() {
+	private static Set<String> loadExtensionPointSuffixes() {
 		Set<String> extensionPointSuffixes = new HashSet<>();
 
 		Collection<ResourceFile> moduleRootDirectories = Application.getModuleRootDirectories();
@@ -603,6 +599,9 @@ public class ClassSearcher {
 			if (file.exists()) {
 				for (String line : FileUtilities.getLinesQuietly(file)) {
 					line = line.trim();
+					if (line.isEmpty()) {
+						continue;
+					}
 					try {
 						Pattern.compile(line);
 						extensionPointSuffixes.add(line);
@@ -616,7 +615,19 @@ public class ClassSearcher {
 			}
 		}
 
-		// Build regex of the form .*(suffix1|suffix2|suffix3|...)$
+		log.trace("Using extension point suffixes: {}", extensionPointSuffixes);
+		return extensionPointSuffixes;
+	}
+
+	/**
+	 * Creates a function that maps a simple class name to its extension point suffix, or to null if
+	 * the name does not end with any of the given suffixes.
+	 * 
+	 * @param suffixes The extension point suffixes, which may be regular expressions
+	 * @return The matching function
+	 */
+	static UnaryOperator<String> createSuffixMatcher(Set<String> suffixes) {
+
 		// If one suffix ends with another suffix, precedence should be given to the shorter one.
 		// This will result in some false positives, but will prevent some corner error cases as
 		// described in this example:
@@ -636,21 +647,35 @@ public class ClassSearcher {
 		// which is Plugin. This will result in BillBobPlugin getting properly discovered from the
 		// Plugin group. Final checks are performed to make sure the provided class is assignable
 		// from any class in the group, which filters out the bad associations.
-		StringBuilder buffy = new StringBuilder(".*(");
-		String between = "";
-		for (String suffix : extensionPointSuffixes) {
-			suffix = suffix.trim();
-			if (suffix.isEmpty()) {
-				continue;
-			}
 
-			buffy.append(between);
-			buffy.append(suffix);
-			between = "|";
+		// This gets called for every class on the classpath, so avoid using a regex when possible.
+		// Suffixes are almost always plain text, in which case checking them from shortest to
+		// longest is much faster.
+		if (!suffixes.isEmpty() && suffixes.stream().allMatch(ClassSearcher::isPlainText)) {
+			String[] sorted = suffixes.toArray(String[]::new);
+			Arrays.sort(sorted, Comparator.comparingInt(String::length));
+			return name -> {
+				for (String suffix : sorted) {
+					if (name.endsWith(suffix)) {
+						return suffix;
+					}
+				}
+				return null;
+			};
 		}
-		buffy.append(")$");
-		log.trace("Using extension point pattern: {}", buffy);
-		return Pattern.compile(buffy.toString());
+
+		// Use a regex of the form .*(suffix1|suffix2|suffix3|...)$
+		// The greedy .* gives precedence to the shortest match.  Use lookingAt() instead of find(),
+		// since find() would needlessly retry a failed match from every position in the name.
+		Pattern pattern = Pattern.compile(".*(" + String.join("|", suffixes) + ")$");
+		return name -> {
+			Matcher m = pattern.matcher(name);
+			return m.lookingAt() && m.groupCount() == 1 ? m.group(1) : null;
+		};
+	}
+
+	private static boolean isPlainText(String suffix) {
+		return suffix.chars().allMatch(c -> c != '$' && Character.isJavaIdentifierPart(c));
 	}
 
 	private static void fireClassListChanged() {

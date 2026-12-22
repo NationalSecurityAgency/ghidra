@@ -18,6 +18,8 @@ package ghidra.util.classfinder;
 import static org.junit.Assert.*;
 
 import java.lang.reflect.Constructor;
+import java.util.Set;
+import java.util.function.UnaryOperator;
 
 import org.junit.Test;
 
@@ -29,9 +31,11 @@ public class ClassSearcherTest {
 	public static Canary canary;
 
 	public interface TestSuper {
+		// empty
 	}
 
 	public interface WrongSuper {
+		// empty
 	}
 
 	public static class ClassWithStaticInitializerSideEffects implements TestSuper {
@@ -74,5 +78,27 @@ public class ClassSearcherTest {
 			// pass
 		}
 		assertEquals(Canary.ALIVE, canary);
+	}
+
+	@Test
+	public void testSuffixMatcherPlainText() {
+		UnaryOperator<String> matcher =
+			ClassSearcher.createSuffixMatcher(Set.of("BobPlugin", "Plugin", "Analyzer"));
+		assertEquals("Plugin", matcher.apply("BillBobPlugin")); // shortest suffix wins
+		assertEquals("Plugin", matcher.apply("Plugin"));
+		assertEquals("Analyzer", matcher.apply("FooAnalyzer"));
+		assertNull(matcher.apply("PluginFoo"));
+		assertNull(matcher.apply("plugin"));
+		assertNull(matcher.apply(""));
+	}
+
+	@Test
+	public void testSuffixMatcherRegex() {
+		UnaryOperator<String> matcher =
+			ClassSearcher.createSuffixMatcher(Set.of("BobPlugin", "Plugin", "Loader[0-9]+"));
+		assertEquals("Plugin", matcher.apply("BillBobPlugin")); // shortest suffix wins
+		assertEquals("Loader12", matcher.apply("FooLoader12"));
+		assertNull(matcher.apply("FooLoader"));
+		assertNull(matcher.apply("PluginFoo"));
 	}
 }
