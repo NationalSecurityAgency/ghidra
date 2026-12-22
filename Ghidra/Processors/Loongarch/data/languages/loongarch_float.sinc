@@ -425,7 +425,7 @@ fcond: SNaN^"un"   is ccf=0x4 & SNaN { FCMPR = nan(FCMP1) || nan(FCMP2); }
 fcond: SNaN^"ult"  is ccf=0x5 & SNaN { FCMPR = (nan(FCMP1) || nan(FCMP2)) || (FCMP1 f< FCMP2); }
 fcond: SNaN^"ueq"  is ccf=0x6 & SNaN { FCMPR = (nan(FCMP1) || nan(FCMP2)) || (FCMP1 f== FCMP2); }
 fcond: SNaN^"ule"  is ccf=0x7 & SNaN { FCMPR = (nan(FCMP1) || nan(FCMP2)) || (FCMP1 f<= FCMP2); }
-fcond: SNaN^"ne"   is ccf=0x8 & SNaN { FCMPR = FCMP1 f!= FCMP2; }
+fcond: SNaN^"ne"   is ccf=0x8 & SNaN { FCMPR = (FCMP1 f< FCMP2) || (FCMP1 f> FCMP2); }
 fcond: SNaN^"or"   is ccf=0xa & SNaN { FCMPR = !(nan(FCMP1) || nan(FCMP2)); }
 fcond: SNaN^"une"  is ccf=0xc & SNaN { FCMPR = (nan(FCMP1) || nan(FCMP2)) || (FCMP1 f!= FCMP2); }
 
