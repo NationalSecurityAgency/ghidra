@@ -161,14 +161,21 @@ define pcodeop uncertain_fcsr;
 	frD = f- ((frJ f* frK) f- frA);
 }
 
+macro selectFloatMinMax(dest, jval, kval, test, quietBit) {
+	local jSignaling = nan(jval) && ((jval & quietBit) == 0);
+	local kQuiet = nan(kval) && ((kval & quietBit) != 0);
+	local selectJ = test || jSignaling || kQuiet;
+	local value = (zext(selectJ) * jval) + (zext(!selectJ) * kval);
+	dest = value | (zext(nan(value)) * quietBit);
+}
 
 #la-fp-s.txt fmax.s mask=0x01088000	
 #0x01088000	0xffff8000	f0:5, f5:5, f10:5	['freg0_5_s0', 'freg5_5_s0', 'freg10_5_s0']
 :fmax.s  frD, frJ, frK               is op15_31=0x211 & frD & frJ & frK {
 	local jval = frJ;
 	local kval = frK;
-	local test = (jval f>= kval) || nan(kval);
-	frD = (zext(test) * jval) + (zext(!test) * kval);
+	local test = (jval f>= kval);
+	selectFloatMinMax(frD, jval, kval, test, 0x00400000:4);
 }
 
 #la-fp-s.txt fmin.s mask=0x010a8000	
@@ -176,8 +183,8 @@ define pcodeop uncertain_fcsr;
 :fmin.s  frD, frJ, frK               is op15_31=0x215 & frD & frJ & frK {
 	local jval = frJ;
 	local kval = frK;
-	local test = (jval f<= kval) || nan(kval);
-	frD = (zext(test) * jval) + (zext(!test) * kval);
+	local test = (jval f<= kval);
+	selectFloatMinMax(frD, jval, kval, test, 0x00400000:4);
 }
 
 
@@ -186,8 +193,8 @@ define pcodeop uncertain_fcsr;
 :fmaxa.s  frD, frJ, frK              is op15_31=0x219 & frD & frJ & frK {
 	local jval = frJ;
 	local kval = frK;
-	local test = (abs(jval) f>= abs(kval)) || nan(kval);
-	frD = (zext(test) * jval) + (zext(!test) * kval);
+	local test = (abs(jval) f>= abs(kval));
+	selectFloatMinMax(frD, jval, kval, test, 0x00400000:4);
 }
 
 #la-fp-s.txt fmina.s mask=0x010e8000	
@@ -195,8 +202,8 @@ define pcodeop uncertain_fcsr;
 :fmina.s  frD, frJ, frK              is op15_31=0x21d & frD & frJ & frK {
 	local jval = frJ;
 	local kval = frK;
-	local test = (abs(jval) f<= abs(kval)) || nan(kval);
-	frD = (zext(test) * jval) + (zext(!test) * kval);
+	local test = (abs(jval) f<= abs(kval));
+	selectFloatMinMax(frD, jval, kval, test, 0x00400000:4);
 }
 
 
