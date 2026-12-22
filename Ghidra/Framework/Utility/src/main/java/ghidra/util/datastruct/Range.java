@@ -121,7 +121,7 @@ public class Range implements Comparable<Range>, Iterable<Long> {
 		if (min > Integer.MAX_VALUE || min < Integer.MIN_VALUE) {
 			throw new AssertException("Expected min value to be in the integer range");
 		}
-		return (int) max;
+		return (int) min;
 	}
 
 	/**
