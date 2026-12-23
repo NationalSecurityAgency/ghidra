@@ -88,9 +88,11 @@ import java.util.*;
 
 import ghidra.program.database.data.DataTypeUtilities;
 import ghidra.program.database.data.TransientDataTypeManager;
+import ghidra.program.model.address.SegmentedAddressSpace;
 import ghidra.program.model.data.*;
 import ghidra.program.model.data.Enum;
 import ghidra.program.model.lang.CompilerSpec;
+import ghidra.program.model.lang.ProgramArchitecture;
 import ghidra.util.InvalidNameException;
 import ghidra.util.Msg;
 import ghidra.util.exception.DuplicateNameException;
@@ -926,6 +928,10 @@ public class CParser {
 
     public void parse(InputStream fis) throws ParseException {
         ReInit(fis);
+        ProgramArchitecture architecture = dtMgr.getProgramArchitecture();
+        token_source.segmentedPointerQualifiers = architecture != null &&
+            architecture.getLanguage().getDefaultSpace() instanceof SegmentedAddressSpace &&
+            architecture.getLanguage().getProcessor().toString().equals("x86");
         int transactionID = -1;
         String parseMessage;
 
@@ -1056,6 +1062,7 @@ PARSER_END(CParser)
 TOKEN_MGR_DECLS :
 {
     int parenNesting = 0;
+    boolean segmentedPointerQualifiers;
 }
 
 SKIP :
@@ -1278,9 +1285,9 @@ TOKEN :
     |
     <GOTO : "goto"> 
     |
-    <NEAR : "__near"> 
+    <NEAR : "__near" | "_near">
     |
-    <FAR : "__far"> 
+    <FAR : "__far" | "_far">
     |
     <FOR : "for"> 
     |
@@ -1301,7 +1308,16 @@ TOKEN :
 
 TOKEN :
 {
-    <IDENTIFIER : <LETTER> ( <LETTER> | <DIGIT> )*> 
+    <IDENTIFIER : <LETTER> ( <LETTER> | <DIGIT> )*> {
+        if (segmentedPointerQualifiers) {
+            if (matchedToken.image.equals("near")) {
+                matchedToken.kind = NEAR;
+            }
+            else if (matchedToken.image.equals("far")) {
+                matchedToken.kind = FAR;
+            }
+        }
+    }
     |
     <#LETTER : [ "$", "A"-"Z", "_", "a"-"z" ]> 
     |
@@ -1837,8 +1853,8 @@ Declaration TypeQualifier(Declaration dec) : {}
       <CONST>  { dec.addQualifier(CONST); } |
       <VOLATILE> |
       <CDECL> { dec.addQualifier(CDECL); } |
-      <NEAR> |
-      <FAR> |
+      <NEAR> { if (token_source.segmentedPointerQualifiers) dec.setPointerSize(2); } |
+      <FAR> { if (token_source.segmentedPointerQualifiers) dec.setPointerSize(4); } |
       <STDCALL> { dec.addQualifier(STDCALL); } |
       <FASTCALL> { dec.addQualifier(FASTCALL); } |
       <VECTORCALL> { dec.addQualifier(VECTORCALL); } |
@@ -2451,14 +2467,24 @@ Declaration DirectDeclarator(Declaration dt, DataType container) : {
     }
 }
 
-Declaration Pointer(Declaration dec) : {}
+Declaration Pointer(Declaration dec) : {
+    int pointerSize = dec.takePointerSize();
+}
 {
-    ("*" | "&") [ dec = TypeQualifierList(dec) ] [ dec = Pointer(dec) ] 
+    ("*" | "&") [ dec = TypeQualifierList(dec) ]
     {
-        // TODO: is this right?
-        dec.setDataType(dtMgr.getPointer(dec.getDataType()));
-        return dec;
+        // A qualifier before the next star belongs to that pointer.
+        String next = getToken(1).image;
+        if (!"*".equals(next) && !"&".equals(next)) {
+            int trailingSize = dec.takePointerSize();
+            if (trailingSize != -1) {
+                pointerSize = trailingSize;
+            }
+        }
+        dec.setDataType(dtMgr.getPointer(dec.getDataType(), pointerSize));
     }
+    [ dec = Pointer(dec) ]
+    { return dec; }
 }
 
 Declaration TypeQualifierList(Declaration dec) : {}
@@ -2644,7 +2670,9 @@ Declaration DirectAbstractDeclarator(Declaration dt) : {
         "(" [ { funcDT = newAnonymousFunction(null); } dec= ParameterTypeList(funcDT, dt.getDataType()) ] ")"
         {
           funcDT = (FunctionDefinitionDataType) dec.getDataType();
-          dec.setDataType(dtMgr.getPointer(funcDT));
+          DataType prior = dec.getDataType();
+          dec.setDataType(prior instanceof Pointer ?
+              ((Pointer) prior).newPointer(funcDT) : dtMgr.getPointer(funcDT));
         }
     )
 
