@@ -24,6 +24,7 @@ import ghidra.app.services.*;
 import ghidra.app.util.bin.InvalidDataException;
 import ghidra.app.util.bin.format.elf.relocation.ElfRelocationHandler;
 import ghidra.app.util.importer.MessageLog;
+import ghidra.app.util.opinion.PeLoader;
 import ghidra.app.util.opinion.PeLoader.CompilerOpinion.CompilerEnum;
 import ghidra.framework.options.Options;
 import ghidra.program.model.address.*;
@@ -407,8 +408,9 @@ class MinGWPseudoRelocationHandler {
 	static boolean isSupportedProgram(Program program) {
 		Language language = program.getLanguage();
 		int size = language.getLanguageDescription().getSize();
+		String exeFormat = program.getExecutableFormat();
 		return "x86".equals(language.getProcessor().toString()) && (size == 32 || size == 64) &&
-			"windows".equals(program.getCompilerSpec().getCompilerSpecID().toString()) &&
+			PeLoader.PE_NAME.equals(exeFormat) &&
 			CompilerEnum.GCC.label.equals(program.getCompiler()) && getRDataBlock(program) != null;
 	}
 
