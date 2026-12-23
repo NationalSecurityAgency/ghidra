@@ -151,6 +151,11 @@ public class Gui {
 	 * the font id changes, the component will updated with the new font.
 	 * <p>
 	 * Calling this method will trigger a call to {@link JComponent#setFont(Font)}.
+	 * <p>
+	 * This method should be used when the developer wishes to <b>change the default font</b> of a 
+	 * given component. This method is a replacement for {@link Component#setFont(Font)}. If the 
+	 * developer wants to use the default font for a given component, then this method is not 
+	 * needed, as the theme system updates default fonts correctly.
 	 *
 	 * @param component the component to set/update the font
 	 * @param fontId the id of the font to register with the given component
@@ -166,7 +171,7 @@ public class Gui {
 	 * the client will be updated with that new font with the given style applied.
 	 * <P>
 	 * Most clients should <b>not</b> be using this method.  Instead, use
-	 * {@link #registerFont(JComponent, int)}.
+	 * {@link #registerFont(Component, String)}.
 	 * <P>
 	 * The downside of using this method is that the end user cannot modify the style of the font.
 	 * By using the standard theming mechanism for registering fonts, the end user has full control.
