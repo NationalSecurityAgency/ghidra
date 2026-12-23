@@ -510,7 +510,13 @@ def put_bytes(start: int, end: int, pages: bool, is_mi: bool,
     count = trace.put_bytes(addr, buf)
     if from_tty and not is_mi:
         if isinstance(count, Future):
-            count.add_done_callback(lambda c: gdb.write(f"Wrote {c} bytes\n"))
+            def report_written(fut: Future[int]) -> None:
+                if fut.cancelled() or fut.exception() is not None:
+                    return
+                written = fut.result()
+                gdb.post_event(lambda: gdb.write(f"Wrote {written} bytes\n"))
+
+            count.add_done_callback(report_written)
         else:
             gdb.write(f"Wrote {count} bytes\n")
     if isinstance(count, Future):
