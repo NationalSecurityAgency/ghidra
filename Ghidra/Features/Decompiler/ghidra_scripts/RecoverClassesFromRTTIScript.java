@@ -54,10 +54,19 @@
 
 import java.io.File;
 import java.io.PrintWriter;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
-import classrecovery.*;
+import classrecovery.DecompilerScriptUtils;
+import classrecovery.RTTIClassRecoverer;
+import classrecovery.RTTIGccClassRecoverer;
+import classrecovery.RTTIWindowsClassRecoverer;
+import classrecovery.RecoveredClass;
+import classrecovery.RecoveredClassHelper;
 import generic.theme.GThemeDefaults.Colors.Palette;
 import ghidra.app.decompiler.DecompInterface;
 import ghidra.app.plugin.core.analysis.AutoAnalysisManager;
@@ -65,7 +74,6 @@ import ghidra.app.plugin.core.analysis.DecompilerFunctionAnalyzer;
 import ghidra.app.script.GhidraScript;
 import ghidra.app.services.Analyzer;
 import ghidra.app.services.GraphDisplayBroker;
-import ghidra.app.util.NamespaceUtils;
 import ghidra.app.util.bin.format.dwarf.DWARFFunctionImporter;
 import ghidra.app.util.bin.format.dwarf.DWARFProgram;
 import ghidra.app.util.bin.format.dwarf.sectionprovider.DWARFSectionProvider;
@@ -75,16 +83,35 @@ import ghidra.app.util.importer.MessageLog;
 import ghidra.app.util.opinion.PeLoader;
 import ghidra.framework.options.Options;
 import ghidra.framework.plugintool.PluginTool;
-import ghidra.program.model.address.*;
-import ghidra.program.model.data.*;
-import ghidra.program.model.listing.*;
+import ghidra.program.model.address.Address;
+import ghidra.program.model.address.AddressSet;
+import ghidra.program.model.address.AddressSetView;
+import ghidra.program.model.data.CategoryPath;
+import ghidra.program.model.data.DataType;
+import ghidra.program.model.data.DataTypeComponent;
+import ghidra.program.model.data.DataTypeManager;
+import ghidra.program.model.data.Structure;
+import ghidra.program.model.listing.Function;
+import ghidra.program.model.listing.Parameter;
+import ghidra.program.model.listing.Program;
 import ghidra.program.model.mem.MemoryBlock;
 import ghidra.program.model.reloc.Relocation;
 import ghidra.program.model.reloc.Relocation.Status;
 import ghidra.program.model.reloc.RelocationTable;
-import ghidra.program.model.symbol.*;
+import ghidra.program.model.symbol.Symbol;
+import ghidra.program.model.symbol.SymbolIterator;
+import ghidra.program.model.symbol.SymbolTable;
 import ghidra.program.util.GhidraProgramUtilities;
-import ghidra.service.graph.*;
+import ghidra.service.graph.AttributedEdge;
+import ghidra.service.graph.AttributedGraph;
+import ghidra.service.graph.AttributedVertex;
+import ghidra.service.graph.GraphDisplay;
+import ghidra.service.graph.GraphDisplayOptions;
+import ghidra.service.graph.GraphDisplayOptionsBuilder;
+import ghidra.service.graph.GraphDisplayProvider;
+import ghidra.service.graph.GraphType;
+import ghidra.service.graph.GraphTypeBuilder;
+import ghidra.service.graph.VertexShape;
 import ghidra.util.exception.CancelledException;
 import ghidra.util.exception.GraphException;
 import ghidra.util.task.TaskMonitor;
@@ -423,10 +450,9 @@ public class RecoverClassesFromRTTIScript extends GhidraScript {
 				return ("This program does not appear to contain RTTI.");
 			}
 
-			// then check to see if the special typeinfo namespace is in external space
-			// if so then relocations are present and have not been fixed up because when fixed up
-			// the namespace gets moved to inside program space
-			if (isExternalNamespace("__cxxabiv1::__class_type_info")) {
+			// Check to see if the EXTERNAL block exists which is created during MinGW 
+			// relocation processing.
+			if (getMemoryBlock(MemoryBlock.EXTERNAL_BLOCK_NAME) == null) {
 				return ("This program's relocations were not correctly fixed so the script cannot " +
 					"continue. If this program is mingw this is a known issue and " +
 					"will be fixed in a later release. For all other gcc programs please " +
@@ -1625,26 +1651,6 @@ public class RecoverClassesFromRTTIScript extends GhidraScript {
 			symbolTable.getSymbolIterator("*class_type_info*", true);
 		return symbolIterator.hasNext();
 
-	}
-
-	private boolean isExternalNamespace(String path) throws CancelledException {
-
-		// try exact namespace path if there is one
-		List<Symbol> symbols = NamespaceUtils.getSymbols(path, currentProgram, false);
-
-		// if not, try to find path in another namespace
-		if (symbols.isEmpty()) {
-			symbols = NamespaceUtils.getSymbols(path, currentProgram, true);
-		}
-
-		for (Symbol symbol : symbols) {
-			monitor.checkCancelled();
-			if (symbol.isExternal() && symbol.getSymbolType().isNamespace()) {
-				return true;
-			}
-		}
-
-		return false;
 	}
 
 }

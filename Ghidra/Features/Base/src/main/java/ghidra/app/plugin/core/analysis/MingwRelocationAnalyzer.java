@@ -502,7 +502,7 @@ class MinGWPseudoRelocationHandler {
 				continue; // skip - reference exists
 			}
 			List<Symbol> globalSymbols = SymbolList.getGlobalSymbols(extSym.getName());
-			if (globalSymbols.size() != 1) {
+			if (globalSymbols.size() == 1) {
 				continue;
 			}
 			Symbol s = globalSymbols.get(0);
