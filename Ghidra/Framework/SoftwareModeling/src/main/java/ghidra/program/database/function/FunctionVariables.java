@@ -170,6 +170,25 @@ class FunctionVariables {
 				}
 			}
 			else {
+				if (paramIndex >= params.size()) {
+					// The calling convention's storage-assignment algorithm produced more
+					// non-auto storage locations than this function has stored parameters.
+					// This can happen when switching between prototype models whose storage
+					// algorithms disagree on how many discrete parameter slots a given set of
+					// data types occupies -- e.g. converting a function from a convention that
+					// packs all parameters into a single large stack pentry to one that assigns
+					// fixed per-register/per-slot pentries. Rather than let an unchecked
+					// exception escape from here (previously an IndexOutOfBoundsException from
+					// this List.get call), log it and stop assigning storage for the remaining
+					// slots so the caller gets a function left in a safe, if incompletely
+					// updated, state instead of a crash.
+					Msg.warn(this,
+						"Dynamic storage assignment for function at " + function.getEntryPoint() +
+							" produced " + variableStorage.length +
+							" storage location(s) but only " + params.size() +
+							" stored parameter(s) are available; ignoring the remainder.");
+					break;
+				}
 				ParameterDB parameterDB = params.get(paramIndex++);
 				parameterDB.setDynamicStorage(storage);
 			}
