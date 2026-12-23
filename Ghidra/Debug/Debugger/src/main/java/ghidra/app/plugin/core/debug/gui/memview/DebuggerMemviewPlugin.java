@@ -44,6 +44,7 @@ import ghidra.framework.plugintool.util.PluginStatus;
 public class DebuggerMemviewPlugin extends BentoServicePlugin implements MemviewService {
 
 	private DebuggerMemviewTraceListener listener;
+	private MemviewProvider provider;
 
 	public DebuggerMemviewPlugin(PluginTool tool) {
 		super(tool, "Memview");
@@ -52,8 +53,13 @@ public class DebuggerMemviewPlugin extends BentoServicePlugin implements Memview
 	@Override
 	protected void init() {
 		codeViewerService = tool.getService(DebuggerListingService.class);
-		MemviewProvider memviewProvider = new MemviewProvider(getTool(), this);
-		listener = new DebuggerMemviewTraceListener(memviewProvider);
+		provider = new MemviewProvider(getTool(), this);
+		listener = new DebuggerMemviewTraceListener(provider);
+	}
+
+	@Override
+	protected void dispose() {
+		provider.dispose();
 	}
 
 	@Override

@@ -185,6 +185,10 @@ public class FunctionTagProvider extends ComponentProviderAdapter implements Dom
 		}
 	}
 
+	void dispose() {
+		updater.dispose();
+	}
+
 	private void doUpdate() {
 		reload();
 	}

@@ -297,6 +297,12 @@ class DataWindowFilterDialog extends DialogComponentProvider {
 		}
 	}
 
+	@Override
+	public void dispose() {
+		updateManager.dispose();
+		super.dispose();
+	}
+
 	private class FilterActionFilterListener implements FilterListener {
 
 		@Override

@@ -713,6 +713,7 @@ public class SymbolTreeProvider extends ComponentProviderAdapter {
 
 	void dispose() {
 
+		restoredUpdateManager.dispose();
 		domainChangeUpdateManager.dispose();
 		bufferedTasks.clear();
 		tree.dispose();

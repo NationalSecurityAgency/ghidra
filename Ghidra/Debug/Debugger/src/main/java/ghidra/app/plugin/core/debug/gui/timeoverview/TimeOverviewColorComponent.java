@@ -115,6 +115,7 @@ public class TimeOverviewColorComponent extends JPanel implements ListingOvervie
 
 	@Override
 	public void dispose() {
+		refreshUpdater.dispose();
 		uninstallActions();
 	}
 

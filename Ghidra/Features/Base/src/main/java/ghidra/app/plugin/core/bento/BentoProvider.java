@@ -81,6 +81,19 @@ public class BentoProvider extends ComponentProviderAdapter {
 		});
 	}
 
+	@Override
+	public void closeComponent() {
+		super.closeComponent();
+
+		if (isTransient()) {
+			dispose();
+		}
+	}
+
+	protected void dispose() {
+		bentoTable.dispose();
+	}
+
 	protected void createActions() {
 
 		DockingAction zoomInYAction = new ZoomInYAction(this);

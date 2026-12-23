@@ -170,6 +170,7 @@ public class DecompilePlugin extends Plugin {
 	@Override
 	public void dispose() {
 
+		delayedLocationUpdateMgr.dispose();
 		currentProgram = null;
 
 		if (connectedProvider != null) {

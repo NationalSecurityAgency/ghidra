@@ -391,6 +391,7 @@ public class TaskDialog extends DialogComponentProvider implements TaskMonitor {
 
 	@Override
 	public void dispose() {
+		messageUpdater.dispose();
 		internalCancel();
 		super.dispose();
 	}

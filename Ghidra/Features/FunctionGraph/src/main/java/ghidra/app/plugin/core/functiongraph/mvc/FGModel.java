@@ -56,6 +56,12 @@ public class FGModel {
 		reset();
 	}
 
+	void dispose() {
+		cleanup();
+		updateManager.dispose();
+		runManager.dispose();
+	}
+
 	synchronized void graphFunction(Program program, ProgramLocation location) {
 		if (currentRunnableContainsLocation(location)) {
 			// already in the process of graphing; nothing to do

@@ -263,6 +263,7 @@ public class VisualGraphPathHighlighter<V extends VisualVertex, E extends Visual
 	public void dispose() {
 		hoverRunManager.dispose();
 		focusRunManager.dispose();
+		focusedVertexUpdater.dispose();
 		clearCacheSwing();
 	}
 

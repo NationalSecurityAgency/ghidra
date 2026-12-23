@@ -78,6 +78,7 @@ public class OverviewColorComponent extends JPanel implements ListingOverviewPro
 
 	@Override
 	public void dispose() {
+		refreshUpdater.dispose();
 		service = null;
 		ToolTipManager.sharedInstance().unregisterComponent(this);
 	}

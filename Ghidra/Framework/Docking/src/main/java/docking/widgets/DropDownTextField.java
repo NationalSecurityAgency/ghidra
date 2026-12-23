@@ -882,6 +882,13 @@ public class DropDownTextField<T> extends JTextField implements GComponent {
 		hideMatchingWindow();
 	}
 
+	/**
+	 * Disposes this text field
+	 */
+	public void dispose() {
+		updateManager.dispose();
+	}
+
 	private void showMatchingWindow() {
 		JWindow w = getMatchingWindow();
 		w.setVisible(true);

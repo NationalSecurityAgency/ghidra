@@ -975,6 +975,7 @@ public class GraphComponent<V extends VisualVertex, E extends VisualEdge<V>, G e
 		undockedSatellitePanel.removeAll();
 		undockedSatellitePanel.repaint();
 		satelliteViewer.removeAll();
+		satelliteViewer.dispose();
 
 		primaryGraphMouse.dispose();
 		satelliteGraphMouse.dispose();

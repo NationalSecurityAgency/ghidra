@@ -152,6 +152,7 @@ public class GraphAlgorithmsVisualDebugger extends AbstractGraphAlgorithmsTest {
 			@Override
 			public void windowClosing(WindowEvent e) {
 				steppingMonitor.cancel();
+				gp.dispose();
 			}
 		});
 
