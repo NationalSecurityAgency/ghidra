@@ -26,7 +26,7 @@
 test { t ->
 
 	forkEvery = 1
-	initTestJVM(t, rootProject.ext.testRootDirName)
+	initTestJVM(t, rootProject.ext.testRootDirName, false)
 
 	// WARNING! WATCH OUT !!
 	// WARNING! Since a single shared JVM instance is used, the first
@@ -65,7 +65,7 @@ task integrationTest (type: Test) { t ->
 	// Enable if you want to force Gradle to launch a new JVM for each test.
 	forkEvery = 1
 
-	initTestJVM(t, rootProject.ext.testRootDirName)
+	initTestJVM(t, rootProject.ext.testRootDirName, true)
 
 	doFirst {
 		startTestTimer(t)
@@ -84,7 +84,7 @@ task pcodeTest (type: Test) { t ->
 	// Enable if you want to force Gradle to launch a new JVM for each test.
     forkEvery = 1	
     	
-	initTestJVM(t, rootProject.ext.pcodeTestRootDirName)
+	initTestJVM(t, rootProject.ext.pcodeTestRootDirName, false)
 	
 	doFirst {
 		startTestTimer(t)
@@ -111,7 +111,7 @@ task cspecTest (type: Test) { t ->
 	// Enable if you want to force Gradle to launch a new JVM for each test.
     forkEvery = 1	
     	
-	initTestJVM(t, rootProject.ext.cspecTestRootDirName)
+	initTestJVM(t, rootProject.ext.cspecTestRootDirName, false)
 	
 	doFirst {
 		startTestTimer(t)
@@ -140,7 +140,7 @@ rootProject.combinedTestReport {
 /*********************************************************************************
  * Initialize test task
  *********************************************************************************/
-def initTestJVM(Task task, String rootDirName) {
+def initTestJVM(Task task, String rootDirName, boolean isIntegrationTest) {
 
 	def testTempDir = file(rootProject.rootTestDir).getAbsolutePath()
 	def testReportDir = file(rootProject.reportDir).getAbsolutePath()
@@ -200,7 +200,6 @@ def initTestJVM(Task task, String rootDirName) {
 			'-Duser.country=US',
 			'-Duser.language=en',
 			'-Djdk.attach.allowAttachSelf',
-			'-XX:TieredStopAtLevel=1',
 			
 			// Allow illegal reflective accesses
 			'--add-opens=java.base/java.util.concurrent=ALL-UNNAMED',
@@ -217,9 +216,6 @@ def initTestJVM(Task task, String rootDirName) {
 			// Note: this following arg is needed to enable remote debug.
 			//'-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:' + debugPort,
 			
-			// Note: these args are used to speed-up the tests, but are not safe for production code
-			// -noverify and -XX:TieredStopAtLevel=1			
-			
 			//
 			// TODO Future Updates:
 			// The test configuration should be updated to support all known modes of operation:
@@ -230,6 +226,12 @@ def initTestJVM(Task task, String rootDirName) {
 			// share a VM, enabling us to elimnate the use of 'forEver 1' in this file.
 			// 
 		]
+		
+		if (!isIntegrationTest) {
+			// Limit JIT compilation to C1 to reduce JVM startup cost. Integration tests are longer
+			// running, so they benefit from full C2 optimization.
+			args << '-XX:TieredStopAtLevel=1'
+		}
 		
 		if (hasApiProjectDependency(project, ":FileSystem")) {
 			// If project has a FileSystem dependency we must assume there may be a
