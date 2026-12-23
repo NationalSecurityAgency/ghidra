@@ -29,7 +29,9 @@ import ghidra.program.model.address.AddressSet;
 import ghidra.program.model.data.ArrayDataType;
 import ghidra.program.model.data.DataType;
 import ghidra.program.model.data.Undefined1DataType;
+import ghidra.program.model.listing.CodeUnitFormat;
 import ghidra.program.model.listing.Data;
+import ghidra.program.model.listing.Instruction;
 import ghidra.program.model.symbol.RefType;
 import ghidra.program.model.symbol.SourceType;
 import ghidra.util.exception.CancelledException;
@@ -61,6 +63,26 @@ public class OperandReferenceAnalyzerTest extends AbstractGenericTest {
 	public void testPointerCreatedWhenTargetIsUndefinedArray() throws Exception {
 		assertPointerCreatedWhenReferenceTargets(
 				new ArrayDataType(new Undefined1DataType(), 16, 1), "undefined array");
+	}
+
+	@Test
+	public void testOffsetReferenceMarkupShowsBaseAndOffset() throws Exception {
+		Address table = builder.addr("0x101100");
+		Address jump = builder.addr("0x101080");
+
+		// jmp qword ptr [RAX*4 + 0x1010fc]
+		builder.setBytes("0x101080", "ff 24 85 fc 10 10 00", true);
+		builder.createLabel("0x101100", "tbl");
+		builder.withTransaction(() -> {
+			program.getReferenceManager()
+					.addOffsetMemReference(jump, table, true, -4, RefType.COMPUTED_JUMP,
+						SourceType.USER_DEFINED, 0);
+		});
+
+		Instruction instruction = program.getListing().getInstructionAt(jump);
+		assertNotNull(instruction);
+		assertEquals("JMP qword ptr [tbl-0x4 + RAX*0x4]",
+				CodeUnitFormat.DEFAULT.getRepresentationString(instruction));
 	}
 
 	private void assertPointerCreatedWhenReferenceTargets(DataType targetDataType,
