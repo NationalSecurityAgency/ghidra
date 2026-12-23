@@ -30,7 +30,6 @@ import ghidra.program.model.pcode.PcodeOp;
 import ghidra.program.model.pcode.Varnode;
 import ghidra.program.model.scalar.Scalar;
 import ghidra.program.model.symbol.*;
-import ghidra.util.MathUtilities;
 
 public class CodeUnitFormat {
 
@@ -547,15 +546,15 @@ public class CodeUnitFormat {
 		long offset = addr.getOffset();
 		int unitSize = space.getAddressableUnitSize();
 		if (unitSize != 1) {
-			if (MathUtilities.unsignedModulo(offset, unitSize) == 0) {
-				offset = MathUtilities.unsignedDivide(offset, unitSize);
+			if (Long.remainderUnsigned(offset, unitSize) == 0) {
+				offset = Long.divideUnsigned(offset, unitSize);
 			}
 			else {
 				return false;
 			}
 		}
 		else {
-			offset = MathUtilities.unsignedDivide(offset, unitSize);
+			offset = Long.divideUnsigned(offset, unitSize);
 		}
 
 		Scalar scalar = new Scalar(space.getSize(), offset, false);
