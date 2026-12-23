@@ -164,6 +164,7 @@ public:
 /// This class also holds numerous configuration parameters for the analysis process
 class Architecture : public AddrSpaceManager {
 public:
+  VarnodeData stackSegment = VarnodeData((AddrSpace *)0,0,0);	///< Register forming the segment half of a stack address
   string archid;		///< ID string uniquely describing this architecture
 
 				// Configuration data
