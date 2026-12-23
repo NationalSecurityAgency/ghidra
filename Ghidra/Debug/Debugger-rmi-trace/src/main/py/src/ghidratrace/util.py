@@ -23,6 +23,10 @@ M = TypeVar('M', bound=_message.Message)
 MAX_MSG_LENGTH = 1 << 16 # Plenty and shouldn't cause OOM
 
 
+class TraceRmiError(Exception):
+    pass
+
+
 def send_length(s: socket.socket, value: int) -> None:
     s.sendall(value.to_bytes(4, 'big'))
 

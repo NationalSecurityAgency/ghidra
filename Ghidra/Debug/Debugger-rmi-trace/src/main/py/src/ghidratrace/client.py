@@ -38,7 +38,7 @@ from google.protobuf.internal.containers import (
     RepeatedCompositeFieldContainer as RCFC)
 
 from . import sch
-from .util import send_delimited, recv_delimited
+from .util import TraceRmiError, send_delimited, recv_delimited
 
 
 # This need not be incremented every Ghidra release. When a breaking protocol
@@ -63,10 +63,6 @@ class RemoteResult(Future[U], Generic[T, U]):
         super().__init__()
         self.field_name: str = field_name
         self.handler: Callable[[T], U] = handler
-
-
-class TraceRmiError(Exception):
-    pass
 
 
 class ProtocolError(Exception):
