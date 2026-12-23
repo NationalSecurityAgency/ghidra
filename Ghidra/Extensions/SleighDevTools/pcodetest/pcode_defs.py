@@ -634,6 +634,16 @@ PCodeTest({
     'has_vector': 1,
 })
 
+# Install or symlink the Qualcomm Tools directory as <toolchain-root>/Hexagon/hexagon.
+PCodeTest({
+    'name': 'Hexagon',
+    'toolchain': 'Hexagon/hexagon',
+    'toolchain_type': 'llvm',
+    'compile_exe': 'hexagon-clang',
+    'ccflags': '-mv65 -fno-builtin -nostartfiles -Wl,-e,main',
+    'language_id': 'Hexagon:LE:32:default',
+})
+
 PCodeTest({
     'name': 'i386_CLANG',
     'toolchain': 'LLVM/llvm',

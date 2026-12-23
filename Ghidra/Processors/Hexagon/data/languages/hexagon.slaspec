@@ -30,6 +30,7 @@
 #       2) added many missing instructions,
 #       3) add support for vector-pair addressing mode with vector-swap mode, 
 #       4) expanded HVX support (quad-vector instructions not yet supported).
+# 3.0 - Corrected the byte order of P0-P3 within C4 (P3P0) register and their shadow registers.
 #
 
 @define HVX_VECTOR_SIZE "128"
@@ -102,7 +103,8 @@ define register offset=0x200 size=4 [ SA0 LC0 SA1 LC1 P3P0 C5 M0 M1
                                       FRAMELIMIT FRAMEKEY PKTCOUNTLO PKTCOUNTHI C20 C21 C22 C23 
                                       C24 C25 C26 C27 C28 C29 UTIMERLO UTIMERHI ];
                                       
-define register offset=0x210 size=1	[ P3 P2 P1 P0 ]; # corresponds to P3P0
+# C4 holds P0 in bits 7:0 through P3 in bits 31:24 (little-endian overlay).
+define register offset=0x210 size=1	[ P0 P1 P2 P3 ]; # corresponds to P3P0
 
 # TODO: Do ALL of the control registers need shadows for writing/flushing ??
 
@@ -119,7 +121,7 @@ define register offset=0x300 size=4 [ SA0_ LC0_ SA1_ LC1_ P3P0_ C5_ M0_ M1_
                                       FRAMELIMIT_ FRAMEKEY_ PKTCOUNTLO_ PKTCOUNTHI_ C20_ C21_ C22_ C23_ 
                                       C24_ C25_ C26_ C27_ C28_ C29_ UTIMERLO_ UTIMERHI_ ]; # shadow versions
                                       
-define register offset=0x310 size=1 [ P3.new P2.new P1.new P0.new ]; # new/shadow versions, corresponds to P3P0_
+define register offset=0x310 size=1 [ P0.new P1.new P2.new P3.new ]; # new/shadow versions, corresponds to P3P0_
 
 # Guest Registers (see pspec for renaming)
 # TODO: Do all guest registers need shadows for writing/flushing ??
