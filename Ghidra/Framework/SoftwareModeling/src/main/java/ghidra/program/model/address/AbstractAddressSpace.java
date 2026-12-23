@@ -17,7 +17,8 @@ package ghidra.program.model.address;
 
 import java.math.BigInteger;
 
-import ghidra.util.*;
+import ghidra.util.NumericUtilities;
+import ghidra.util.StringUtilities;
 import ghidra.util.exception.AssertException;
 
 abstract class AbstractAddressSpace implements AddressSpace {
@@ -170,7 +171,7 @@ abstract class AbstractAddressSpace implements AddressSpace {
 			case 8:
 				return byteOffset >>> 3;
 		}
-		return MathUtilities.unsignedDivide(byteOffset, wordSize);
+		return Long.divideUnsigned(byteOffset, wordSize);
 	}
 
 	@Override
