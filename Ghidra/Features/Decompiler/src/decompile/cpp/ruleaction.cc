@@ -3939,6 +3939,11 @@ int4 RulePropagateCopy::applyOp(PcodeOp *op,Funcdata &data)
       if (otherOp->isMarker()) {
 	if (invn->isConstant()) continue;		// Don't propagate constants into markers
 	if (vn->isAddrForce()) continue;		// Don't propagate if we are keeping the COPY anyway
+	// Keep the original spill instead of recreating it at the INDIRECT.
+	if (vn->isStackStore() && invn->isInput() && otherOp->code() == CPUI_INDIRECT &&
+	    otherOp->getOut()->isAddrForce() && vn->getAddr() == otherOp->getOut()->getAddr() &&
+	    op->getParent() == otherOp->getParent())
+	  continue;
 	if (invn->isAddrTied() && otherOp->getOut()->isAddrTied() &&
 	    (otherOp->getOut()->getAddr() != invn->getAddr()))
 	  continue;		// We must not allow merging of different addrtieds
