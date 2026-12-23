@@ -2260,9 +2260,14 @@ public class SymbolManager implements SymbolTable, ProgramDBModule {
 
 	public void replaceDataTypes(Map<Long, Long> dataTypeReplacementMap) {
 		try (Closeable _ = lock.write()) {
+			var recordUsage =
+				program.getDataTypeManager()
+						.recordDataTypeUsage(SymbolDatabaseAdapter.SYMBOL_TABLE_NAME);
 			RecordIterator it = adapter.getSymbols();
 			while (it.hasNext()) {
 				DBRecord rec = it.next();
+				long id = rec.getLongValue(SymbolDatabaseAdapter.SYMBOL_DATATYPE_COL);
+				recordUsage.accept(id);
 				byte typeID = rec.getByteValue(SymbolDatabaseAdapter.SYMBOL_TYPE_COL);
 
 				// Change datatype ID contained with symbol data1 for all
@@ -2285,7 +2290,6 @@ public class SymbolManager implements SymbolTable, ProgramDBModule {
 						continue;
 					}
 				}
-				long id = rec.getLongValue(SymbolDatabaseAdapter.SYMBOL_DATATYPE_COL);
 				Long replacementId = dataTypeReplacementMap.get(id);
 				if (replacementId != null) {
 					rec.setLongValue(SymbolDatabaseAdapter.SYMBOL_DATATYPE_COL, replacementId);

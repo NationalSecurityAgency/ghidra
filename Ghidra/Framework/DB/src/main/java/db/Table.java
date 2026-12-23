@@ -50,7 +50,7 @@ public class Table {
 	/**
 	 * Modification counter
 	 */
-	int modCount = 0;
+	long modCount = 0;
 
 	/**
 	 * Construct a new or existing Table.
@@ -584,6 +584,12 @@ public class Table {
 	 */
 	public int getRecordCount() {
 		return (tableRecord == null ? 0 : tableRecord.getRecordCount());
+	}
+
+	public long getModCount() {
+		synchronized (db) {
+			return modCount;
+		}
 	}
 
 	/**
@@ -2046,7 +2052,7 @@ public class Table {
 		private long minKey;
 		private long maxKey;
 
-		private int expectedModCount;
+		private long expectedModCount;
 
 		/**
 		 * Construct a record iterator over all records. (requires DBHandle lock)
@@ -2348,7 +2354,7 @@ public class Table {
 		private Field minKey;
 		private Field maxKey;
 
-		private int expectedModCount;
+		private long expectedModCount;
 
 		/**
 		 * Construct a record iterator.
@@ -2742,7 +2748,7 @@ public class Table {
 		private long lastKey;
 		private boolean hasLastKey;
 
-		private int expectedModCount;
+		private long expectedModCount;
 
 		private boolean hasPrev;
 		private boolean hasNext;
@@ -3104,7 +3110,7 @@ public class Table {
 		private long lastKey;
 		private boolean hasLastKey = false;
 
-		private int expectedModCount;
+		private long expectedModCount;
 
 		private boolean hasPrev;
 		private boolean hasNext;
@@ -3449,7 +3455,7 @@ public class Table {
 		private Field key;
 		private Field lastKey;
 
-		private int expectedModCount;
+		private long expectedModCount;
 
 		private boolean hasPrev;
 		private boolean hasNext;
@@ -3801,7 +3807,7 @@ public class Table {
 		private Field lastKey;
 		private Field key;
 
-		private int expectedModCount;
+		private long expectedModCount;
 
 		private boolean hasPrev;
 		private boolean hasNext;

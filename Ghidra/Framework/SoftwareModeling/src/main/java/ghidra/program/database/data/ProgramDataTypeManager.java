@@ -16,10 +16,11 @@
 package ghidra.program.database.data;
 
 import java.io.IOException;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
+import java.util.function.LongConsumer;
 
 import db.DBHandle;
+import db.Table;
 import db.Transaction;
 import db.util.ErrorHandler;
 import ghidra.framework.data.OpenMode;
@@ -48,6 +49,10 @@ public class ProgramDataTypeManager extends ProgramBasedDataTypeManagerDB
 
 	private ProgramDB program;
 	private boolean upgrade;
+	private final Map<Table, Long> tableModCounts = new HashMap<>();
+	private final long[] maxDataTypeIds = new long[getTableID(Long.MAX_VALUE) + 1];
+	private boolean scanComplete;
+	private long unscannedRecords;
 
 	/**
 	 * Constructor
@@ -251,11 +256,41 @@ public class ProgramDataTypeManager extends ProgramBasedDataTypeManagerDB
 		super.favoritesChanged(dataType, isFavorite);
 	}
 
+	public LongConsumer recordDataTypeUsage(String tableName) {
+		Table table = dbHandle.getTable(tableName);
+		tableModCounts.putIfAbsent(table, table.getModCount());
+		unscannedRecords += table.getRecordCount();
+		return id -> {
+			unscannedRecords--;
+			if (id > 0) {
+				int kind = getTableID(id);
+				maxDataTypeIds[kind] = Math.max(maxDataTypeIds[kind], id);
+			}
+		};
+	}
+
+	private boolean canSkipReplacements(Set<Long> ids) {
+		for (var entry : tableModCounts.entrySet()) {
+			if (entry.getKey().isInvalid() || entry.getKey().getModCount() != entry.getValue()) {
+				return false;
+			}
+		}
+		return ids.stream().allMatch(id -> id > 0 && id > maxDataTypeIds[getTableID(id)]);
+	}
+
 	@Override
 	protected void replaceDataTypesUsed(Map<Long, Long> dataTypeReplacementMap) {
+		if (scanComplete && canSkipReplacements(dataTypeReplacementMap.keySet())) {
+			return;
+		}
+		scanComplete = false;
+		tableModCounts.clear();
+		Arrays.fill(maxDataTypeIds, 0);
+		unscannedRecords = 0;
 		program.getCodeManager().replaceDataTypes(dataTypeReplacementMap);
 		program.getSymbolTable().replaceDataTypes(dataTypeReplacementMap);
 		program.getFunctionManager().replaceDataTypes(dataTypeReplacementMap);
+		scanComplete = unscannedRecords == 0;
 	}
 
 	@Override
