@@ -710,7 +710,7 @@ define pcodeop crcc.w.d.w;
 	bound_check_exception(RJsrc, RKsrc);
 	goto inst_next;
 	<load>
-	RD = sext(*[ram]:1 vaddr);
+	RD = *[ram]:8 vaddr;
 }
 
 
