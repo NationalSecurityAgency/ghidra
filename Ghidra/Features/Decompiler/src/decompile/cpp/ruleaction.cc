@@ -6368,8 +6368,10 @@ void AddTreeState::calcSubtype(void)
     if (ptrsub->code() == CPUI_PTRSUB) {
       Datatype *dt = ptrsub->getIn(0)->getTypeReadFacing(ptrsub);
       if (dt->getMetatype() == TYPE_PTR) {
+	uint4 wordSize = ((TypePointer *)dt)->getWordSize();
 	dt = ((TypePointer *)dt)->getPtrTo();
-	if (!dt->isArrayAt(ptrsub->getIn(1)->getOffset()))
+	int8 off = AddrSpace::addressToByteInt(ptrsub->getIn(1)->getOffset(),wordSize);	// Convert to bytes
+	if (!dt->isArrayAt(off))
 	  valid = false;				// Don't generate multiples off of PTRSUB if there is no array
       }
     }
@@ -7025,10 +7027,12 @@ bool RulePtraddUndo::undoPtrsubChain(PcodeOp *op,Funcdata &data)
   if (baseVn->isFree()) return false;
   Datatype *dt = baseVn->getTypeReadFacing(ptrsub);
   if (dt->getMetatype() != TYPE_PTR) return false;
+  uint4 wordSize = ((TypePointer *)dt)->getWordSize();
   dt = ((TypePointer *)dt)->getPtrTo();
   uintb val  = (indexvn->getOffset() * op->getIn(2)->getOffset() + offset) & calc_mask(vn->getSize());
-  if (dt->getAlignSize() == 0 || val < dt->getAlignSize()) {	// Does adding the PTRADD extend past the base data-type
-    if (dt->isArrayAt(offset))
+  // Data-type sizes and offsets are in bytes, the PTRSUB and PTRADD offsets are in address units
+  if (dt->getAlignSize() == 0 || AddrSpace::addressToByte(val,wordSize) < dt->getAlignSize()) {	// Does adding the PTRADD extend past the base data-type
+    if (dt->isArrayAt(AddrSpace::addressToByteInt(offset,wordSize)))
       return false;
     // Reaching here we know vn is not a is not a pointer to an array-like object
   }
