@@ -171,6 +171,50 @@ c4305fc3b907000000e8be03000090b9
       <type name="byte" id="0xc00000000000007a" metatype="uint" size="1"/>
     </bitfield>
   </type>
+  <type name="noArgs" id="0x600000000000000" metatype="code" size="1">
+    <prototype extrapop="8" model="unknown" modellock="true" dotdotdot="true" voidlock="true">
+      <returnsym typelock="true">
+        <addr/>
+        <type name="int" id="0xc000000000000099" metatype="int" size="4"/>
+      </returnsym>
+      <internallist/>
+    </prototype>
+  </type>
+  <type name="die" id="0x600000000000002" metatype="code" size="1">
+    <prototype extrapop="8" model="unknown" modellock="true" dotdotdot="true" noreturn="true">
+      <returnsym typelock="true">
+        <addr/>
+        <void/>
+      </returnsym>
+      <internallist>
+        <param name="fmt" typelock="true" namelock="true">
+          <addr/>
+          <type name="" metatype="ptr" size="8">
+            <type name="char" id="0xc00000000000007b" metatype="int" size="1" char="true"/>
+          </type>
+        </param>
+      </internallist>
+    </prototype>
+  </type>
+  <type name="" metatype="ptr" size="8">
+    <typeref name="die" id="0x600000000000002" size="1"/>
+  </type>
+  <type name="query" id="0x600000000000003" metatype="code" size="1">
+    <prototype extrapop="8" model="__stdcall" modellock="true">
+      <returnsym typelock="true">
+        <addr/>
+        <type name="int" id="0xc000000000000099" metatype="int" size="4"/>
+      </returnsym>
+      <internallist>
+        <param name="riid" typelock="true" namelock="true">
+          <addr/>
+          <type name="" metatype="ptr" size="8">
+            <typeref name="GUID" id="0xc00000000000006a"/>
+          </type>
+        </param>
+      </internallist>
+    </prototype>
+  </type>
 </typegrp><db scopeidbyname="false">
 <scope name="" id="0x0">
 <symbollist>

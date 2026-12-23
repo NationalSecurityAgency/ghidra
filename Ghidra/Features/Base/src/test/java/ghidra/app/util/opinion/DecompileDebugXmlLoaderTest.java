@@ -139,6 +139,32 @@ public class DecompileDebugXmlLoaderTest extends AbstractGhidraHeadedIntegration
 	}
 
 	@Test
+	public void testVerifyLoadedProgramFunctionDefinitions() throws Exception {
+		try (LoadResults<Program> loadResults = programLoader.load()) {
+			Program program = loadResults.getPrimaryDomainObject(this);
+			try {
+				DataTypeManager dtm = program.getDataTypeManager();
+				FunctionDefinition die = (FunctionDefinition) dtm.getDataType("/die");
+				assertEquals("noreturn void die(char * fmt, ...)", die.getPrototypeString(true));
+				Pointer diePtr = (Pointer) dtm.getDataType("/die *64");
+				assertEquals("Pointer should reference the definition", die, diePtr.getDataType());
+
+				// The dump marks every signature without parameters as varargs
+				FunctionDefinition noArgs = (FunctionDefinition) dtm.getDataType("/noArgs");
+				assertEquals("int noArgs(void)", noArgs.getPrototypeString(true));
+
+				// The dump references GUID without defining it
+				FunctionDefinition query = (FunctionDefinition) dtm.getDataType("/query");
+				assertEquals("int __stdcall query(undefined * riid)",
+					query.getPrototypeString(true));
+			}
+			finally {
+				program.release(this);
+			}
+		}
+	}
+
+	@Test
 	public void verifyLoadedProgramFunctions() throws Exception {
 		try (LoadResults<Program> loadResults = programLoader.load()) {
 			Program program = loadResults.getPrimaryDomainObject(this);
