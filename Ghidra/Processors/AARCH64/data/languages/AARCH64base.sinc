@@ -8722,3 +8722,19 @@ is sf=1 & b_30=0 & S=0 & b_2428=0b11011 & b_2123=0b011 & Rm_GPR64 & b_15=1 & Ra_
 {
 	Rd_GPR64 = Ra_GPR64 - (Rn_GPR64 * Rm_GPR64);
 }
+
+
+# FEAT_MOPS_GO
+
+setGoType: ""	is b_1213=0 { export 0:1; }
+setGoType: "t"	is b_1213=1 { export 4:1; }
+setGoType: "n"	is b_1213=2 { export 8:1; }
+setGoType: "tn"	is b_1213=3 { export 12:1; }
+
+define pcodeop mops_go_setTag;
+:setgo^setPhase^setGoType [Rd_GPR64]!, Rn_GPR64^"!"
+is size.ldstr=0 & b_2129=0b011101110 & b_1620=0b11111 & setPhase & setGoType & b_1011=0 & Rn_GPR64 & Rd_GPR64 {
+    mops_go_setTag(Rd_GPR64, Rn_GPR64, setPhase, setGoType);
+}
+
+
