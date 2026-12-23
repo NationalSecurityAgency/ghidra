@@ -7108,15 +7108,15 @@ CMPSS_OPERAND: ", "^imm8 is imm8   { }
 :CVTPS2PI     mmxreg, m64         is vexMode=0 &  mandover=0 & byte=0x0F; byte=0x2D; mmxreg ... & m64
 {
   local m:8 = m64;
-  mmxreg[0,32] = round(m[0,32]);
-  mmxreg[32,32] = round(m[32,32]);
+  mmxreg[0,32] = trunc(round(m[0,32]));
+  mmxreg[32,32] = trunc(round(m[32,32]));
   FPUTagWord = 0x0000;         
 }
 
 :CVTPS2PI     mmxreg1, XmmReg2    is vexMode=0 &  mandover=0 & byte=0x0F; byte=0x2D; xmmmod=3 & mmxreg1 & XmmReg2
 {
-  mmxreg1[0,32] = round(XmmReg2[0,32]);
-  mmxreg1[32,32] = round(XmmReg2[32,32]);
+  mmxreg1[0,32] = trunc(round(XmmReg2[0,32]));
+  mmxreg1[32,32] = trunc(round(XmmReg2[32,32]));
   FPUTagWord = 0x0000;         
 }
 
