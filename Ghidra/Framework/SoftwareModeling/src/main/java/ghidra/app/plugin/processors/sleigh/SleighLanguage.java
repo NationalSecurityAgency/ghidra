@@ -57,6 +57,9 @@ import utilities.util.FileUtilities;
 
 public class SleighLanguage implements Language {
 
+	/** Maximum number of named sections accepted from a .sla file, matching the native decoder */
+	public static final int MAX_SECTIONS = 256;
+
 	private Map<CompilerSpecID, SleighCompilerSpecDescription> compilerSpecDescriptions;
 	private HashMap<CompilerSpecID, BasicCompilerSpec> compilerSpecs;
 	private List<InjectPayloadSleigh> additionalInject = null;
@@ -876,6 +879,12 @@ public class SleighLanguage implements Language {
 		if (version != FORMAT_VERSION) {
 			throw new SleighException(".sla file for " + getLanguageID() + " has the wrong format");
 		}
+		if (alignment <= 0) {
+			throw new SleighException("Bad alignment attribute in .sla file");
+		}
+		if (numSections > MAX_SECTIONS) {
+			throw new SleighException("Too many named sections in .sla file");
+		}
 		Endian slaEndian = isBigEndian ? Endian.BIG : Endian.LITTLE;
 		Endian ldefEndian = description.getEndian();
 		Endian instEndian = description.getInstructionEndian();
@@ -888,8 +897,11 @@ public class SleighLanguage implements Language {
 		parseSpaces(decoder);
 		symtab = new SymbolTable();
 		symtab.decode(decoder, this);
-		root =
-			((SubtableSymbol) symtab.getGlobalScope().findSymbol("instruction")).getDecisionNode();
+		Symbol rootSymbol = symtab.getGlobalScope().findSymbol("instruction");
+		if (!(rootSymbol instanceof SubtableSymbol)) {
+			throw new SleighException("Missing or bad \"instruction\" subtable in .sla file");
+		}
+		root = ((SubtableSymbol) rootSymbol).getDecisionNode();
 		decoder.closeElement(el);
 	}
 

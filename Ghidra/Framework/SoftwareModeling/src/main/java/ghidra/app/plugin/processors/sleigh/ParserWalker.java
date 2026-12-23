@@ -267,8 +267,12 @@ public class ParserWalker {
 		// So we have to construct the offset explicitly.
 		if (i < 0)
 			tempstate.setOffset(pt.getOffset() + sym.getRelativeOffset());
-		else
+		else {
+			if (index < 0 || index >= pt.getNumSubStates()) {
+				throw new SleighException("Operand expression refers to an unparsed operand");
+			}
 			tempstate.setOffset(pt.getSubState(index).getOffset());
+		}
 
 		tempstate.setConstructor(ct);
 		tempstate.setLength(pt.getLength());
