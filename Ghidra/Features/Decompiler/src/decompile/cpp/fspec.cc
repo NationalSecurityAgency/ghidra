@@ -4438,7 +4438,7 @@ bool FuncProto::getBiggestContainedInputParam(const Address &loc,int4 size,Varno
 	}
       }
       if (locktest)
-	return (res.size == 0);
+	return (res.size != 0);
     }
   }
   return model->getBiggestContainedInputParam(loc,size,res);
