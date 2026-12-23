@@ -38,8 +38,10 @@ import ghidra.framework.plugintool.PluginTool;
 import ghidra.framework.plugintool.util.PluginException;
 import ghidra.program.database.ProgramDB;
 import ghidra.program.model.address.Address;
-import ghidra.program.model.listing.Function;
+import ghidra.program.model.data.IntegerDataType;
+import ghidra.program.model.listing.*;
 import ghidra.program.model.mem.MemoryAccessException;
+import ghidra.program.model.symbol.SourceType;
 import ghidra.program.util.ProgramLocation;
 import ghidra.test.*;
 
@@ -154,6 +156,95 @@ public class DecompilerCachingTest extends AbstractGhidraHeadedIntegrationTest {
 	}
 
 	@Test
+	public void testCommentChangeInvalidatesOnlyContainingFunction() {
+		goTo(functionAddrs.get(0));
+		goTo(functionAddrs.get(1));
+		goTo(functionAddrs.get(2));
+
+		CacheStats stats1 = cache.stats();
+
+		// Comment on displayed function (fun3) triggers refresh without clearing fun1/fun2
+		builder.createFunctionComment("0x1004004", "Hey There");
+		waitForSwing();
+		waitForBusyDecompile();
+		waitForCondition(() -> decompilerProvider.getController()
+				.getDecompileData()
+				.getDecompileResults()
+				.getDecompiledFunction()
+				.getC()
+				.contains("Hey There"));
+
+		goTo(functionAddrs.get(0));
+		goTo(functionAddrs.get(1));
+		CacheStats stats2 = cache.stats();
+		assertEquals("Expected other functions to remain cached", stats1.hitCount() + 2,
+			stats2.hitCount());
+		assertEquals("Expected no cache misses for other functions", stats1.missCount(),
+			stats2.missCount());
+	}
+
+	@Test
+	public void testLocalVariableChangeInvalidatesOnlyContainingFunction() throws Exception {
+		goTo(functionAddrs.get(0));
+		goTo(functionAddrs.get(1));
+		goTo(functionAddrs.get(2));
+
+		CacheStats stats1 = cache.stats();
+
+		Function fun1 = program.getFunctionManager().getFunctionAt(functionAddrs.get(0));
+		int tx = program.startTransaction("Add and rename local");
+		try {
+			Variable local = new LocalVariableImpl("localA", IntegerDataType.dataType, -4, program);
+			Variable added = fun1.addLocalVariable(local, SourceType.USER_DEFINED);
+			added.setName("localB", SourceType.USER_DEFINED);
+		}
+		finally {
+			program.endTransaction(tx, true);
+		}
+		waitForSwing();
+		waitForBusyDecompile();
+
+		goTo(functionAddrs.get(1));
+		CacheStats stats2 = cache.stats();
+		assertEquals("Expected unaffected function to remain cached", stats1.hitCount() + 1,
+			stats2.hitCount());
+
+		goTo(functionAddrs.get(0));
+		CacheStats stats3 = cache.stats();
+		assertEquals("Expected edited function to be invalidated", stats2.missCount() + 1,
+			stats3.missCount());
+	}
+
+	@Test
+	public void testIgnoredEventDoesNotClearCache() {
+		goTo(functionAddrs.get(0));
+		goTo(functionAddrs.get(1));
+		goTo(functionAddrs.get(2));
+
+		CacheStats stats1 = cache.stats();
+
+		int tx = program.startTransaction("Add bookmark");
+		try {
+			program.getBookmarkManager()
+					.setBookmark(functionAddrs.get(0), BookmarkType.NOTE, "Cat", "Note");
+		}
+		finally {
+			program.endTransaction(tx, true);
+		}
+		waitForSwing();
+		waitForBusyDecompile();
+
+		assertCacheSize(3);
+		goTo(functionAddrs.get(0));
+		goTo(functionAddrs.get(1));
+
+		CacheStats stats2 = cache.stats();
+		assertEquals("Expected both functions to remain cached", stats1.hitCount() + 2,
+			stats2.hitCount());
+		assertEquals("Expected no cache misses", stats1.missCount(), stats2.missCount());
+	}
+
+	@Test
 	public void testCacheIsClearedWhenProgramIsClosed() {
 		goTo(functionAddrs.get(0));
 		goTo(functionAddrs.get(1));
@@ -240,7 +331,7 @@ public class DecompilerCachingTest extends AbstractGhidraHeadedIntegrationTest {
 	}
 
 	private void generateDomainObjectChange() {
-		builder.createFunctionComment("0x1004000", "Hey There");
+		builder.createLabel("0x1004000", "renamedFun1");
 	}
 
 	private void installPlugins() throws PluginException {
