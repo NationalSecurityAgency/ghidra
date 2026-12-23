@@ -19,6 +19,7 @@ import static ghidra.util.StringUtilities.*;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.NoSuchFileException;
 import java.util.*;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
@@ -53,14 +54,11 @@ class ClassJar implements ClassLocation {
 
 	private Set<ClassFileInfo> classes = new HashSet<>();
 	private File file;
-	private String modulePath = "";
+	private String modulePath;
 
-	ClassJar(File file, TaskMonitor monitor) throws CancelledException {
+	ClassJar(File file, String modulePath, TaskMonitor monitor) throws CancelledException {
 		this.file = file;
-		ResourceFile module = Application.getModuleContainingResourceFile(new ResourceFile(file));
-		if (module != null) {
-			modulePath = module.getAbsolutePath();
-		}
+		this.modulePath = modulePath;
 		scanJar(monitor);
 	}
 
@@ -83,6 +81,10 @@ class ClassJar implements ClassLocation {
 				monitor.checkCancelled();
 				processClassFiles(entries.nextElement());
 			}
+		}
+		catch (NoSuchFileException e) {
+			// the classpath may contain entries that do not exist
+			Msg.trace(this, "Jar file does not exist: " + file);
 		}
 		catch (IOException e) {
 			Msg.error(this, "Error reading jarFile: " + file, e);

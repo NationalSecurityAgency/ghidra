@@ -445,12 +445,13 @@ public class ClassSearcher {
 		List<ClassDir> classDirs = new ArrayList<>();
 		List<ClassJar> classJars = new ArrayList<>();
 
+		Set<File> moduleRoots = getModuleRoots();
+
+		// Note: File system queries can be slow (e.g., on Windows with anti-virus software), so
+		// avoid them when possible
 		for (String searchPath : gatherSearchPaths()) {
 			String lcSearchPath = searchPath.toLowerCase();
 			File searchFile = new File(searchPath);
-			if (!searchFile.exists()) {
-				continue;
-			}
 
 			if (lcSearchPath.endsWith(".jar") || lcSearchPath.endsWith(".zip")) {
 
@@ -460,11 +461,13 @@ public class ClassSearcher {
 				}
 
 				log.trace("Searching jar file: {}", searchPath);
-				classJars.add(new ClassJar(searchFile, monitor));
+				classJars.add(
+					new ClassJar(searchFile, getModulePath(searchFile, moduleRoots), monitor));
 			}
 			else if (searchFile.isDirectory()) {
 				log.trace("Searching classpath directory: {}", searchPath);
-				classDirs.add(new ClassDir(searchFile, monitor));
+				classDirs.add(
+					new ClassDir(searchFile, getModulePath(searchFile, moduleRoots), monitor));
 			}
 		}
 
@@ -494,6 +497,32 @@ public class ClassSearcher {
 		return uniqueClassMap.values()
 				.stream()
 				.collect(Collectors.groupingBy(ClassFileInfo::suffix, Collectors.toSet()));
+	}
+
+	private static Set<File> getModuleRoots() {
+		return Application.getModuleRootDirectories()
+				.stream()
+				.map(root -> new File(root.getAbsolutePath()))
+				.collect(Collectors.toSet());
+	}
+
+	/**
+	 * Gets the path of the module that contains the given file.  The already known module roots are
+	 * checked first, since searching for the module on disk requires multiple file system queries.
+	 * 
+	 * @param file The file
+	 * @param moduleRoots The known module root directories
+	 * @return The path of the module that contains the given file, or an empty string if the file is
+	 *   not in a module
+	 */
+	private static String getModulePath(File file, Set<File> moduleRoots) {
+		for (File f = file; f != null; f = f.getParentFile()) {
+			if (moduleRoots.contains(f)) {
+				return f.getAbsolutePath();
+			}
+		}
+		ResourceFile module = Application.getModuleContainingResourceFile(new ResourceFile(file));
+		return module != null ? module.getAbsolutePath() : "";
 	}
 
 	/**
