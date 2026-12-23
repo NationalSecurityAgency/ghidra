@@ -2477,7 +2477,7 @@ is b_2729=0b101 & b_2325=0b011 & Rn_GPR64xsp & addrPairGranuleScale
 }
 
 # esize=32, len=5, levels=0x1f: 32 bits with b_1014+1 1s; rotate right b_1620; replicate 1 time
-DecodeWMask32: "#"^wmask is b_31=0 & b_22=0 & b_15=0 & b_1014 & b_1620
+DecodeWMask32: "#"^wmask is b_31=0 & b_22=0 & b_15=0 & (b_24=1 | b_1014!=31) & b_1014 & b_1620
 [ wmask=(((~(-1<<(b_1014+1)))*0x100000001)>>b_1620)&0xffffffff; ]
 { export * [const]:4 wmask; }
 
@@ -2487,7 +2487,7 @@ DecodeTMask32: "#"^tmask is b_31=0 & b_22=0 & b_15=0 & b_1014 & b_1620
 { export * [const]:4 tmask; }
 
 # esize=16, len=4, levels=0xf: 16 bits with b_1013+1 1s; rotate right b_1619; replicate 2 times
-DecodeWMask32: "#"^wmask is b_31=0 & b_22=0 & b_1415=0x2 & b_1013 & b_1619
+DecodeWMask32: "#"^wmask is b_31=0 & b_22=0 & b_1415=0x2 & (b_24=1 | b_1013!=15) & b_1013 & b_1619
 [ wmask=((((~(-1<<(b_1013+1)))*0x10001)>>b_1619)&0xffff)*0x10001; ]
 { export * [const]:4 wmask; }
 
@@ -2497,7 +2497,7 @@ DecodeTMask32: "#"^tmask is b_31=0 & b_22=0 & b_1415=0x2 & b_1013 & b_1619
 { export * [const]:4 tmask; }
 
 # esize=8, len=3, levels=0x7: 8 bits with b_1012+1 1s; rotate right b_1618; replicate 4 times
-DecodeWMask32: "#"^wmask is b_31=0 & b_22=0 & b_1315=0x6 & b_1012 & b_1618
+DecodeWMask32: "#"^wmask is b_31=0 & b_22=0 & b_1315=0x6 & (b_24=1 | b_1012!=7) & b_1012 & b_1618
 [ wmask=((((~(-1<<(b_1012+1)))*0x101)>>b_1618)&0xff)*0x101*0x10001; ]
 { export * [const]:4 wmask; }
 
@@ -2507,7 +2507,7 @@ DecodeTMask32: "#"^tmask is b_31=0 & b_22=0 & b_1315=0x6 & b_1012 & b_1618
 { export * [const]:4 tmask; }
 
 # esize=4, len=2, levels=0x3: 4 bits with b_1011+1 1s; rotate right b_1617; replicate 8 times
-DecodeWMask32: "#"^wmask is b_31=0 & b_22=0 & b_1215=0xe & b_1011 & b_1617
+DecodeWMask32: "#"^wmask is b_31=0 & b_22=0 & b_1215=0xe & (b_24=1 | b_1011!=3) & b_1011 & b_1617
 [ wmask=((((~(-1<<(b_1011+1)))*0x11)>>b_1617)&0xf)*0x11*0x101*0x10001; ]
 { export * [const]:4 wmask; }
 
@@ -2517,7 +2517,7 @@ DecodeTMask32: "#"^tmask is b_31=0 & b_22=0 & b_1215=0xe & b_1011 & b_1617
 { export * [const]:4 tmask; }
 
 # esize=2, len=1, levels=0x1: 2 bits with b_1010+1 1s; rotate right b_1616; replicate 16 times
-DecodeWMask32: "#"^wmask is b_31=0 & b_22=0 & b_1115=0x1e & b_1010 & b_1616
+DecodeWMask32: "#"^wmask is b_31=0 & b_22=0 & b_1115=0x1e & (b_24=1 | b_1010!=1) & b_1010 & b_1616
 [ wmask=((((~(-1<<(b_1010+1)))*0x5)>>b_1616)&0x3)*0x5*0x11*0x101*0x10001; ] 
 { export * [const]:4 wmask; }
 
@@ -2528,7 +2528,7 @@ DecodeTMask32: "#"^tmask is b_31=0 & b_22=0 & b_1115=0x1e & b_1010 & b_1616
 
 # esize=64, len=6, levels=0x3f: 64 bits with b_1015+1 1s; rotate right b_1621; repeat 1 time
 # can't rotate 64 bits by multiplying, and can't shift by 64 bits all at once
-DecodeWMask64: "#"^wmask is b_31=1 & b_22=1 & b_1015 & b_1621
+DecodeWMask64: "#"^wmask is b_31=1 & b_22=1 & (b_24=1 | b_1015!=63) & b_1015 & b_1621
 [ wmask=((~((-1<<b_1015)<<1))>>b_1621)|((~((-1<<b_1015)<<1))<<(64-b_1621)); ]
 { export * [const]:8 wmask; }
 
@@ -2538,7 +2538,7 @@ DecodeTMask64: "#"^tmask is b_31=1 & b_22=1 & b_1015 & b_1621
 { export * [const]:8 tmask; }
 
 # esize=32, len=5, levels=0x1f: 32 bits with b_1014+1 1s; rotate right b_1620; replicate 2 times
-DecodeWMask64: "#"^wmask is b_31=1 & b_22=0 & b_15=0 & b_1014 & b_1620
+DecodeWMask64: "#"^wmask is b_31=1 & b_22=0 & b_15=0 & (b_24=1 | b_1014!=31) & b_1014 & b_1620
 [ wmask=((((~(-1<<(b_1014+1)))*0x100000001)>>b_1620)&0xffffffff)*0x100000001; ] 
 { export * [const]:8 wmask; }
 
@@ -2550,7 +2550,7 @@ DecodeTMask64: "#"^tmask is b_31=1 & b_22=0 & b_15=0 & b_1014 & b_1620
 # returned 0xffcfffdefcfffcf
 # shouldbe 0xffcfffcfffcfffcf
 # esize=16, len=4, levels=0xf: 16 bits with b_1013+1 1s; rotate right b_1619; replicate 4 times
-DecodeWMask64: "#"^wmask is b_31=1 & b_22=0 & b_1415=0x2 & b_1013 & b_1619
+DecodeWMask64: "#"^wmask is b_31=1 & b_22=0 & b_1415=0x2 & (b_24=1 | b_1013!=15) & b_1013 & b_1619
 [ wmask=((((~(-1<<(b_1013+1)))*0x10001)>>b_1619)&0xffff)*0x10001*0x100000001; ] 
 { export * [const]:8 wmask; }
 
@@ -2560,7 +2560,7 @@ DecodeTMask64: "#"^tmask is b_31=1 & b_22=0 & b_1415=0x2 & b_1013 & b_1619
 { export * [const]:8 tmask; }
 
 # esize=8, len=3, levels=0x7: 8 bits with b_1012+1 1s; rotate right b_1618; replicate 8 times
-DecodeWMask64: "#"^wmask is b_31=1 & b_22=0 & b_1315=0x6 & b_1012 & b_1618
+DecodeWMask64: "#"^wmask is b_31=1 & b_22=0 & b_1315=0x6 & (b_24=1 | b_1012!=7) & b_1012 & b_1618
 [ wmask=((((~(-1<<(b_1012+1)))*0x101)>>b_1618)&0xff)*0x101*0x10001*0x100000001; ]
 { export * [const]:8 wmask; }
 
@@ -2570,7 +2570,7 @@ DecodeTMask64: "#"^tmask is b_31=1 & b_22=0 & b_1315=0x6 & b_1012 & b_1618
 { export * [const]:8 tmask; }
 
 # esize=4, len=2, levels=0x3: 4 bits with b_1011+1 1s; rotate right b_1617; replicate 16 times
-DecodeWMask64: "#"^wmask is b_31=1 & b_22=0 & b_1215=0xe & b_1011 & b_1617
+DecodeWMask64: "#"^wmask is b_31=1 & b_22=0 & b_1215=0xe & (b_24=1 | b_1011!=3) & b_1011 & b_1617
 [ wmask=((((~(-1<<(b_1011+1)))*0x11)>>b_1617)&0xf)*0x11*0x101*0x10001*0x100000001; ]
 { export * [const]:8 wmask; }
 
@@ -2580,7 +2580,7 @@ DecodeTMask64: "#"^tmask is b_31=1 & b_22=0 & b_1215=0xe & b_1011 & b_1617
 { export * [const]:8 tmask; }
 
 # esize=2, len=1, levels=0x1: 2 bits with b_1010+1 1s; rotate right b_1616; replicate 32 times
-DecodeWMask64: "#"^wmask is b_31=1 & b_22=0 & b_1115=0x1e & b_1010 & b_1616
+DecodeWMask64: "#"^wmask is b_31=1 & b_22=0 & b_1115=0x1e & (b_24=1 | b_1010!=1) & b_1010 & b_1616
 [ wmask=((((~((-1)<<(b_1010+1)))*0x5)>>b_1616)&0x3)*0x5*0x11*0x101*0x10001*0x100000001; ]
 { export * [const]:8 wmask; }
 
