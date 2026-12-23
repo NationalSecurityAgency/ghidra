@@ -21,6 +21,8 @@ import java.net.Socket;
 
 import org.eclipse.swt.widgets.Display;
 
+import ghidradev.EclipseMessageUtils;
+
 /**
  * Code intended to run in a new thread that accepts client connections on the given
  * server socket, and opens the requested file in an editor.
@@ -47,14 +49,22 @@ public class SocketSetupRunnable implements Runnable {
 					PrintWriter output = new PrintWriter(socket.getOutputStream())) {
 				String line;
 				while ((line = input.readLine()) != null) {
-					String command = line.substring(0, line.indexOf('_'));
+					int separatorIndex = line.indexOf('_');
+					if (separatorIndex < 0) {
+						continue;
+					}
+					String command = line.substring(0, separatorIndex);
 					if (command.equals("open")) {
-						openInEditor(line.substring(line.indexOf('_') + 1));
+						openInEditor(line.substring(separatorIndex + 1));
 					}
 				}
 			}
 			catch (IOException e) {
 				// Socket was closed
+			}
+			catch (Throwable t) {
+				EclipseMessageUtils.error(
+					"Unexpected error handling script editor connection: " + t.getMessage());
 			}
 		}
 	}

@@ -16,6 +16,7 @@
 package ghidradev.ghidrasymbollookup;
 
 import java.io.IOException;
+import java.net.InetAddress;
 import java.net.ServerSocket;
 
 import ghidradev.*;
@@ -68,7 +69,7 @@ public class SymbolLookupInitializer {
 		}
 
 		try {
-			serverSocket = new ServerSocket(port);
+			serverSocket = new ServerSocket(port, 50, InetAddress.getLoopbackAddress());
 			EclipseMessageUtils.info(
 				Activator.PLUGIN_ID + " Symbol Lookup is listening on port " + port);
 			Activator.getDefault().registerCloseable(serverSocket);

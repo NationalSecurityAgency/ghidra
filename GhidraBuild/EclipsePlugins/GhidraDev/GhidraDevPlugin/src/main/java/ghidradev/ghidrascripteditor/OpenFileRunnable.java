@@ -23,16 +23,12 @@ import org.eclipse.core.resources.*;
 import org.eclipse.core.runtime.*;
 import org.eclipse.jdt.core.IJavaProject;
 import org.eclipse.jface.viewers.LabelProvider;
-import org.eclipse.jface.viewers.StructuredSelection;
-import org.eclipse.jface.window.Window;
-import org.eclipse.jface.wizard.WizardDialog;
 import org.eclipse.ui.*;
 import org.eclipse.ui.dialogs.ElementListSelectionDialog;
 import org.eclipse.ui.ide.IDE;
 
 import ghidradev.EclipseMessageUtils;
 import ghidradev.ghidraprojectcreator.utils.GhidraProjectUtils;
-import ghidradev.ghidraprojectcreator.wizards.CreateGhidraScriptProjectWizard;
 
 public class OpenFileRunnable implements Runnable {
 	private String filePath;
@@ -128,20 +124,8 @@ public class OpenFileRunnable implements Runnable {
 
 		projectFiles = findMatchingFilesInProjects(path, javaProjects);
 		if (projectFiles.isEmpty()) {
-			boolean createProject = EclipseMessageUtils.showConfirmDialog("Unable to Open Script",
-				"File does not exist in any Eclipse project in your workspace.\n\n" +
-					"Would you like to create a new Ghidra Scripting project?");
-			if (createProject) {
-				INewWizard wizard = new CreateGhidraScriptProjectWizard();
-				wizard.init(PlatformUI.getWorkbench(), new StructuredSelection());
-				WizardDialog dialog = new WizardDialog(
-					PlatformUI.getWorkbench().getActiveWorkbenchWindow().getShell(), wizard);
-				dialog.setBlockOnOpen(true);
-				if (dialog.open() == Window.OK) {
-					return findMatchingFilesInProjects(path,
-						GhidraProjectUtils.getGhidraProjects());
-				}
-			}
+			EclipseMessageUtils.info("Ignoring request to open \"" + path +
+				"\": it does not exist in any Eclipse project in the workspace.");
 			return new ArrayList<IFile>();
 		}
 		return projectFiles;
