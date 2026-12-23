@@ -110,7 +110,7 @@ void LoadImageXml::open(const AddrSpaceManager *m)
       }
       istringstream is(decoder.readString(ATTRIB_CONTENT));
       int4 val;
-      char c1,c2;
+      int4 c1,c2;
       is >> ws;
       c1 = is.get();
       c2 = is.get();
