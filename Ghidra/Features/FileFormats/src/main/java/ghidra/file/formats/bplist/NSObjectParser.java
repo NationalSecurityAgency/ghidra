@@ -228,8 +228,14 @@ public final class NSObjectParser {
 			else if ( offset == 0x11 ) {
 				length = reader.readNextShort( ) & 0xffff;
 			}
+			else if ( offset == 0x12 ) {
+				length = reader.readNextInt( );
+				if ( length < 0 ) {
+					throw new IOException( "Unsupported length in binary PList: " + Integer.toUnsignedString( length ) );
+				}
+			}
 			else {
-				throw new RuntimeException( );
+				throw new IOException( "Invalid length marker in binary PList: 0x" + Integer.toHexString( offset ) );
 			}
 		}
 		return length;
