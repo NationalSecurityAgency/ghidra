@@ -2339,9 +2339,10 @@ define pcodeop vpsignd_avx ;
 
 # PSLLDQ 4-431 PAGE 1551 LINE 80485
 define pcodeop vpslldq_avx ;
-:VPSLLDQ vexVVVV_XmmReg, XmmReg2, imm8 is $(VEX_NDD) & $(VEX_L128) & $(VEX_PRE_66) & $(VEX_0F) & $(VEX_WIG) & vexVVVV_XmmReg; byte=0x73; reg_opcode=7 & (mod=0x3 & XmmReg2); imm8
+:VPSLLDQ vexVVVV_XmmReg, XmmReg2, imm8 is $(VEX_NDD) & $(VEX_L128) & $(VEX_PRE_66) & $(VEX_0F) & $(VEX_WIG) & vexVVVV_XmmReg & vexVVVV_ZmmReg; byte=0x73; reg_opcode=7 & (mod=0x3 & XmmReg2); imm8
 {
-	vexVVVV_XmmReg = vpslldq_avx( XmmReg2, imm8:1 );
+	local tmp:16 = vpslldq_avx( XmmReg2, imm8:1 );
+	vexVVVV_ZmmReg = zext(tmp);
 }
 
 # PSLLW/PSLLD/PSLLQ 4-433 PAGE 1553 LINE 80620
@@ -2353,9 +2354,10 @@ define pcodeop vpsllw_avx ;
 }
 
 # PSLLW/PSLLD/PSLLQ 4-433 PAGE 1553 LINE 80623
-:VPSLLW vexVVVV_XmmReg, XmmReg2, imm8 is $(VEX_NDD) & $(VEX_L128) & $(VEX_PRE_66) & $(VEX_0F) & $(VEX_WIG) & vexVVVV_XmmReg; byte=0x71; reg_opcode=6 & (mod=0x3 & XmmReg2); imm8
+:VPSLLW vexVVVV_XmmReg, XmmReg2, imm8 is $(VEX_NDD) & $(VEX_L128) & $(VEX_PRE_66) & $(VEX_0F) & $(VEX_WIG) & vexVVVV_XmmReg & vexVVVV_ZmmReg; byte=0x71; reg_opcode=6 & (mod=0x3 & XmmReg2); imm8
 {
-	vexVVVV_XmmReg = vpsllw_avx( XmmReg2, imm8:1 );
+	local tmp:16 = vpsllw_avx( XmmReg2, imm8:1 );
+	vexVVVV_ZmmReg = zext(tmp);
 }
 
 # PSLLW/PSLLD/PSLLQ 4-433 PAGE 1553 LINE 80626
@@ -2367,9 +2369,10 @@ define pcodeop vpslld_avx ;
 }
 
 # PSLLW/PSLLD/PSLLQ 4-433 PAGE 1553 LINE 80629
-:VPSLLD vexVVVV_XmmReg, XmmReg2, imm8 is $(VEX_NDD) & $(VEX_L128) & $(VEX_PRE_66) & $(VEX_0F) & $(VEX_WIG) & vexVVVV_XmmReg; byte=0x72; reg_opcode=6 & (mod=0x3 & XmmReg2); imm8
+:VPSLLD vexVVVV_XmmReg, XmmReg2, imm8 is $(VEX_NDD) & $(VEX_L128) & $(VEX_PRE_66) & $(VEX_0F) & $(VEX_WIG) & vexVVVV_XmmReg & vexVVVV_ZmmReg; byte=0x72; reg_opcode=6 & (mod=0x3 & XmmReg2); imm8
 {
-	vexVVVV_XmmReg = vpslld_avx( XmmReg2, imm8:1 );
+	local tmp:16 = vpslld_avx( XmmReg2, imm8:1 );
+	vexVVVV_ZmmReg = zext(tmp);
 }
 
 # PSLLW/PSLLD/PSLLQ 4-433 PAGE 1553 LINE 80632
@@ -2381,9 +2384,10 @@ define pcodeop vpsllq_avx ;
 }
 
 # PSLLW/PSLLD/PSLLQ 4-433 PAGE 1553 LINE 80635
-:VPSLLQ vexVVVV_XmmReg, XmmReg2, imm8 is $(VEX_NDD) & $(VEX_L128) & $(VEX_PRE_66) & $(VEX_0F) & $(VEX_WIG) & vexVVVV_XmmReg; byte=0x73; reg_opcode=6 & (mod=0x3 & XmmReg2); imm8
+:VPSLLQ vexVVVV_XmmReg, XmmReg2, imm8 is $(VEX_NDD) & $(VEX_L128) & $(VEX_PRE_66) & $(VEX_0F) & $(VEX_WIG) & vexVVVV_XmmReg & vexVVVV_ZmmReg; byte=0x73; reg_opcode=6 & (mod=0x3 & XmmReg2); imm8
 {
-	vexVVVV_XmmReg = vpsllq_avx( XmmReg2, imm8:1 );
+	local tmp:16 = vpsllq_avx( XmmReg2, imm8:1 );
+	vexVVVV_ZmmReg = zext(tmp);
 }
 
 # PSRAW/PSRAD/PSRAQ 4-445 PAGE 1565 LINE 81305
@@ -2395,9 +2399,10 @@ define pcodeop vpsraw_avx ;
 }
 
 # PSRAW/PSRAD/PSRAQ 4-445 PAGE 1565 LINE 81308
-:VPSRAW vexVVVV_XmmReg, XmmReg2, imm8 is $(VEX_NDD) & $(VEX_L128) & $(VEX_PRE_66) & $(VEX_0F) & $(VEX_WIG) & vexVVVV_XmmReg; byte=0x71; reg_opcode=4 & (mod=0x3 & XmmReg2); imm8
+:VPSRAW vexVVVV_XmmReg, XmmReg2, imm8 is $(VEX_NDD) & $(VEX_L128) & $(VEX_PRE_66) & $(VEX_0F) & $(VEX_WIG) & vexVVVV_XmmReg & vexVVVV_ZmmReg; byte=0x71; reg_opcode=4 & (mod=0x3 & XmmReg2); imm8
 {
-	vexVVVV_XmmReg = vpsraw_avx( XmmReg2, imm8:1 );
+	local tmp:16 = vpsraw_avx( XmmReg2, imm8:1 );
+	vexVVVV_ZmmReg = zext(tmp);
 }
 
 # PSRAW/PSRAD/PSRAQ 4-445 PAGE 1565 LINE 81311
@@ -2409,16 +2414,18 @@ define pcodeop vpsrad_avx ;
 }
 
 # PSRAW/PSRAD/PSRAQ 4-445 PAGE 1565 LINE 81314
-:VPSRAD vexVVVV_XmmReg, XmmReg2, imm8 is $(VEX_NDD) & $(VEX_L128) & $(VEX_PRE_66) & $(VEX_0F) & $(VEX_WIG) & vexVVVV_XmmReg; byte=0x72; reg_opcode=4 & (mod=0x3 & XmmReg2); imm8
+:VPSRAD vexVVVV_XmmReg, XmmReg2, imm8 is $(VEX_NDD) & $(VEX_L128) & $(VEX_PRE_66) & $(VEX_0F) & $(VEX_WIG) & vexVVVV_XmmReg & vexVVVV_ZmmReg; byte=0x72; reg_opcode=4 & (mod=0x3 & XmmReg2); imm8
 {
-	vexVVVV_XmmReg = vpsrad_avx( XmmReg2, imm8:1 );
+	local tmp:16 = vpsrad_avx( XmmReg2, imm8:1 );
+	vexVVVV_ZmmReg = zext(tmp);
 }
 
 # PSRLDQ 4-455 PAGE 1575 LINE 81873
 define pcodeop vpsrldq_avx ;
-:VPSRLDQ vexVVVV_XmmReg, XmmReg2, imm8 is $(VEX_NDD) & $(VEX_L128) & $(VEX_PRE_66) & $(VEX_0F) & $(VEX_WIG) & vexVVVV_XmmReg; byte=0x73; reg_opcode=3 & (mod=0x3 & XmmReg2); imm8
+:VPSRLDQ vexVVVV_XmmReg, XmmReg2, imm8 is $(VEX_NDD) & $(VEX_L128) & $(VEX_PRE_66) & $(VEX_0F) & $(VEX_WIG) & vexVVVV_XmmReg & vexVVVV_ZmmReg; byte=0x73; reg_opcode=3 & (mod=0x3 & XmmReg2); imm8
 {
-	vexVVVV_XmmReg = vpsrldq_avx( XmmReg2, imm8:1 );
+	local tmp:16 = vpsrldq_avx( XmmReg2, imm8:1 );
+	vexVVVV_ZmmReg = zext(tmp);
 }
 
 # PSRLW/PSRLD/PSRLQ 4-457 PAGE 1577 LINE 82012
@@ -2430,9 +2437,10 @@ define pcodeop vpsrlw_avx ;
 }
 
 # PSRLW/PSRLD/PSRLQ 4-457 PAGE 1577 LINE 82015
-:VPSRLW vexVVVV_XmmReg, XmmReg2, imm8 is $(VEX_NDD) & $(VEX_L128) & $(VEX_PRE_66) & $(VEX_0F) & $(VEX_WIG) & vexVVVV_XmmReg; byte=0x71; reg_opcode=2 & (mod=0x3 & XmmReg2); imm8
+:VPSRLW vexVVVV_XmmReg, XmmReg2, imm8 is $(VEX_NDD) & $(VEX_L128) & $(VEX_PRE_66) & $(VEX_0F) & $(VEX_WIG) & vexVVVV_XmmReg & vexVVVV_ZmmReg; byte=0x71; reg_opcode=2 & (mod=0x3 & XmmReg2); imm8
 {
-	vexVVVV_XmmReg = vpsrlw_avx( XmmReg2, imm8:1 );
+	local tmp:16 = vpsrlw_avx( XmmReg2, imm8:1 );
+	vexVVVV_ZmmReg = zext(tmp);
 }
 
 # PSRLW/PSRLD/PSRLQ 4-457 PAGE 1577 LINE 82018
@@ -2444,9 +2452,10 @@ define pcodeop vpsrld_avx ;
 }
 
 # PSRLW/PSRLD/PSRLQ 4-457 PAGE 1577 LINE 82021
-:VPSRLD vexVVVV_XmmReg, XmmReg2, imm8 is $(VEX_NDD) & $(VEX_L128) & $(VEX_PRE_66) & $(VEX_0F) & $(VEX_WIG) & vexVVVV_XmmReg; byte=0x72; reg_opcode=2 & (mod=0x3 & XmmReg2); imm8
+:VPSRLD vexVVVV_XmmReg, XmmReg2, imm8 is $(VEX_NDD) & $(VEX_L128) & $(VEX_PRE_66) & $(VEX_0F) & $(VEX_WIG) & vexVVVV_XmmReg & vexVVVV_ZmmReg; byte=0x72; reg_opcode=2 & (mod=0x3 & XmmReg2); imm8
 {
-	vexVVVV_XmmReg = vpsrld_avx( XmmReg2, imm8:1 );
+	local tmp:16 = vpsrld_avx( XmmReg2, imm8:1 );
+	vexVVVV_ZmmReg = zext(tmp);
 }
 
 # PSRLW/PSRLD/PSRLQ 4-457 PAGE 1577 LINE 82024
@@ -2458,9 +2467,10 @@ define pcodeop vpsrlq_avx ;
 }
 
 # PSRLW/PSRLD/PSRLQ 4-457 PAGE 1577 LINE 82027
-:VPSRLQ vexVVVV_XmmReg, XmmReg2, imm8 is $(VEX_NDD) & $(VEX_L128) & $(VEX_PRE_66) & $(VEX_0F) & $(VEX_WIG) & vexVVVV_XmmReg; byte=0x73; reg_opcode=2 & (mod=0x3 & XmmReg2); imm8
+:VPSRLQ vexVVVV_XmmReg, XmmReg2, imm8 is $(VEX_NDD) & $(VEX_L128) & $(VEX_PRE_66) & $(VEX_0F) & $(VEX_WIG) & vexVVVV_XmmReg & vexVVVV_ZmmReg; byte=0x73; reg_opcode=2 & (mod=0x3 & XmmReg2); imm8
 {
-	vexVVVV_XmmReg = vpsrlq_avx( XmmReg2, imm8:1 );
+	local tmp:16 = vpsrlq_avx( XmmReg2, imm8:1 );
+	vexVVVV_ZmmReg = zext(tmp);
 }
 
 # PSUBB/PSUBW/PSUBD 4-469 PAGE 1589 LINE 82689
