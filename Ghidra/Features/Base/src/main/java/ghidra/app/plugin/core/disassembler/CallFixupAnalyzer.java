@@ -133,9 +133,14 @@ public class CallFixupAnalyzer extends AbstractAnalyzer {
 			}
 		}
 
-		// Identified the locations, now fix them.
-		//   Adding in any locations that have been protected from clearing for this analysis run
-		protectedLocs.add(analysisMgr.getProtectedLocations());
+		// The built-in repair cannot clear instructions when there are no repaired call sites.
+		// Keep supplying the full protected set to subclasses that may override flow repair.
+		Class<?> analyzerClass = getClass();
+		boolean builtInAnalyzer = analyzerClass == CallFixupAnalyzer.class ||
+			analyzerClass == CallFixupChangeAnalyzer.class;
+		if (!repairedCallLocations.isEmpty() || !builtInAnalyzer) {
+			protectedLocs.add(analysisMgr.getProtectedLocations());
+		}
 		repairDamage(program, repairedCallLocations, protectedLocs, monitor);
 		codeChangeSet.add(repairedCallLocations);
 
