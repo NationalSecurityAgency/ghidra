@@ -5210,11 +5210,31 @@ int4 ActionUnjustifiedParams::apply(Funcdata &data)
 	--iter2;
 	vn = *iter2;
 	if (vn->getSpace() != vdata.space) continue;
-	uintb offset = vn->getOffset() + vn->getSize()-1; // Last offset in varnode
-	if ((offset >= vdata.offset)&&(vn->getOffset()<vdata.offset)) { // If there is overlap that extends size
+	uintb vnend = vn->getOffset() + vn->getSize();
+	uintb endpoint = vdata.offset + vdata.size;
+	if ((vnend > vdata.offset) && ((vn->getOffset() < vdata.offset) || (vnend > endpoint))) {
 	  overlaps = true;
-	  uintb endpoint = vdata.offset + vdata.size;
-	  vdata.offset = vn->getOffset();
+	  if (vn->getOffset() < vdata.offset)
+	    vdata.offset = vn->getOffset();
+	  if (vnend > endpoint)
+	    endpoint = vnend;
+	  vdata.size = endpoint - vdata.offset;
+	}
+      }
+      iter2 = iter;
+      while(iter2 != enditer) {
+	vn = *iter2;
+	++iter2;
+	if (vn->getSpace() != vdata.space) continue;
+	uintb endpoint = vdata.offset + vdata.size;
+	if (vn->getOffset() >= endpoint) break;
+	uintb vnend = vn->getOffset() + vn->getSize();
+	if ((vnend > endpoint) || (vn->getOffset() < vdata.offset)) {
+	  overlaps = true;
+	  if (vn->getOffset() < vdata.offset)
+	    vdata.offset = vn->getOffset();
+	  if (vnend > endpoint)
+	    endpoint = vnend;
 	  vdata.size = endpoint - vdata.offset;
 	}
       }
@@ -5223,11 +5243,12 @@ int4 ActionUnjustifiedParams::apply(Funcdata &data)
       newcontainer = proto.unjustifiedInputParam(vdata.getAddr(),vdata.size,vdata);
     } while(newcontainer);
 
-    data.adjustInputVarnodes(vdata.getAddr(),vdata.size);
-    // Reset iterator because of additions and deletions
-    iter = data.beginDef(Varnode::input,vdata.getAddr());
-    enditer = data.endDef(Varnode::input);
-    count += 1;
+    if (data.adjustInputVarnodes(vdata.getAddr(),vdata.size)) {
+      // Reset iterator because of additions and deletions
+      iter = data.beginDef(Varnode::input,vdata.getAddr());
+      enditer = data.endDef(Varnode::input);
+      count += 1;
+    }
   }
   return 0;
 }
