@@ -670,6 +670,10 @@ uintb PcodeOp::getNZMaskLocal(bool cliploop) const
     }
     break;
   case CPUI_INT_DIV:
+    if (size > sizeof(uintb)) {
+      resmask = fullmask;	// Mask does not cover the most significant bits of the dividend
+      break;
+    }
     val = getIn(0)->getNZMask();
     resmask = coveringmask(val);
     if (getIn(1)->isConstant()) {
