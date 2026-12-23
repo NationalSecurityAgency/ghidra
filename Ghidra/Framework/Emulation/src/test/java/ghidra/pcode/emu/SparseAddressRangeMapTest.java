@@ -77,4 +77,58 @@ public class SparseAddressRangeMapTest {
 		assertTrue(map.hasEntry(addr(0x20), "Good bye!"::equals));
 		assertTrue(map.hasEntry(addr(0x100), "Good bye!"::equals));
 	}
+
+	@Test
+	public void testHasEntryRangeOverlap() {
+		SparseAddressRangeMap<String> map = new SparseAddressRangeMap<>();
+		map.put(range(4, 7), "read");
+		assertTrue(map.hasEntry(addr(0), 8, "read"::equals));
+		assertTrue(map.hasEntry(addr(3), 2, "read"::equals));
+		assertTrue(map.hasEntry(addr(7), 2, "read"::equals));
+		assertFalse(map.hasEntry(addr(0), 4, "read"::equals));
+		assertFalse(map.hasEntry(addr(8), 1, "read"::equals));
+		assertFalse(map.hasEntry(addr(0), 8, "write"::equals));
+	}
+
+	@Test
+	public void testHasEntryRangeSpansPages() {
+		SparseAddressRangeMap<String> map = new SparseAddressRangeMap<>();
+		map.put(range(0x1000, 0x1001), "write");
+		assertTrue(map.hasEntry(addr(0xfff), 2, "write"::equals));
+		assertFalse(map.hasEntry(addr(0xffe), 2, "write"::equals));
+		assertTrue(map.hasEntry(addr(0xfff), 0x1002, "write"::equals));
+	}
+
+	@Test
+	public void testHasEntryRangeAtEndOfSpace() {
+		SparseAddressRangeMap<String> map = new SparseAddressRangeMap<>();
+		map.put(range(0, 1), "read");
+		assertFalse(map.hasEntry(addr(-2), 4, "read"::equals));
+		map.put(range(-1, -1), "read");
+		assertTrue(map.hasEntry(addr(-2), 4, "read"::equals));
+	}
+
+	@Test
+	public void testHasEntryRangeSkipsNearerMiss() {
+		SparseAddressRangeMap<String> map = new SparseAddressRangeMap<>();
+		map.put(range(0x0, 0xff), "read");
+		map.put(range(0x10, 0x11), "write");
+		map.put(range(0x10, 0x13), "write");
+		assertTrue(map.hasEntry(addr(0x80), 2, "read"::equals));
+		assertTrue(map.hasEntry(addr(0x12), 1, "write"::equals));
+		assertTrue(map.hasEntry(addr(0x0f), 2, "write"::equals));
+		assertFalse(map.hasEntry(addr(0x0f), 2, "exec"::equals));
+		assertFalse(map.hasEntry(addr(0x14), 4, "write"::equals));
+	}
+
+	@Test
+	public void testHasEntryDuplicateMinima() {
+		SparseAddressRangeMap<String> map = new SparseAddressRangeMap<>();
+		map.put(range(30, 31), "short");
+		map.put(range(30, 40), "long");
+		assertTrue(map.hasEntry(addr(30), "short"::equals));
+		assertTrue(map.hasEntry(addr(30), "long"::equals));
+		assertTrue(map.hasEntry(addr(35), "long"::equals));
+		assertFalse(map.hasEntry(addr(35), "short"::equals));
+	}
 }
