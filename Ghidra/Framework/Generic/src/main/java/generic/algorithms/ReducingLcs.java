@@ -62,7 +62,8 @@ public abstract class ReducingLcs<I, T> extends Lcs<T> {
 		this.ySource = iy;
 
 		startn = getMatchCountFromStart();
-		endn = getMatchCountFromEnd();
+		// the shared end must not overlap the shared beginning in either input
+		endn = Math.min(getMatchCountFromEnd(), Math.min(lengthOf(ix), lengthOf(iy)) - startn);
 		int endx = getEnd(xSource);
 		int endy = getEnd(ySource);
 		this.x = reduce(ix, startn, endx);

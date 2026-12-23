@@ -65,6 +65,9 @@ public class ReducingLCSTest {
 		String x = "Line not modified";
 		String y = "Line modified";
 		compareStrings(x, y, y);
+
+		// the shared beginning and end of these overlap
+		compareStrings("caaab", "caab", "caab");
 	}
 
 	@Test
