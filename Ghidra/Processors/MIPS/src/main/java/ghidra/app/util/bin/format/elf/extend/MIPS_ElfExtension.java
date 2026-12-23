@@ -478,6 +478,9 @@ public class MIPS_ElfExtension extends ElfExtension {
 
 			Address gotBaseAddress =
 				program.getAddressFactory().getDefaultAddressSpace().getAddress(gotBaseOffset);
+			if (gotIndex >= getGotEntryLimit(elfLoadHelper, gotBaseAddress)) {
+				return;
+			}
 
 			// Need to apply adjusted address since fixupGot will re-adjust for image base shift
 			long imageShift = elfLoadHelper.getImageBaseWordAdjustmentOffset();
@@ -809,9 +812,10 @@ public class MIPS_ElfExtension extends ElfExtension {
 			int gotSymbolIndex = (int) dynamicTable.getDynamicValue(DT_MIPS_GOTSYM);
 
 			long imageShift = elfLoadHelper.getImageBaseWordAdjustmentOffset();
+			long gotEntryLimit = getGotEntryLimit(elfLoadHelper, gotBaseAddress);
 
 			// process local symbol got entries
-			for (int i = 0; i < gotLocalEntryCount; i++) {
+			for (int i = 0; i < gotLocalEntryCount && i < gotEntryLimit; i++) {
 				monitor.checkCancelled();
 				Address gotEntryAddr =
 					adjustTableEntryIfNonZero(gotBaseAddress, i, imageShift, elfLoadHelper);
@@ -823,7 +827,7 @@ public class MIPS_ElfExtension extends ElfExtension {
 
 			// process global/external symbol got entries
 			int gotIndex = gotLocalEntryCount;
-			for (int i = gotSymbolIndex; i < elfSymbols.length; i++) {
+			for (int i = gotSymbolIndex; i < elfSymbols.length && gotIndex < gotEntryLimit; i++) {
 				monitor.checkCancelled();
 				Address gotEntryAddr = adjustTableEntryIfNonZero(gotBaseAddress, gotIndex++,
 					imageShift, elfLoadHelper);
@@ -900,6 +904,19 @@ public class MIPS_ElfExtension extends ElfExtension {
 		catch (MemoryAccessException e) {
 			elfLoadHelper.log("Failed to adjust MIPS GOT: " + e.getMessage());
 		}
+	}
+
+	/**
+	 * IRIX multi-GOT executables have more DT_MIPS_LOCAL_GOTNO and DT_MIPS_GOTSYM entries than
+	 * the primary .got holds, so the walk must stop at the end of its memory block.
+	 */
+	private long getGotEntryLimit(ElfLoadHelper elfLoadHelper, Address gotBaseAddress) {
+		MemoryBlock block = elfLoadHelper.getProgram().getMemory().getBlock(gotBaseAddress);
+		if (block == null) {
+			return 0;
+		}
+		int entrySize = elfLoadHelper.getElfHeader().is64Bit() ? 8 : 4;
+		return (block.getEnd().subtract(gotBaseAddress) + 1) / entrySize;
 	}
 
 	private Address adjustTableEntryIfNonZero(Address tableBaseAddr, int entryIndex,
