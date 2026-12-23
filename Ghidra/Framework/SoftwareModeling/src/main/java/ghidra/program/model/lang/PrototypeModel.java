@@ -20,6 +20,7 @@ import static ghidra.program.model.pcode.ElementId.*;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Objects;
 
 import ghidra.program.database.SpecExtension;
 import ghidra.program.model.address.*;
@@ -59,8 +60,8 @@ public class PrototypeModel {
 	private InputListType inputListType = InputListType.STANDARD;
 	private boolean hasThis;		// Convention has a this (auto-parameter)
 	private boolean isConstruct;		// Convention is used for object construction
-	private boolean hasUponEntry;	// Does this have an uponentry injection
-	private boolean hasUponReturn;	// Does this have an uponreturn injection
+	private String uponEntryOwner;	// Prototype owning the entry injection, if any
+	private String uponReturnOwner;	// Prototype owning the return injection, if any
 
 	/**
 	 * Create a named alias of another PrototypeModel.
@@ -94,8 +95,8 @@ public class PrototypeModel {
 		paramRange = new AddressSet(model.paramRange);
 		hasThis = model.hasThis || name.equals(CompilerSpec.CALLING_CONVENTION_thiscall);
 		isConstruct = model.isConstruct;
-		hasUponEntry = model.hasUponEntry;
-		hasUponReturn = model.hasUponReturn;
+		uponEntryOwner = model.uponEntryOwner;
+		uponReturnOwner = model.uponReturnOwner;
 	}
 
 	public PrototypeModel() {
@@ -116,8 +117,6 @@ public class PrototypeModel {
 		paramRange = null;
 		hasThis = false;
 		isConstruct = false;
-		hasUponEntry = false;
-		hasUponReturn = false;
 	}
 
 	/**
@@ -251,7 +250,7 @@ public class PrototypeModel {
 	 * @return true if this model uses p-code injections
 	 */
 	public boolean hasInjection() {
-		return hasUponEntry || hasUponReturn;
+		return uponEntryOwner != null || uponReturnOwner != null;
 	}
 
 	/**
@@ -546,11 +545,8 @@ public class PrototypeModel {
 		for (SharedAction action : sharedActions) {
 			action.encode(encoder);
 		}
-		if (hasUponEntry || hasUponReturn) {
-			InjectPayload payload =
-				injectLibrary.getPayload(InjectPayload.CALLMECHANISM_TYPE, getInjectName());
-			payload.encode(encoder);
-		}
+		encodeInjection(encoder, injectLibrary, uponEntryOwner, "uponentry");
+		encodeInjection(encoder, injectLibrary, uponReturnOwner, "uponreturn");
 		if (unaffected != null) {
 			encoder.openElement(ELEM_UNAFFECTED);
 			encodeVarnodes(encoder, unaffected);
@@ -672,11 +668,67 @@ public class PrototypeModel {
 		return addressSet;
 	}
 
-	protected String getInjectName() {
-		if (hasUponEntry) {
-			return name + "@@inject_uponentry";
+	private static String injectionName(String owner, String phase) {
+		return owner + "@@inject_" + phase;
+	}
+
+	private void encodeInjection(Encoder encoder, PcodeInjectLibrary library, String owner,
+			String phase) throws IOException {
+		if (owner == null) {
+			return;
 		}
-		return name + "@@inject_uponreturn";
+		if (name.equals(owner)) {
+			library.getPayload(InjectPayload.CALLMECHANISM_TYPE, injectionName(owner, phase))
+					.encode(encoder);
+			return;
+		}
+		encoder.openElement(ELEM_INJECT);
+		encoder.writeString(ATTRIB_NAME, owner);
+		encoder.writeString(ATTRIB_TYPE, phase);
+		encoder.closeElement(ELEM_INJECT);
+	}
+
+	void removeOwnedMechanismPayloads(PcodeInjectLibrary library) {
+		if (name.equals(uponEntryOwner)) {
+			library.removeMechanismPayload(injectionName(name, "uponentry"));
+		}
+		if (name.equals(uponReturnOwner)) {
+			library.removeMechanismPayload(injectionName(name, "uponreturn"));
+		}
+	}
+
+	private void restoreInjection(XmlPullParser parser, CompilerSpec cspec, boolean reference)
+			throws XmlParseException {
+		XmlElement element = parser.peek();
+		String phase = element.getAttribute(reference ? ATTRIB_TYPE.name() : ATTRIB_INJECT.name());
+		boolean entry = "uponentry".equals(phase);
+		if (!entry && !"uponreturn".equals(phase)) {
+			throw new XmlParseException("Unknown call mechanism phase: " + phase);
+		}
+		if ((entry ? uponEntryOwner : uponReturnOwner) != null) {
+			throw new XmlParseException("Multiple call mechanisms for " + phase + " in " + name);
+		}
+		PcodeInjectLibrary library = cspec.getPcodeInjectLibrary();
+		String owner = name;
+		if (reference) {
+			owner = element.getAttribute(ATTRIB_NAME.name());
+			if (owner == null || library.getPayload(InjectPayload.CALLMECHANISM_TYPE,
+				injectionName(owner, phase)) == null) {
+				throw new XmlParseException("Unknown " + phase + " call mechanism in " + owner);
+			}
+			parser.end(parser.start());
+		}
+		else {
+			String source = "Compiler spec=" + cspec.getCompilerSpecID().getIdAsString();
+			library.restoreXmlInject(source, injectionName(owner, phase),
+				InjectPayload.CALLMECHANISM_TYPE, parser);
+		}
+		if (entry) {
+			uponEntryOwner = owner;
+		}
+		else {
+			uponReturnOwner = owner;
+		}
 	}
 
 	/**
@@ -688,6 +740,8 @@ public class PrototypeModel {
 	public void restoreXml(XmlPullParser parser, CompilerSpec cspec) throws XmlParseException {
 		inputParams = null;
 		outputParams = null;
+		uponEntryOwner = null;
+		uponReturnOwner = null;
 		XmlElement protoElement = parser.start();
 		name = protoElement.getAttribute(ATTRIB_NAME.name());
 		if (!SpecExtension.isValidFormalName(name)) {
@@ -728,17 +782,10 @@ public class PrototypeModel {
 				outputParams.restoreXml(parser, cspec);
 			}
 			else if (elName.equals(ELEM_PCODE.name())) {
-				XmlElement el = parser.peek();
-				String source = "Compiler spec=" + cspec.getCompilerSpecID().getIdAsString();
-				if (el.getAttribute(ATTRIB_INJECT.name()).equals("uponentry")) {
-					hasUponEntry = true;
-				}
-				else {
-					hasUponReturn = true;
-				}
-				cspec.getPcodeInjectLibrary()
-						.restoreXmlInject(source, getInjectName(), InjectPayload.CALLMECHANISM_TYPE,
-							parser);
+				restoreInjection(parser, cspec, false);
+			}
+			else if (elName.equals(ELEM_INJECT.name())) {
+				restoreInjection(parser, cspec, true);
 			}
 			else if (elName.equals(ELEM_UNAFFECTED.name())) {
 				unaffected = readVarnodes(parser, cspec);
@@ -849,7 +896,8 @@ public class PrototypeModel {
 		if (hasThis != obj.hasThis || isConstruct != obj.isConstruct) {
 			return false;
 		}
-		if (hasUponEntry != obj.hasUponEntry || hasUponReturn != obj.hasUponReturn) {
+		if (!Objects.equals(uponEntryOwner, obj.uponEntryOwner) ||
+			!Objects.equals(uponReturnOwner, obj.uponReturnOwner)) {
 			return false;
 		}
 		if (inputListType != obj.inputListType) {
