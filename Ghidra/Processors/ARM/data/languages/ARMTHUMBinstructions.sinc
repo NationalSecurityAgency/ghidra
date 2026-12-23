@@ -516,6 +516,9 @@ ThumbExpandImm12: "#"^imm32           is   immed12_i=1 ; immed12_imm3 & thc0707 
 
 thLsbImm: "#"^lsb	is imm3_shft & imm2_shft [ lsb= (imm3_shft<<2) | imm2_shft; ] { tmp:4 = lsb; export tmp; }
 thMsbImm: "#"^thc0004	is thc0004 { tmp:4 = thc0004; export tmp; }
+# SSAT and SSAT16 encode the saturation position minus one
+thSSatImm5: "#"^satimm	is thc0004 [ satimm = thc0004 + 1; ] { export *[const]:2 satimm; }
+thSSatImm4: "#"^satimm	is thc0003 [ satimm = thc0003 + 1; ] { export *[const]:2 satimm; }
 thWidthMinus1: "#"^width	is thc0004 [ width = thc0004 + 1; ] { tmp:4 = thc0004; export tmp; }
 thBitWidth: "#"^w	is imm3_shft & imm2_shft & thc0004	[ w = thc0004 - ((imm3_shft<<2) | imm2_shft) + 1; ]  { tmp:4 = w; export tmp; }
 
@@ -4236,34 +4239,37 @@ th2_shift0: ",lsl "^thLsbImm is imm3_shft & imm2_shft & thLsbImm { }
 th2_shift1: ",asr "^thLsbImm is imm3_shft & imm2_shft & thLsbImm { }
 th2_shift1: ",asr #32" is imm3_shft=0x0 & imm2_shft=0x0 { }
 
-:ssat Rt0811, thMsbImm, part2Rd0003^th2_shift0 is
-        TMode=1 & part2op=0x1e & part2S=0x0 & part2cond=0xc & part2c0505=0x0 & part2c0404=0x0 & part2Rd0003 ;
-        thc1515=0x0 & Rt0811 & thc0505=0x0 & th2_shift0 & thMsbImm & thLsbImm
+:ssat^ItCond Rt0811, thSSatImm5, part2Rd0003^th2_shift0 is
+        TMode=1 & ItCond & part2op=0x1e & part2S=0x0 & part2cond=0xc & part2c0505=0x0 & part2c0404=0x0 & part2Rd0003 ;
+        thc1515=0x0 & Rt0811 & thc0505=0x0 & th2_shift0 & thSSatImm5 & thLsbImm
 {
+        build ItCond;
         # Shift bit is 0
         tmpRn:4 = part2Rd0003 << thLsbImm;
-        tmp:4 = SignedSaturate(tmpRn, thMsbImm);
-        Q = SignedDoesSaturate(tmpRn, thMsbImm);
+        tmp:4 = SignedSaturate(tmpRn, thSSatImm5);
+        Q = SignedDoesSaturate(tmpRn, thSSatImm5);
         Rt0811 = tmp;
 }
 
-:ssat Rt0811, thMsbImm, part2Rd0003^th2_shift1 is
-        TMode=1 & part2op=0x1e & part2S=0x0 & part2cond=0xc & part2c0505=0x1 & part2c0404=0x0 & part2Rd0003;
-        thc1515=0x0 & Rt0811 & thc0505=0x0 & th2_shift1 & thMsbImm & thLsbImm
+:ssat^ItCond Rt0811, thSSatImm5, part2Rd0003^th2_shift1 is
+        TMode=1 & ItCond & part2op=0x1e & part2S=0x0 & part2cond=0xc & part2c0505=0x1 & part2c0404=0x0 & part2Rd0003;
+        thc1515=0x0 & Rt0811 & thc0505=0x0 & th2_shift1 & thSSatImm5 & thLsbImm
 {
+        build ItCond;
         # Shift bit is 1
         tmpRn:4 = part2Rd0003 s>> thLsbImm;
-        tmp:4 = SignedSaturate(tmpRn, thMsbImm);
-        Q = SignedDoesSaturate(tmpRn, thMsbImm);
+        tmp:4 = SignedSaturate(tmpRn, thSSatImm5);
+        Q = SignedDoesSaturate(tmpRn, thSSatImm5);
         Rt0811 = tmp;
 }
 
-:ssat16 Rt0811, Immed4, part2Rd0003 is
-        TMode=1 & part2op=0x1e & part2S=0x0 & part2cond=0xc & part2c0505=0x1 & part2c0404=0x0 & part2Rd0003;
-        op12=0x0 & Rt0811 & thc0407=0x0 & Immed4
+:ssat16^ItCond Rt0811, thSSatImm4, part2Rd0003 is
+        TMode=1 & ItCond & part2op=0x1e & part2S=0x0 & part2cond=0xc & part2c0505=0x1 & part2c0404=0x0 & part2Rd0003;
+        op12=0x0 & Rt0811 & thc0407=0x0 & thSSatImm4
 {
-        tmp:4 = SignedSaturate(part2Rd0003, Immed4);
-        Q = SignedDoesSaturate(part2Rd0003, Immed4);
+        build ItCond;
+        tmp:4 = SignedSaturate(part2Rd0003, thSSatImm4);
+        Q = SignedDoesSaturate(part2Rd0003, thSSatImm4);
         Rt0811 = tmp;
 }
 
@@ -5197,10 +5203,11 @@ Pcrel: [pc,Rm0003]  is Rm0003 & thc0404=1 & pc
 
 # usat and ussat16 were defined elsewhere and moved here to preserve sort order
 
-:usat Rt0811, thMsbImm, part2Rd0003^th2_shift0 is
-        TMode=1 & part2op=0x1e & part2S=0x0 & part2cond=0xe & part2c0505=0x0 & part2c0404=0x0 & part2Rd0003 ;
+:usat^ItCond Rt0811, thMsbImm, part2Rd0003^th2_shift0 is
+        TMode=1 & ItCond & part2op=0x1e & part2S=0x0 & part2cond=0xe & part2c0505=0x0 & part2c0404=0x0 & part2Rd0003 ;
         thc1515=0x0 & Rt0811 & thc0505=0x0 & th2_shift0 & thMsbImm & thLsbImm
 {
+        build ItCond;
         # Shift bit is 0
 	tmpRn:4 = part2Rd0003 << thLsbImm;
         tmp:4 = UnsignedSaturate(tmpRn, thMsbImm);
@@ -5208,10 +5215,11 @@ Pcrel: [pc,Rm0003]  is Rm0003 & thc0404=1 & pc
         Rt0811 = tmp;
 }
 
-:usat Rt0811, thMsbImm, part2Rd0003^th2_shift1 is
-        TMode=1 & part2op=0x1e & part2S=0x0 & part2cond=0xe & part2c0505=0x1 & part2c0404=0x0 & part2Rd0003 ;
+:usat^ItCond Rt0811, thMsbImm, part2Rd0003^th2_shift1 is
+        TMode=1 & ItCond & part2op=0x1e & part2S=0x0 & part2cond=0xe & part2c0505=0x1 & part2c0404=0x0 & part2Rd0003 ;
         thc1515=0x0 & Rt0811 & thc0505=0x0 & th2_shift1 & thMsbImm & thLsbImm
 {
+        build ItCond;
         # Shift bit is 1
         tmpRn:4 = part2Rd0003 s>> thLsbImm;
         tmp:4 = UnsignedSaturate(tmpRn, thMsbImm);
@@ -5219,10 +5227,11 @@ Pcrel: [pc,Rm0003]  is Rm0003 & thc0404=1 & pc
         Rt0811 = tmp;
 }
 
-:usat16 Rt0811, Immed4, part2Rd0003 is
-        TMode=1 & part2op=0x1e & part2S=0x0 & part2cond=0xe & part2c0505=0x1 & part2c0404=0x0 & part2Rd0003 ;
+:usat16^ItCond Rt0811, Immed4, part2Rd0003 is
+        TMode=1 & ItCond & part2op=0x1e & part2S=0x0 & part2cond=0xe & part2c0505=0x1 & part2c0404=0x0 & part2Rd0003 ;
         op12=0x0 & Rt0811 & thc0407=0x0 & Immed4
 {
+        build ItCond;
         tmp:4 = UnsignedSaturate(part2Rd0003, Immed4);
         Q = UnsignedDoesSaturate(part2Rd0003, Immed4);
         Rt0811 = tmp;
