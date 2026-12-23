@@ -34,6 +34,19 @@ project.ext.PLATFORMS = [
 	[name: "openbsd_arm_64", os: "openbsd", arch: "arm64"]
 ]
 
+/****************************************************************************
+ * The properties and methods defined here are accessed through rootProject.
+ * In a distribution there is no root build.gradle to apply this script, so it
+ * gets applied by the individual native projects.  When that happens, apply it
+ * to the root project (once) instead.
+ ****************************************************************************/
+if (project != rootProject) {
+	if (!rootProject.ext.has("PLATFORMS")) {
+		rootProject.apply from: buildscript.sourceFile
+	}
+	return
+}
+
 /*********************************************************************************
  * Returns the local platform name.
  *********************************************************************************/
