@@ -282,7 +282,7 @@ task deleteTestTempAndReportDirs() {
 /*********************************************************************************
  * Initialize test task
  *********************************************************************************/
-def initTestJVM(Task task, String rootDirName) {
+def initTestJVM(Task task, String rootDirName, boolean isIntegrationTest) {
 
 	def testTempDir = file(rootTestDir).getAbsolutePath()
 	def testReportDir = file(reportDir).getAbsolutePath()
@@ -335,7 +335,6 @@ def initTestJVM(Task task, String rootDirName) {
 			'-Duser.country=US',
 			'-Duser.language=en',
 			'-Djdk.attach.allowAttachSelf',
-			'-XX:TieredStopAtLevel=1',
 			
 			// Allow illegal reflective accesses
 			'--add-opens=java.base/java.util.concurrent=ALL-UNNAMED',
@@ -352,9 +351,13 @@ def initTestJVM(Task task, String rootDirName) {
 			// Note: this following arg is needed to enable remote debug.
 			//'-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:' + debugPort,
 			
-			// Note: these args are used to speed-up the tests, but are not safe for production code
-			// -noverify and -XX:TieredStopAtLevel=1
 		]
+		
+		if (!isIntegrationTest) {
+			// Limit JIT compilation to C1 to reduce JVM startup cost. Integration tests are longer
+			// running, so they benefit from full C2 optimization.
+			args << '-XX:TieredStopAtLevel=1'
+		}
 		
 		if (hasApiProjectDependency(project, ":FileSystem")) {
 			// If project has a FileSystem dependency we must assume there may be a
@@ -468,7 +471,7 @@ def createTestTask(Project subproject, String testType, String bucketName, int t
 		
 		maxParallelForks = numMaxParallelForks
 
-		initTestJVM(t, testRootDirName)
+		initTestJVM(t, testRootDirName, testType == "integrationTest")
 		rootProject.tasks['parallelCombinedTestReport'].reportOn t
 
 		// include classes in task up to the maxParallelForks value
