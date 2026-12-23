@@ -13,5 +13,7 @@ data/languages/hexagon_hvx.sinc||GHIDRA||||END|
 data/languages/hexagon_hvx2.sinc||GHIDRA||||END|
 data/languages/hexagon_left.sinc||GHIDRA||||END|
 data/languages/hexagon_right.sinc||GHIDRA||||END|
+data/languages/old/hexagonV2.lang||GHIDRA||||END|
+data/languages/old/hexagonV2_3.trans||GHIDRA||||END|
 data/patterns/Hexagon_patterns.xml||GHIDRA||||END|
 data/patterns/patternconstraints.xml||GHIDRA||||END|
