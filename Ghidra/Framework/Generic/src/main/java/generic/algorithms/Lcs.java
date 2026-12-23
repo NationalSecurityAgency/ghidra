@@ -125,7 +125,7 @@ public abstract class Lcs<T> {
 	 * @return true if too big
 	 */
 	private boolean tooBig() {
-		return lengthOfX() * lengthOfY() > sizeLimit;
+		return (long) lengthOfX() * lengthOfY() > sizeLimit;
 	}
 
 	/**

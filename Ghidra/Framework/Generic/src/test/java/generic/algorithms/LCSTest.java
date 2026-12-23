@@ -66,6 +66,10 @@ public class LCSTest extends AbstractGenericTest {
 		slcs.setSizeLimit(10);
 		List<Character> actual = slcs.getLcs();
 		assertTrue(actual.isEmpty());
+
+		// 65536 * 65536 overflows an int to 0
+		String huge = "a".repeat(65536);
+		assertTrue(new StringLcs(huge, huge).getLcs().isEmpty());
 	}
 
 	private void compareStrings(String x, String y, String expected) {
