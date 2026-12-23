@@ -1396,8 +1396,14 @@ def put_threads() -> None:
         tobj.set_value('TID', tid)
         tidstr = ('0x{:x}' if radix ==
                   16 else '0{:o}' if radix == 8 else '{}').format(tid)
-        tobj.set_value('_short_display', f'[{inf.num}.{t.num}:{tidstr}]')
-        tobj.set_value('_display', compute_thread_display(t))
+        short_display = f'[{inf.num}.{t.num}:{tidstr}]'
+        tobj.set_value('_short_display', short_display)
+        try:
+            display = compute_thread_display(t)
+        except gdb.error:
+            # During attach, GDB may reject 'info thread' while a thread is running.
+            display = short_display
+        tobj.set_value('_display', display)
         tobj.insert()
         stackobj = trace.create_object(tpath+".Stack")
         stackobj.insert()
