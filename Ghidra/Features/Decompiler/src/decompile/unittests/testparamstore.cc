@@ -216,6 +216,48 @@ bool ParamStoreEnvironment::comparePiece(const VarnodeData &vData,ParameterPiece
   return true;
 }
 
+TEST(paramstore_pascal16) {
+  const string arch("x86:LE:16:Protected Mode:default");
+  ProtoModel *nearModel = theEnviron.getModel(arch,"__pascal16near");
+  ProtoModel *farModel = theEnviron.getModel(arch,"__pascal16far");
+  ASSERT(nearModel != (ProtoModel *)0);
+  ASSERT(farModel != (ProtoModel *)0);
+  ASSERT(theEnviron.test(nearModel,"void func(int2,int4);","void,stack6:2,stack2:4"));
+  ASSERT(theEnviron.test(farModel,"void func(int2,int4);","void,stack8:2,stack4:4"));
+
+  for(ProtoModel *model : {nearModel, farModel}) {
+    AddrSpace *stack = model->getArch()->getStackSpace();
+    uintb start = model == nearModel ? 2 : 4;
+    ParamActive active(false);
+    active.registerTrial(Address(stack,start),4);
+    active.registerTrial(Address(stack,start+4),2);
+    active.getTrial(0).markActive();
+    active.getTrial(1).markActive();
+    model->deriveInputMap(&active);
+    ASSERT(active.getNumUsed() == 2);
+    ASSERT(active.getTrial(0).getAddress().getOffset() == start+4);
+    ASSERT(active.getTrial(1).getAddress().getOffset() == start);
+  }
+}
+
+TEST(paramstore_pascal16_hidden_return) {
+  ProtoModel *model = theEnviron.getModel("x86:LE:16:Protected Mode:default","__thiscallpascal16far");
+  ASSERT(model != (ProtoModel *)0);
+  theEnviron.parseType(model,"struct pascal_return { int4 a; int4 b; };");
+  istringstream signature("pascal_return func(int4 self,int2 first,int4 second);");
+  PrototypePieces pieces;
+  parse_protopieces(pieces,signature,model->getArch());
+  pieces.model = model;
+  vector<ParameterPieces> storage;
+  model->assignParameterStorage(pieces,storage,false);
+  ASSERT(storage.size() == 5);
+  ASSERT((storage[1].flags & ParameterPieces::hiddenretparm) != 0);
+  ASSERT(storage[1].addr.getSpace() == model->getArch()->getStackSpace());
+  ASSERT(storage[1].addr.getOffset() >= storage[2].addr.getOffset() + storage[2].type->getSize());
+  ASSERT(storage[1].type->getSize() == 4);
+  ASSERT((storage[2].flags & ParameterPieces::isthis) != 0);
+}
+
 TEST(paramstore_x64) {
   ProtoModel *model = theEnviron.getModel("x86:LE:64:default:gcc","__stdcall");
   ASSERT(theEnviron.test(model,"void func(int4,int4);","void,EDI,ESI"));
