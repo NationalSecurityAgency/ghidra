@@ -2345,6 +2345,27 @@ macro fucompe(val1, val2) {
 :^instruction is $(LONGMODE_ON) & instrPhase=0 & over=0x66 & opsize=2; instruction   [ opsize=0; mandover=mandover $xor 1; ] {} # Operand size override
 :^instruction is $(LONGMODE_ON) & instrPhase=0 & over=0x67 & addrsize=2; instruction [ addrsize=1; ] {} # Address size override
 
+# A legacy prefix following REX cancels its effects. Recover the previous
+# operand size from the 66 flag before resuming the legacy prefix scan.
+@define CANCEL_REX "instrPhase=0; rexprefix=0; rexWRXBprefix=0; opsize=1-prefix_66;"
+:^instruction is $(LONGMODE_ON) & rexprefix=1 & over=0x2e; instruction [ $(CANCEL_REX) segover=1; ] {}
+:^instruction is $(LONGMODE_ON) & rexprefix=1 & over=0x36; instruction [ $(CANCEL_REX) segover=2; ] {}
+:^instruction is $(LONGMODE_ON) & rexprefix=1 & over=0x3e; instruction [ $(CANCEL_REX) segover=3; ] {}
+:^instruction is $(LONGMODE_ON) & rexprefix=1 & over=0x26; instruction [ $(CANCEL_REX) segover=4; ] {}
+:^instruction is $(LONGMODE_ON) & rexprefix=1 & over=0x64; instruction [ $(CANCEL_REX) segover=5; ] {}
+:^instruction is $(LONGMODE_ON) & rexprefix=1 & over=0x65; instruction [ $(CANCEL_REX) segover=6; ] {}
+:^instruction is $(LONGMODE_ON) & rexprefix=1 & over=0x66; instruction [ $(CANCEL_REX) opsize=prefix_66; prefix_66=1-prefix_66; ] {}
+:^instruction is $(LONGMODE_ON) & rexprefix=1 & over=0x67; instruction [ $(CANCEL_REX) addrsize=3-addrsize; ] {}
+:^instruction is $(LONGMODE_ON) & rexprefix=1 & over=0xf2; instruction [ $(CANCEL_REX) repneprefx=1; repprefx=0; ] {}
+:^instruction is $(LONGMODE_ON) & rexprefix=1 & over=0xf3; instruction [ $(CANCEL_REX) repneprefx=0; repprefx=1; ] {}
+:^instruction is $(LONGMODE_ON) & rexprefix=1 & over=0xf0; instruction [ $(CANCEL_REX) lockprefx=1; ] {}
+
+# Only the final REX contributes register extensions and operand size.
+:^instruction is $(LONGMODE_ON) & rexprefix=1 & row=0x4 & rexw=0 & rexr & rexx & rexb; instruction
+    [ opsize=1-prefix_66; rexWprefix=0; rexRprefix=rexr; rexXprefix=rexx; rexBprefix=rexb; ] {}
+:^instruction is $(LONGMODE_ON) & rexprefix=1 & row=0x4 & rexw=1 & rexr & rexx & rexb; instruction
+    [ opsize=2; rexWprefix=1; rexRprefix=rexr; rexXprefix=rexx; rexBprefix=rexb; ] {}
+
 :^instruction is $(LONGMODE_ON) & instrPhase=0 &            row=0x4 & rexw=0 & rexr & rexx & rexb;  instruction [ instrPhase=1; rexprefix=1; opsize=1; rexWprefix=0; rexRprefix=rexr; rexXprefix=rexx; rexBprefix=rexb; ] {}
 :^instruction is $(LONGMODE_ON) & instrPhase=0 &            row=0x4 & rexw=1 & rexr & rexx & rexb;  instruction [ instrPhase=1; rexprefix=1; opsize=2; rexWprefix=1; rexRprefix=rexr; rexXprefix=rexx; rexBprefix=rexb; ] {}
 :^instruction is $(LONGMODE_ON) & instrPhase=0 & opsize=0 & row=0x4 & rexw=0 & rexr & rexx & rexb;  instruction [ instrPhase=1; rexprefix=1; opsize=0; rexWprefix=0; rexRprefix=rexr; rexXprefix=rexx; rexBprefix=rexb; ] {}
