@@ -838,6 +838,33 @@ public class SymbolicPropogator {
 	}
 
 	/**
+	 * Discard the flow for a computed jump reference if one is already waiting on the context
+	 * stack.  The last flow pushed is followed first, and a source and destination is only followed
+	 * once, so the older flow would be skipped anyway.  Its saved context state would stay in
+	 * memory until then, which adds up in a loop around a large switch.
+	 * 
+	 * @param contextStack context state stack
+	 * @param vContext varnode context
+	 * @param flowRef reference that is about to be pushed as a new flow
+	 */
+	private void discardWaitingFlow(Stack<SavedFlowState> contextStack, VarnodeContext vContext,
+			Reference flowRef) {
+		if (getFunctionAt(flowRef.getToAddress()) != null) {
+			return; // may be handled as a call, which is done for each flow
+		}
+		for (int i = contextStack.size() - 1; i >= 0; i--) {
+			SavedFlowState flow = contextStack.get(i);
+			if (flow.flowType == FlowType.UNCONDITIONAL_JUMP &&
+				flow.destination.equals(flowRef.getToAddress()) &&
+				flow.source.equals(flowRef.getFromAddress())) {
+				contextStack.remove(i);
+				vContext.discardMemState(contextStack.size() - i);
+				return;
+			}
+		}
+	}
+
+	/**
 	 * Apply pcode from an instruction to current varnode context.
 	 * Following a flow will push a new context state based on the current context state onto the contextStack
 	 * 
@@ -986,6 +1013,7 @@ public class SymbolicPropogator {
 						for (Reference flowRef : flowRefs) {
 							RefType referenceType = flowRef.getReferenceType();
 							if (referenceType.isComputed() && referenceType.isJump()) {
+								discardWaitingFlow(contextStack, vContext, flowRef);
 								contextStack.push(new SavedFlowState(vContext,
 									FlowType.UNCONDITIONAL_JUMP, flowRef.getFromAddress(),
 									flowRef.getToAddress(), continueAfterHittingFlow));
