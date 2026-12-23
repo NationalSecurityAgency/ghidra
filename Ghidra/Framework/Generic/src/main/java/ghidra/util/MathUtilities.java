@@ -34,18 +34,7 @@ public class MathUtilities {
 		if (denominator < 0) {
 			throw new IllegalArgumentException("denomintor too big");
 		}
-		if (numerator >= 0) {
-			return numerator / denominator;
-		}
-		// handle negative numerator value
-		long numeratorDiv2 = numerator >>> 1;
-		long result = (numeratorDiv2 / denominator) << 1;
-		long remainder = (numeratorDiv2 % denominator) << 1;
-		remainder += (numerator & 1);
-		if (remainder >= denominator) {
-			++result;
-		}
-		return result;
+		return Long.divideUnsigned(numerator, denominator);
 	}
 
 	/**
@@ -60,14 +49,7 @@ public class MathUtilities {
 		if (denominator < 0) {
 			throw new IllegalArgumentException("denomintor too big");
 		}
-		if (numerator >= 0) {
-			return numerator % denominator;
-		}
-		// handle negative numerator value
-		long numeratorDiv2 = numerator >>> 1;
-		long remainder = (numeratorDiv2 % denominator) << 1;
-		remainder += (numerator & 1);
-		return remainder % denominator;
+		return Long.remainderUnsigned(numerator, denominator);
 	}
 
 	/**
