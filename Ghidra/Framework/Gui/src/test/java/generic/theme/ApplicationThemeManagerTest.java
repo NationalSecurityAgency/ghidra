@@ -22,6 +22,7 @@ import java.awt.Color;
 import java.awt.Font;
 import java.net.URL;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import javax.swing.*;
 import javax.swing.plaf.UIResource;
@@ -307,6 +308,44 @@ public class ApplicationThemeManagerTest {
 		expected.load(defaultValues);
 		expected.load(darkDefaultValues);
 		assertEquals(expected, themeManager.getApplicationDarkDefaults());
+	}
+
+	@Test
+	public void testSetThemeWithWindowThatFailsToUpdate() {
+		AtomicBoolean fail = new AtomicBoolean();
+		AtomicBoolean updated = new AtomicBoolean();
+		JFrame badFrame = new JFrame();
+		JFrame goodFrame = new JFrame();
+		try {
+			badFrame.add(new JLabel() {
+				@Override
+				public void updateUI() {
+					if (fail != null && fail.get()) {
+						throw new NullPointerException("Test exception");
+					}
+					super.updateUI();
+				}
+			});
+			goodFrame.add(new JLabel() {
+				@Override
+				public void updateUI() {
+					super.updateUI();
+					if (updated != null) {
+						updated.set(true);
+					}
+				}
+			});
+
+			fail.set(true);
+			updated.set(false);
+			themeManager.setTheme(METAL_THEME);
+			assertTrue("Window after the failing window was not updated", updated.get());
+		}
+		finally {
+			fail.set(false);
+			badFrame.dispose();
+			goodFrame.dispose();
+		}
 	}
 
 	@Test
