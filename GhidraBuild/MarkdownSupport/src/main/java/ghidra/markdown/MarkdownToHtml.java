@@ -52,6 +52,8 @@ public class MarkdownToHtml {
 			throw new Exception("First argument doesn't not end with .md");
 		}
 
+		File inFile = new File(args[0]).getCanonicalFile();
+
 		// Setup the CommonMark Library with the needed extension libraries
 		List<Extension> extensions = List.of(HeadingAnchorExtension.create(),
 			FootnotesExtension.create(), TablesExtension.create());
@@ -61,11 +63,10 @@ public class MarkdownToHtml {
 				.attributeProviderFactory(new TableAttributeProvider())
 				.attributeProviderFactory(new HeadingAttributeProvider())
 				.attributeProviderFactory(new CodeAttributeProvider())
-				.attributeProviderFactory(new LinkAttributeProvider())
+				.attributeProviderFactory(context -> new LinkAttributeProvider(inFile))
 				.build();
 
 		// Create output directory (if necessary)
-		File inFile = new File(args[0]).getCanonicalFile();
 		File outFile = new File(args[1]).getCanonicalFile();
 		if (!outFile.getParentFile().isDirectory() && !outFile.getParentFile().mkdirs()) {
 			throw new Exception("Failed to create: " + outFile.getParent());
@@ -165,12 +166,12 @@ public class MarkdownToHtml {
 	/**
 	 * Class to help adjust links to Markdown files to instead become links to HTML files
 	 */
-	private static class LinkAttributeProvider
-			implements AttributeProvider, AttributeProviderFactory {
+	private static class LinkAttributeProvider implements AttributeProvider {
 
-		@Override
-		public AttributeProvider create(AttributeProviderContext attributeProviderContext) {
-			return new LinkAttributeProvider();
+		private final boolean isGettingStarted;
+
+		private LinkAttributeProvider(File inFile) {
+			isGettingStarted = inFile.getName().equals("GettingStarted.md");
 		}
 
 		@Override
@@ -198,6 +199,18 @@ public class MarkdownToHtml {
 			int anchorIndex = href.indexOf('#');
 			String path = anchorIndex != -1 ? href.substring(0, anchorIndex) : href;
 			String anchor = anchorIndex != -1 ? href.substring(anchorIndex) : "";
+
+			// GettingStarted.html moves from GhidraDocs to the distribution root.
+			if (isGettingStarted) {
+				path = switch (path) {
+					case "../Ghidra/Features/PyGhidra/src/main/py/README.md" ->
+						path.substring("../".length());
+					case "../GhidraBuild/EclipsePlugins/GhidraDev/GhidraDevPlugin/README.md" ->
+						"Extensions/Eclipse/GhidraDev/README.md";
+					default -> path;
+				};
+			}
+
 			if (path.toLowerCase().endsWith(".md")) {
 				href = path.substring(0, path.length() - 2) + "html" + anchor;
 			}
