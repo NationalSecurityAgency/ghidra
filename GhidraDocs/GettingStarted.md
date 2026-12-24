@@ -142,14 +142,18 @@ __NOTE:__ Do not extract Ghidra on top of an existing installation.
        ```bash
        tar xvf <JDK distribution .tar.gz>
        ```
-    2. Open `~/.bashrc` with an editor of your choice. For example:
-       ```bash
-       vi ~/.bashrc
-       ```
-    3. At the very end of the file, add the JDK bin directory to the PATH variable:
-       ```bash
-       export PATH=<path of extracted JDK dir>/bin:$PATH
-       ```
+    2. Open your shell's startup file in a text editor. For example, use `~/.bashrc` for Bash
+       or `~/.zshrc` for Zsh (the default shell on macOS).
+    3. At the end of the file, add the JDK's `bin` directory to your PATH. Adjust the example
+       path to match the location and name of the extracted JDK.
+       * Linux
+         ```bash
+         export PATH="$HOME/jdk-25/bin:$PATH"
+         ```
+       * macOS
+         ```bash
+         export PATH="$HOME/jdk-25.jdk/Contents/Home/bin:$PATH"
+         ```
     4. Save file
     5. Restart any open terminal windows for changes to take effect
 
