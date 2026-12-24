@@ -15,12 +15,15 @@
  */
 package ghidra.app.plugin.exceptionhandlers.gcc.structures.gccexcepttable;
 
+import java.util.List;
+
 import ghidra.app.cmd.comments.SetCommentCmd;
 import ghidra.app.plugin.exceptionhandlers.gcc.RegionDescriptor;
 import ghidra.program.model.address.Address;
 import ghidra.program.model.listing.CommentType;
 import ghidra.program.model.listing.Program;
 import ghidra.program.model.mem.MemoryAccessException;
+import ghidra.util.exception.CancelledException;
 import ghidra.util.task.TaskMonitor;
 
 /**
@@ -56,6 +59,7 @@ public class LSDATable {
 	private LSDACallSiteTable callSiteTable;
 	private LSDAActionTable actionTable;
 	private LSDATypeTable typeTable;
+	private LSDAActionChains actionChains;
 
 	/**
 	 * Constructor for an LSDA exception table.
@@ -94,18 +98,17 @@ public class LSDATable {
 
 		tableAddr = callSiteTable.getNextAddress();
 
-		int maxActionOffset = 0;
-		boolean generateActionTable = false;
-		for (LSDACallSiteRecord cs : callSiteTable.getCallSiteRecords()) {
-			maxActionOffset = Math.max(maxActionOffset, cs.getActionOffset());
-			if (cs.getActionOffset() != LSDAActionRecord.NO_ACTION) {
-				generateActionTable = true;
-			}
+		try {
+			actionChains = new LSDAActionChains(monitor, program, tableAddr,
+				callSiteTable.getCallSiteRecords());
 		}
+		catch (CancelledException e) {
+			return;
+		}
+		actionChains.logErrors(baseAdress);
 
-		if (generateActionTable) {
-
-			Address maxTableAddr = tableAddr.add(maxActionOffset);
+		if (!actionChains.isEmpty()) {
+			Address maxTableAddr = tableAddr.add(actionChains.getLastRecordOffset());
 
 			actionTable = new LSDAActionTable(monitor, program, region);
 			actionTable.create(tableAddr, maxTableAddr);
@@ -113,7 +116,9 @@ public class LSDATable {
 			tableAddr = actionTable.getNextAddress();
 		}
 
-		if (header.getTTypeEncoding() != LSDAHeader.OMITTED_ENCODING_TYPE) {
+		// the type table fills the space down to the end of the action table
+		if (actionChains.isTableEndKnown() &&
+			header.getTTypeEncoding() != LSDAHeader.OMITTED_ENCODING_TYPE) {
 
 			// NOTICE: This builds from the bottom (TTypeBaseAddress) to top
 			// (tableAddr)
@@ -149,6 +154,31 @@ public class LSDATable {
 	 */
 	public LSDAActionTable getActionTable() {
 		return actionTable;
+	}
+
+	/**
+	 * Gets the action records that the runtime tries, in order, for an exception thrown at a call
+	 * site.
+	 * @param callSite a call site record of this LSDA
+	 * @return the records, or an empty list if the call site only runs cleanup code or its chain
+	 * is malformed
+	 */
+	public List<LSDAActionRecord> getActionChain(LSDACallSiteRecord callSite) {
+		if (actionTable == null) {
+			return List.of();
+		}
+		return actionChains.getRecordOffsets(callSite)
+				.stream()
+				.map(actionTable::getActionRecordAtOffset)
+				.toList();
+	}
+
+	/**
+	 * @param callSite a call site record of this LSDA
+	 * @return the reason why the chain of the call site is malformed, or null if it is not
+	 */
+	String getActionChainError(LSDACallSiteRecord callSite) {
+		return actionChains.getError(callSite);
 	}
 
 	/**

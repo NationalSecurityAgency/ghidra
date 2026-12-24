@@ -240,28 +240,17 @@ public class GccExceptionAnalyzer extends AbstractAnalyzer {
 
 	private List<TypeInfo> getTypeInfos(RegionDescriptor region, LSDACallSiteRecord cs) {
 
-		List<TypeInfo> typeInfos = new ArrayList<>();
-
-		LSDAActionTable actionTable = region.getActionTable(); // This can be null.
-		LSDATypeTable typeTable = region.getTypeTable(); // This can be null.
-		if (actionTable == null || typeTable == null) {
-			return typeInfos; // No action records.
+		LSDATypeTable typeTable = region.getTypeTable();
+		if (typeTable == null) {
+			return List.of();
 		}
 
-		int actionOffset = cs.getActionOffset();
-		// If we have a valid offset then get that action record.
-		LSDAActionRecord action = actionTable.getActionRecordAtOffset(actionOffset);
-
-		while (action != null) {
-
+		List<TypeInfo> typeInfos = new ArrayList<>();
+		for (LSDAActionRecord action : region.getLSDATable().getActionChain(cs)) {
 			int actionFilter = action.getActionTypeFilter();
 			Address typeInfoAddress = typeTable.getTypeInfoAddress(actionFilter);
-			TypeInfo typeInfo = new TypeInfo(typeInfoAddress, actionFilter);
-			typeInfos.add(typeInfo);
-
-			action = action.getNextAction();
+			typeInfos.add(new TypeInfo(typeInfoAddress, actionFilter));
 		}
-
 		return typeInfos;
 	}
 
