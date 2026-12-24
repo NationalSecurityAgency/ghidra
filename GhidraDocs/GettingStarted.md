@@ -295,7 +295,7 @@ If Ghidra failed to launch, see the [Troubleshooting](#troubleshooting-and-help)
 Once PyGhidra has been installed, you are free to use it like any other Python module. You may
 import it from other Python scripts, or launch PyGhidra using the `pyghidra` or `pyghidraw`
 commands. For more information on using PyGhidra, see 
-[`<GhidraInstallDir>/Ghidra/Features/PyGhidra/README.html`](
+[`<GhidraInstallDir>/Ghidra/Features/PyGhidra/pypkg/README.html`](
 ../Ghidra/Features/PyGhidra/src/main/py/README.md).
 
 ### Behavioral Similarity (BSim)
