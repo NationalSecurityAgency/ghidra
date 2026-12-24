@@ -94,15 +94,6 @@ public class LSDAActionTable {
 	}
 
 	/**
-	 * Gets the base address (minimum address) indicating the start of this action table.
-	 * @return the address of this action table or null if this action table hasn't been 
-	 * created at any address yet.
-	 */
-	Address getAddress() {
-		return tableAddress;
-	}
-
-	/**
 	 * Gets the next address indicating the address after this action table.
 	 * @return the next address after this action table or null if this action table hasn't been 
 	 * created at any address yet.

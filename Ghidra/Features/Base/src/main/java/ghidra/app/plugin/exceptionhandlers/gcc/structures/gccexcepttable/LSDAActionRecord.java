@@ -19,6 +19,7 @@ import ghidra.app.cmd.comments.SetCommentCmd;
 import ghidra.app.plugin.exceptionhandlers.gcc.*;
 import ghidra.app.util.bin.LEB128Info;
 import ghidra.program.model.address.Address;
+import ghidra.program.model.address.AddressOutOfBoundsException;
 import ghidra.program.model.data.SignedLeb128DataType;
 import ghidra.program.model.listing.CommentType;
 import ghidra.program.model.listing.Program;
@@ -39,7 +40,6 @@ public class LSDAActionRecord extends GccAnalysisClass {
 	private Address nextAddress;
 
 	private int typeFilter;
-	private int displacementToNext;
 	private Address nextActionAddress;
 	private int size = 0;
 
@@ -110,13 +110,20 @@ public class LSDAActionRecord extends GccAnalysisClass {
 
 		LEB128Info sleb128 = GccAnalysisUtils.readSLEB128Info(program, addr);
 
-		displacementToNext = (int) sleb128.asLong();
+		long displacementToNext = sleb128.asLong();
 
 		if (displacementToNext == 0) {
 			nextActionAddress = Address.NO_ADDRESS;
 		}
 		else {
-			nextActionAddress = addr.add(displacementToNext);
+			try {
+				nextActionAddress = addr.add(displacementToNext);
+			}
+			catch (AddressOutOfBoundsException e) {
+				// no accepted chain contains this record, so it can stay without a next record
+				nextActionAddress = Address.NO_ADDRESS;
+				comment += " (leaves the address space)";
+			}
 		}
 
 		createAndCommentData(program, addr, SignedLeb128DataType.dataType, comment,
@@ -169,9 +176,6 @@ public class LSDAActionRecord extends GccAnalysisClass {
 	 */
 	public LSDAActionRecord getNextAction() {
 		Address recAddr = getNextActionAddress();
-		if (lsdaActionTable.getAddress().equals(recAddr)) {
-			return null;
-		}
 		if (recAddr == Address.NO_ADDRESS) {
 			return null;
 		}
