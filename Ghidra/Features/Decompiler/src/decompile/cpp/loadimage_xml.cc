@@ -111,10 +111,7 @@ void LoadImageXml::open(const AddrSpaceManager *m)
       istringstream is(decoder.readString(ATTRIB_CONTENT));
       int4 val;
       char c1,c2;
-      is >> ws;
-      c1 = is.get();
-      c2 = is.get();
-      while((c1>0)&&(c2>0)) {
+      while(is >> c1 >> c2) {
 	if (c1 <= '9')
 	  c1 = c1 - '0';
 	else if (c1 <= 'F')
@@ -129,9 +126,6 @@ void LoadImageXml::open(const AddrSpaceManager *m)
 	  c2 = c2 + 10 - 'a';
 	val = c1*16 + c2;
 	vec.push_back((uint1)val);
-	is >> ws;
-	c1 = is.get();
-	c2 = is.get();
       }
     }
     else
