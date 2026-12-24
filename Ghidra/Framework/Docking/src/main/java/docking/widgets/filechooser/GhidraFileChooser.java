@@ -1772,6 +1772,7 @@ public class GhidraFileChooser extends ReusableDialogComponentProvider implement
 	@Override
 	public void dispose() {
 		super.dispose();
+		filenameTextField.dispose();
 		closeCleanup();
 		modelUpdater.dispose();
 		actionManager.dispose();
@@ -1779,6 +1780,8 @@ public class GhidraFileChooser extends ReusableDialogComponentProvider implement
 
 		worker.dispose();
 		fileChooserModel = null;
+
+		directoryTable.dispose();
 	}
 
 	/**

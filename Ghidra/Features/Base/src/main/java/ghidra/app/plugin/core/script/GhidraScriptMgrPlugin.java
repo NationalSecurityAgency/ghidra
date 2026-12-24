@@ -71,6 +71,7 @@ public class GhidraScriptMgrPlugin extends ProgramPlugin implements GhidraScript
 	protected void dispose() {
 		super.dispose();
 		provider.dispose();
+		scriptList.dispose();
 		GhidraScriptUtil.releaseBundleHostReference();
 	}
 

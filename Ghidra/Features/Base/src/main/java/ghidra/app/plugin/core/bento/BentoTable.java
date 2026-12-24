@@ -147,6 +147,11 @@ public class BentoTable {
 		});
 	}
 
+	public void dispose() {
+		applyFilterManager.dispose();
+		table.dispose();
+	}
+
 	public JComponent getComponent() {
 		return component;
 	}

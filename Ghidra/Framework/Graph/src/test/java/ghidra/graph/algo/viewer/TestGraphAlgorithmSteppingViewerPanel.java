@@ -123,6 +123,10 @@ public class TestGraphAlgorithmSteppingViewerPanel<V, E extends GEdge<V>> extend
 		});
 	}
 
+	public void dispose() {
+		zoomRebuilder.dispose();
+	}
+
 	public GraphAlgorithmStatusListener<V> getStatusListener() {
 		return algorithmStatusListener;
 	}

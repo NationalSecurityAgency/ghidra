@@ -1083,6 +1083,9 @@ public class FGProvider extends VisualGraphComponentProvider<FGVertex, FGEdge, F
 	@Override
 	public void dispose() {
 
+		rebuildGraphUpdateManager.dispose();
+		updateLocationUpdateManager.dispose();
+
 		unregisterNavigatable();
 		disposed = true;
 		for (NavigatableRemovalListener listener : navigationListeners) {
@@ -1091,7 +1094,7 @@ public class FGProvider extends VisualGraphComponentProvider<FGVertex, FGEdge, F
 
 		super.dispose();
 
-		controller.cleanup();
+		controller.dispose();
 		if (currentProgram != null) {
 			currentProgram.removeListener(this);
 			currentProgram = null;

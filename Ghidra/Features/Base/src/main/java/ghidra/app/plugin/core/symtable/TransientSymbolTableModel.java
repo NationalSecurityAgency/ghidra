@@ -18,8 +18,8 @@ package ghidra.app.plugin.core.symtable;
 import static ghidra.framework.model.DomainObjectEvent.*;
 import static ghidra.program.util.ProgramEvent.*;
 
-import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import ghidra.framework.model.DomainObjectListenerBuilder;
 import ghidra.framework.plugintool.ServiceProvider;
@@ -36,12 +36,12 @@ import ghidra.util.task.TaskMonitor;
  */
 public class TransientSymbolTableModel extends AbstractSymbolTableModel {
 
-	protected HashSet<SymbolRowObject> rowObjects;
+	protected Set<SymbolRowObject> rowObjects;
 
 	private SwingUpdateManager updater = new SwingUpdateManager(this::fireTableDataChanged);
 
 	public TransientSymbolTableModel(ServiceProvider sp, Program program,
-			HashSet<SymbolRowObject> rowObjects) {
+			Set<SymbolRowObject> rowObjects) {
 		super(sp);
 		this.rowObjects = rowObjects;
 		setProgram(program);
@@ -125,6 +125,7 @@ public class TransientSymbolTableModel extends AbstractSymbolTableModel {
 	@Override
 	public void dispose() {
 		super.dispose();
+		updater.dispose();
 		rowObjects.clear();
 	}
 }

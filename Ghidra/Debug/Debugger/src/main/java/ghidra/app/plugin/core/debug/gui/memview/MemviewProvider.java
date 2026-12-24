@@ -47,4 +47,9 @@ public class MemviewProvider extends BentoProvider {
 				.buildAndInstallLocal(this);
 
 	}
+
+	@Override
+	protected void dispose() {
+		super.dispose();
+	}
 }

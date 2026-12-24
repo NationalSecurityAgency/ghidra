@@ -15,7 +15,7 @@
  */
 package ghidra.app.plugin.core.bookmark;
 
-import static ghidra.framework.model.DomainObjectEvent.RESTORED;
+import static ghidra.framework.model.DomainObjectEvent.*;
 import static ghidra.program.util.ProgramEvent.*;
 
 import java.awt.event.KeyEvent;
@@ -251,7 +251,6 @@ public class BookmarkPlugin extends ProgramPlugin implements PopupActionProvider
 
 		navUpdater = new NavUpdater();
 		repaintMgr = new SwingUpdateManager(500, () -> provider.repaint());
-
 	}
 
 	MarkerService getMarkerService() {

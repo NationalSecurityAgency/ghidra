@@ -514,6 +514,8 @@ public class VTMatchTableProvider extends ComponentProviderAdapter
 			return;
 		}
 
+		selectMatchUpdateManager.dispose();
+
 		// must remove the listener first to avoid callback whilst we are disposing
 		ListSelectionModel selectionModel = matchesTable.getSelectionModel();
 		selectionModel.removeListSelectionListener(matchSelectionListener);

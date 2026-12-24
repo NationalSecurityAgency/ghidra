@@ -4,9 +4,9 @@
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
- * 
+ *
  *      http://www.apache.org/licenses/LICENSE-2.0
- * 
+ *
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
@@ -21,8 +21,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.*;
 
 import generic.test.AbstractGuiTest;
 import ghidra.util.SystemUtilities;
@@ -41,6 +40,11 @@ public class SwingUpdateManagerTest extends AbstractGuiTest {
 		// will run it's Swing work immediately on the test thread, which is not true to the
 		// default behavior
 		System.setProperty(SystemUtilities.HEADLESS_PROPERTY, Boolean.FALSE.toString());
+	}
+
+	@After
+	public void tearDown() {
+		manager.dispose();
 	}
 
 	@Test
@@ -89,6 +93,8 @@ public class SwingUpdateManagerTest extends AbstractGuiTest {
 		//             delayed.  This delay gets reset upon each update call until the *max delay*
 		//             time has been passed.
 		//
+
+		manager.dispose();
 
 		int sleepyTime = 5;
 		int maxDelay = 600;
@@ -231,6 +237,8 @@ public class SwingUpdateManagerTest extends AbstractGuiTest {
 				exception.set(true);
 			}
 		};
+
+		manager.dispose();
 
 		// start the update manager and have it wait for us
 		manager = new SwingUpdateManager(MIN_DELAY, MAX_DELAY, r);

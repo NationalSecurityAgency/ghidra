@@ -137,6 +137,7 @@ public class FunctionCallGraphPlugin extends ProgramPlugin implements OptionsCha
 
 	@Override
 	protected void dispose() {
+		locationUpdater.dispose();
 		removeProvider(connectedProvider);
 		for (FcgProvider provider : disconnectedProviders) {
 			removeProvider(provider);
