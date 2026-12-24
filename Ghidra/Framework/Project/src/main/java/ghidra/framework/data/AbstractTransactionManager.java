@@ -122,7 +122,7 @@ abstract class AbstractTransactionManager {
 	/**
 	 * Force transaction lock and terminate current transaction.
 	 * 
-	 * @param rollback true if rollback of non-commited changes should occurs, false if commit
+	 * @param rollback true if rollback of non-committed changes should occurs, false if commit
 	 *            should be done. NOTE: it can be potentially detrimental to commit an incomplete
 	 *            transaction and should be avoided.
 	 * @param reason very short reason for requesting lock
@@ -148,7 +148,7 @@ abstract class AbstractTransactionManager {
 	/**
 	 * Terminate current transaction.
 	 * 
-	 * @param rollback true if rollback of non-commited changes should occurs, false if commit
+	 * @param rollback true if rollback of non-committed changes should occurs, false if commit
 	 *            should be done. NOTE: it can be potentially detrimental to commit an incomplete
 	 *            transaction and should be avoided.
 	 * @param notify true for listeners to be notified else false
