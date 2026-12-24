@@ -2069,19 +2069,10 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 	private void checkRangeForInstructions(Address start, Address end)
 			throws MemoryAccessException {
 		CodeManager codeManager = program.getCodeManager();
-		Instruction instr = codeManager.getInstructionContaining(start, true);
+		Instruction instr = codeManager.getInstructionForMemoryWrite(start, end);
 		if (instr != null) {
 			throw new MemoryAccessException(
 				"Memory change conflicts with instruction at " + instr.getMinAddress());
-		}
-		if (!end.equals(start)) {
-			instr = codeManager.getInstructionAfter(start);
-			if (instr != null) {
-				if (instr.getMinAddress().compareTo(end) <= 0) {
-					throw new MemoryAccessException(
-						"Memory change conflicts with instruction at " + instr.getMinAddress());
-				}
-			}
 		}
 	}
 

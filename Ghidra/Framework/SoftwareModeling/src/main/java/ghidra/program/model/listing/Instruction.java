@@ -17,7 +17,7 @@ package ghidra.program.model.listing;
 
 import java.util.List;
 
-import ghidra.program.model.address.Address;
+import ghidra.program.model.address.*;
 import ghidra.program.model.lang.*;
 import ghidra.program.model.mem.Memory;
 import ghidra.program.model.mem.MemoryAccessException;
@@ -38,6 +38,20 @@ public interface Instruction extends CodeUnit, ProcessorContext {
 	 * {@return the prototype for this instruction}
 	 */
 	public InstructionPrototype getPrototype();
+
+	default AddressRange getWrappedRange() {
+		return getPrototype().getLanguage().getInstructionAddressing()
+				.getWrappedRange(getAddress(), getLength());
+	}
+
+	default AddressSetView getInstructionAddresses() {
+		AddressSet addresses = new AddressSet(getMinAddress(), getMaxAddress());
+		AddressRange wrapped = getWrappedRange();
+		if (wrapped != null) {
+			addresses.add(wrapped);
+		}
+		return addresses;
+	}
 
 	/**
 	 * If a specific operand is a pure {@link Register}, return it

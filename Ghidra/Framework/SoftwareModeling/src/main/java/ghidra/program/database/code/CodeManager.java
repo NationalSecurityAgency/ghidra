@@ -257,6 +257,65 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 		program.dbError(e);
 	}
 
+	private InstructionAddressing addressing() {
+		return program.getLanguage().getInstructionAddressing();
+	}
+
+	private Instruction getWrappedOwner(Address start, Address end) {
+		AddressRange bank = addressing().getPossibleOwnerBank(start, end);
+		if (bank == null) {
+			return null;
+		}
+		Address probe = bank.contains(start) ? start : bank.getMinAddress();
+		Address last = bank.getMaxAddress();
+		Instruction owner = getInstructionAt(last);
+		if (owner == null) {
+			owner = getInstructionBefore(last);
+		}
+		if (owner != null && owner.getAddress().compareTo(probe) > 0 && owner.contains(probe)) {
+			return owner;
+		}
+		return null;
+	}
+
+	public Instruction getInstructionForMemoryWrite(Address start, Address end) {
+		Instruction instr = getInstructionContaining(start, true);
+		if (instr != null || start.equals(end)) {
+			return instr;
+		}
+		instr = getInstructionAfter(start);
+		if (instr != null && instr.getAddress().compareTo(end) <= 0) {
+			return instr;
+		}
+		return getWrappedOwner(start, end);
+	}
+
+	private boolean checkBankedInstruction(InstructionBlock block, Instruction instruction)
+			throws IOException {
+		Address start = instruction.getAddress();
+		AddressRange wrapped = instruction.getWrappedRange();
+		CodeUnit conflict = getWrappedOwner(start, instruction.getMaxAddress());
+		if (wrapped != null && conflict == null) {
+			Address low = wrapped.getMinAddress();
+			Address high = wrapped.getMaxAddress();
+			if (!program.getMemory().contains(low, high)) {
+				block.setInstructionMemoryError(start, block.getFlowFromAddress(),
+					"Not enough bytes available for instruction");
+				return false;
+			}
+			conflict = startInstructionRange(low);
+			if (conflict != null && conflict.getMinAddress().compareTo(high) > 0) {
+				conflict = null;
+			}
+		}
+		if (conflict == null) {
+			return true;
+		}
+		block.setCodeUnitConflict(conflict.getAddress(), start, block.getFlowFromAddress(),
+			conflict instanceof Instruction, true);
+		return false;
+	}
+
 	private CodeUnit startInstructionRange(Address firstInstrStart) throws IOException {
 
 		Instruction inst = null;
@@ -454,6 +513,7 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 				boolean deferDS;
 				int count = 0;
 				Instruction lastInstruction = null;
+				AddressRange wrapped = null;
 				Iterator<Instruction> instructionIterator = block.iterator();
 				Stack<Instruction> delaySlotStack = null;
 				while (delaySlotStack != null || instructionIterator.hasNext()) {
@@ -503,6 +563,11 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 					// processing subsequent instructions
 					if (!skipDelaySlots.contains(startAddr)) {
 
+						if (addressing().isBanked(startAddr) &&
+							!checkBankedInstruction(block, protoInstr)) {
+							break;
+						}
+
 						if (!program.getMemory().contains(startAddr, endAddr)) {
 							block.setInstructionError(InstructionErrorType.MEMORY, startAddr,
 								startAddr, null, "Not enough bytes available for instruction");
@@ -531,6 +596,9 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 
 						lastInstruction =
 							addInstruction(startAddr, endAddr, prototype, protoInstr, protoInstr);
+						if (wrapped == null) {
+							wrapped = lastInstruction.getWrappedRange();
+						}
 
 						++count;
 
@@ -577,6 +645,11 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 						}
 					}
 					set.addRange(block.getStartAddress(), maxAddr);
+					if (wrapped != null) {
+						set.add(wrapped);
+						program.setChanged(ProgramEvent.CODE_ADDED, wrapped.getMinAddress(),
+							wrapped.getMaxAddress(), null, null);
+					}
 					program.setChanged(ProgramEvent.CODE_ADDED, block.getStartAddress(), maxAddr,
 						null, null);
 				}
@@ -619,11 +692,19 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 		try (Closeable _ = lock.write()) {
 			creatingInstruction = true;
 			int forcedLengthOverride = InstructionDB.checkLengthOverride(length, prototype);
-			if (length == 0) {
+			AddressRange wrapped = addressing().getWrappedRange(address, prototype.getLength());
+			if (forcedLengthOverride != 0 && wrapped != null) {
+				throw new CodeUnitInsertionException("Wrapped instructions cannot be shortened");
+			}
+			if (length == 0 || (forcedLengthOverride == 0 && addressing().isBanked(address))) {
 				length = prototype.getLength();
 			}
-			Address endAddr = address.addNoWrap(length - 1);
+			int size = addressing().contiguousLength(address, length);
+			Address endAddr = address.addNoWrap(size - 1);
 			checkValidAddressRange(address, endAddr);
+			if (wrapped != null) {
+				checkValidAddressRange(wrapped.getMinAddress(), wrapped.getMaxAddress());
+			}
 
 			InstructionDB inst = addInstruction(address, endAddr, prototype, memBuf, context);
 			if (forcedLengthOverride != 0) {
@@ -632,6 +713,10 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 
 			// fire event
 			program.setChanged(ProgramEvent.CODE_ADDED, address, endAddr, null, inst);
+			if (wrapped != null) {
+				program.setChanged(ProgramEvent.CODE_ADDED, wrapped.getMinAddress(),
+					wrapped.getMaxAddress(), null, inst);
+			}
 
 			return inst;
 		}
@@ -672,6 +757,11 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 		instAdapter.createInstruction(addr, protoID, flags);
 
 		cache.delete(addrMap.getKeyRanges(address, endAddr, false));
+		AddressRange wrapped = addressing().getWrappedRange(address, prototype.getLength());
+		if (wrapped != null) {
+			cache.delete(
+				addrMap.getKeyRanges(wrapped.getMinAddress(), wrapped.getMaxAddress(), false));
+		}
 
 		// create new InstructionDB object and add to the cache (conflicts assumed to have been removed)
 		InstructionDB inst = new InstructionDB(this, address, addr, prototype, flags);
@@ -731,10 +821,7 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 		AddressRange.checkValidRange(start, end);
 
 		// Expand range to include any overlapping or delay-slotted instructions
-		CodeUnit cu = getCodeUnitContaining(start);
-		if (cu != null) {
-			start = cu.getMinAddress();
-		}
+		clearWrappedOwner(start, end, false, monitor);
 		start = adjustStartForDelaySlot(start);
 		end = adjustEndForDelaySlot(end);
 
@@ -846,7 +933,7 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 	public CodeUnit getCodeUnitAfter(Address addr) {
 		try (Closeable _ = lock.read()) {
 			CodeUnit cu = getCodeUnitContaining(addr);
-			if (cu != null) {
+			if (cu != null && cu.getMinAddress().compareTo(addr) <= 0) {
 				addr = cu.getMaxAddress();
 			}
 			Memory mem = program.getMemory();
@@ -854,9 +941,11 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 			if (mem.contains(addr)) {
 				it.next();
 			}
-			if (it.hasNext()) {
+			while (it.hasNext()) {
 				addr = it.next();
-				return getCodeUnitAt(addr);
+				if (getWrappedOwner(addr, addr) == null) {
+					return getCodeUnitAt(addr);
+				}
 			}
 		}
 		return null;
@@ -930,6 +1019,9 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 					addr = it.hasNext() ? it.next() : null;
 				}
 			}
+			while (addr != null && getWrappedOwner(addr, addr) != null) {
+				addr = it.hasNext() ? it.next() : null;
+			}
 			if (addr == null) {
 				return null;
 			}
@@ -992,6 +1084,10 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 				return cuSecond;
 			}
 
+			Instruction wrapped = getWrappedOwner(address, address);
+			if (wrapped != null) {
+				return wrapped;
+			}
 			return instantiateUndefinedOrExternalData(address, addr);
 		}
 		catch (IOException e) {
@@ -1341,6 +1437,10 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 				return instr;
 			}
 
+			instr = getWrappedOwner(address, address);
+			if (instr != null) {
+				return instr;
+			}
 			instr = this.getInstructionBefore(address);
 			if (instr != null) {
 				Address endAddr;
@@ -1580,7 +1680,8 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 						}
 						if (len > 1) {
 							try {
-								nextInstEndAddr = nextInstAddr.addNoWrap(len - 1);
+								int size = addressing().contiguousLength(nextInstAddr, len);
+								nextInstEndAddr = nextInstAddr.addNoWrap(size - 1);
 							}
 							catch (AddressOverflowException e) {
 								nextInstEndAddr = rangeMax;
@@ -1641,6 +1742,16 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 					}
 					start = nextDefinedEndAddr.add(1);
 				}
+			}
+			if (addressing() != InstructionAddressing.LINEAR) {
+				AddressSet occupied = new AddressSet();
+				for (AddressRange gap : resultSet) {
+					Instruction owner = getWrappedOwner(gap.getMinAddress(), gap.getMaxAddress());
+					if (owner != null) {
+						occupied.add(owner.getWrappedRange());
+					}
+				}
+				resultSet.delete(occupied);
 			}
 			return resultSet;
 		}
@@ -1766,6 +1877,12 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 			long length = endAddr.subtract(startAddr) + 1;
 			throw new CodeUnitInsertionException(
 				"Insufficent memory at address " + startAddr + " (length: " + length + " bytes)");
+		}
+
+		Instruction owner = getWrappedOwner(startAddr, endAddr);
+		if (owner != null) {
+			throw new CodeUnitInsertionException(
+				"Conflicting instruction at " + owner.getAddress());
 		}
 
 		RecordIterator recIt = instAdapter.getRecords(startAddr, true);
@@ -2073,9 +2190,17 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 		propertyMapMgr.removeAll(start, end, monitor);
 	}
 
+	private void clearWrappedOwner(Address start, Address end, boolean clearContext,
+			TaskMonitor monitor) throws CancelledException {
+		Instruction owner = getWrappedOwner(start, end);
+		if (owner != null && owner.getAddress().compareTo(end) > 0) {
+			clearCodeUnits(owner.getAddress(), owner.getMaxAddress(), clearContext, monitor);
+		}
+	}
+
 	private Address adjustStartForDelaySlot(Address addr) {
 		CodeUnit cu = getCodeUnitContaining(addr);
-		if (cu == null) {
+		if (cu == null || cu.getMinAddress().compareTo(addr) > 0) {
 			return addr;
 		}
 		if (cu instanceof Instruction) {
@@ -2138,13 +2263,15 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 		AddressRange.checkValidRange(start, end);
 		try (Closeable _ = lock.write()) {
 			// Expand range to include any overlapping or delay-slotted instructions
+			clearWrappedOwner(start, end, clearContext, monitor);
 			CodeUnit cu = getCodeUnitContaining(start);
-			if (cu != null) {
-				start = cu.getMinAddress();
-			}
-
 			start = adjustStartForDelaySlot(start);
 			end = adjustEndForDelaySlot(end);
+
+			Address base = addressing().bankStart(start);
+			Instruction owner = base.equals(start) ? null : getWrappedOwner(base, base);
+			AddressRange wrapped = owner != null && owner.getAddress().compareTo(start) >= 0 &&
+				owner.getAddress().compareTo(end) <= 0 ? owner.getWrappedRange() : null;
 
 			refManager.removeAllReferencesFrom(start, end);
 
@@ -2161,6 +2288,10 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 				}
 			}
 
+			if (wrapped != null) {
+				program.setChanged(ProgramEvent.CODE_REMOVED, wrapped.getMinAddress(),
+					wrapped.getMaxAddress(), owner, null);
+			}
 			program.setChanged(ProgramEvent.CODE_REMOVED, start, end, cu, null);
 		}
 	}
@@ -2385,7 +2516,8 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 				return;
 			}
 			boolean fail = false;
-			if (getInstructionContaining(start, false) != null) {
+			if (getInstructionContaining(start, false) != null ||
+				getWrappedOwner(start, end) != null) {
 				fail = true;
 			}
 			else {
@@ -2418,7 +2550,7 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 		if (!program.getMemory().contains(start, end)) {
 			return false;
 		}
-		if (getInstructionContaining(start, false) != null) {
+		if (getInstructionContaining(start, false) != null || getWrappedOwner(start, end) != null) {
 			return false;
 		}
 		if (getDefinedDataContaining(start) != null) {
@@ -2451,6 +2583,9 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 					rec = instAdapter.getRecord(addr);
 				}
 				if (rec != null) {
+					return false;
+				}
+				if (getWrappedOwner(address, address) != null) {
 					return false;
 				}
 				CodeUnit cu = getDefinedBefore(address);
@@ -2701,9 +2836,11 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 				// Only remove jump reference if the function flowtype says it has a fallthrough
 				//   Removing the branch to next address if instruction has no fallthrough causes
 				//   flow following issues, for example creating a function body.
+				Address successor = addressing().isBanked(inst.getAddress())
+						? inst.getDefaultFallThrough()
+						: inst.getMaxAddress().next();
 				boolean isFallthrough =
-					(flowType.isJump() && flowAddr.equals(inst.getMaxAddress().next())) &&
-						inst.hasFallthrough();
+					flowType.isJump() && flowAddr.equals(successor) && inst.hasFallthrough();
 
 				if (!isFallthrough) {
 					mnemonicPrimaryRef = addDefaultMemoryReferenceIfMissing(inst,
@@ -3262,7 +3399,7 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 
 				maxAddr = addr;
 				try {
-					maxAddr = addr.add(len - 1);
+					maxAddr = addr.add(addressing().contiguousLength(addr, len) - 1);
 				}
 				catch (AddressOutOfBoundsException e) {
 					// maxAddr will equals addr

@@ -67,7 +67,8 @@ public class PseudoInstruction extends PseudoCodeUnit implements Instruction, In
 	 */
 	public PseudoInstruction(Program program, Address addr, InstructionPrototype prototype,
 			MemBuffer memBuffer, ProcessorContext procContext) throws AddressOverflowException {
-		super(program, addr, prototype.getLength(), getByteCacheSize(prototype), memBuffer);
+		super(program, addr, prototype.getLength(), getByteCacheSize(prototype), memBuffer,
+			prototype.getLanguage().getInstructionAddressing());
 		this.instrProto = prototype;
 		this.procContext = procContext;
 		if (program != null) {
@@ -88,9 +89,7 @@ public class PseudoInstruction extends PseudoCodeUnit implements Instruction, In
 	public PseudoInstruction(AddressFactory addrFactory, Address addr,
 			InstructionPrototype prototype, MemBuffer memBuffer, ProcessorContext procContext)
 			throws AddressOverflowException {
-		super(null, addr, prototype.getLength(), getByteCacheSize(prototype), memBuffer);
-		this.instrProto = prototype;
-		this.procContext = procContext;
+		this(addr, prototype, memBuffer, procContext);
 		this.addrFactory = addrFactory;
 	}
 
@@ -105,9 +104,7 @@ public class PseudoInstruction extends PseudoCodeUnit implements Instruction, In
 	 */
 	public PseudoInstruction(Address addr, InstructionPrototype prototype, MemBuffer memBuffer,
 			ProcessorContext procContext) throws AddressOverflowException {
-		super(addr, prototype.getLength(), getByteCacheSize(prototype), memBuffer);
-		this.instrProto = prototype;
-		this.procContext = procContext;
+		this((Program) null, addr, prototype, memBuffer, procContext);
 	}
 
 	private static int getByteCacheSize(InstructionPrototype prototype) {
@@ -370,7 +367,8 @@ public class PseudoInstruction extends PseudoCodeUnit implements Instruction, In
 		FlowType myFlowType = getFlowType();
 		if (myFlowType.hasFallthrough()) {
 			try {
-				return address.addNoWrap(instrProto.getFallThroughOffset(this));
+				return instrProto.getLanguage().getInstructionAddressing()
+						.advance(address, instrProto.getFallThroughOffset(this));
 			}
 			catch (AddressOverflowException e) {
 				// ignore
