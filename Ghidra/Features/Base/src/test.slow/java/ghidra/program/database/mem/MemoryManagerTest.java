@@ -373,6 +373,42 @@ public class MemoryManagerTest extends AbstractGhidraHeadedIntegrationTest {
 	}
 
 	@Test
+	public void testGetBlockByNameAfterBlockChange() throws Exception {
+		MemoryBlock block1 = createBlock("Test1", addr(100), 100);
+		MemoryBlock block2 = createBlock("Test2", addr(300), 100);
+
+		block1.setComment("comment");
+		assertEquals(block1, mem.getBlock("Test1"));
+
+		block1.setPermissions(true, true, true);
+		assertEquals(block1, mem.getBlock("Test1"));
+		assertEquals(block2, mem.getBlock("Test2"));
+	}
+
+	@Test
+	public void testGetBlockByDuplicateName() throws Exception {
+		MemoryBlock high = createBlock("Test", addr(300), 100);
+		MemoryBlock low = createBlock("Test", addr(100), 100);
+		assertEquals(low, mem.getBlock("Test"));
+
+		low.setName("Other");
+		assertEquals(high, mem.getBlock("Test"));
+	}
+
+	@Test
+	public void testJoinUpdatesNamesAndExecuteSet() throws Exception {
+		MemoryBlock block1 = createBlock("Test1", addr(100), 100);
+		MemoryBlock block2 = createBlock("Test2", addr(200), 100);
+		block1.setExecute(true);
+		assertFalse(mem.getExecuteSet().contains(addr(250)));
+
+		MemoryBlock joined = mem.join(block1, block2);
+		assertEquals(joined, mem.getBlock("Test1"));
+		assertNull(mem.getBlock("Test2"));
+		assertTrue(mem.getExecuteSet().contains(addr(250)));
+	}
+
+	@Test
 	public void testMemoryMapExecuteSet() throws Exception {
 
 		AddressSetView executeSet = mem.getExecuteSet();
