@@ -106,7 +106,8 @@ public abstract class PcodeEmit {
 			if (fallOverride != null) {
 				Address instrAddr = override.getInstructionStart();
 				try {
-					defaultFallAddress = instrAddr.addNoWrap(fallOffset);
+					defaultFallAddress = language == null ? instrAddr.addNoWrap(fallOffset)
+							: language.getInstructionAddressing().advance(instrAddr, fallOffset);
 					fallOffset = (int) fallOverride.subtract(instrAddr);
 				}
 				catch (AddressOverflowException e) {

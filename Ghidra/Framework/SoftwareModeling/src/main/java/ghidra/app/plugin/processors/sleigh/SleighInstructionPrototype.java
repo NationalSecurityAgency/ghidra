@@ -561,7 +561,8 @@ public class SleighInstructionPrototype implements InstructionPrototype {
 	public Address getFallThrough(InstructionContext context) {
 		if (flowType.hasFallthrough()) {
 			try {
-				return context.getAddress().addNoWrap(getFallThroughOffset(context));
+				return language.getInstructionAddressing()
+						.advance(context.getAddress(), getFallThroughOffset(context));
 			}
 			catch (AddressOverflowException e) {
 				// Return null if fallthru goes beyond boundary of address space

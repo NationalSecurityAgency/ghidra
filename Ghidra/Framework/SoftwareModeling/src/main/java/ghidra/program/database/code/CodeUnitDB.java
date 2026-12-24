@@ -25,8 +25,7 @@ import db.DBRecord;
 import ghidra.program.database.DbObject;
 import ghidra.program.database.ProgramDB;
 import ghidra.program.database.references.ReferenceDBManager;
-import ghidra.program.model.address.Address;
-import ghidra.program.model.address.AddressOutOfBoundsException;
+import ghidra.program.model.address.*;
 import ghidra.program.model.lang.*;
 import ghidra.program.model.listing.*;
 import ghidra.program.model.mem.*;
@@ -250,11 +249,16 @@ abstract class CodeUnitDB extends DbObject implements CodeUnit, ProcessorContext
 		return length;
 	}
 
+	protected InstructionAddressing getAddressing() {
+		return InstructionAddressing.LINEAR;
+	}
+
 	@Override
 	public Address getMaxAddress() {
 		validate(lock);
 		if (endAddr == null) {
-			endAddr = getLength() == 0 ? address : address.add(getLength() - 1);
+			int size = getAddressing().contiguousLength(address, getLength());
+			endAddr = size == 0 ? address : address.add(size - 1);
 		}
 		return endAddr;
 	}
@@ -590,7 +594,7 @@ abstract class CodeUnitDB extends DbObject implements CodeUnit, ProcessorContext
 		}
 
 		try {
-			return program.getMemory().getBytes(address.add(offset), b);
+			return getAddressing().readBytes(getMemory(), address, b, offset);
 		}
 		catch (MemoryAccessException | AddressOutOfBoundsException e) {
 			return 0;
@@ -611,7 +615,7 @@ abstract class CodeUnitDB extends DbObject implements CodeUnit, ProcessorContext
 		int len = getLength();
 		byte[] b = new byte[len];
 
-		if (program.getMemory().getBytes(address, b) != len) {
+		if (getAddressing().readBytes(getMemory(), address, b, 0) != len) {
 			throw new MemoryAccessException("Couldn't get all bytes for CodeUnit");
 		}
 		return b;
@@ -626,9 +630,9 @@ abstract class CodeUnitDB extends DbObject implements CodeUnit, ProcessorContext
 		}
 
 		try {
-			return program.getMemory().getByte(address.add(offset));
+			return getMemory().getByte(getAddressing().advance(address, offset));
 		}
-		catch (AddressOutOfBoundsException e) {
+		catch (AddressOverflowException e) {
 			throw new MemoryAccessException(e.getMessage());
 		}
 	}
@@ -726,7 +730,7 @@ abstract class CodeUnitDB extends DbObject implements CodeUnit, ProcessorContext
 		if (cacheLength != 0) {
 			int nbytes = 0;
 			try {
-				nbytes = program.getMemory().getBytes(address, localBytes);
+				nbytes = getAddressing().readBytes(getMemory(), address, localBytes, 0);
 			}
 			catch (MemoryAccessException e) {
 				// ignore

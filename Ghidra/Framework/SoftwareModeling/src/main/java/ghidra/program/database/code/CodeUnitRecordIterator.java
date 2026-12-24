@@ -95,7 +95,8 @@ class CodeUnitRecordIterator implements CodeUnitIterator {
 				c = forward ? c : -c;
 				nextDefined = (c < 0) ? (CodeUnit) nextInst : (CodeUnit) nextData;
 			}
-			if (nextDefined != null && !nextDefined.contains(nextAddr)) {
+			if (nextDefined != null && (nextDefined.getMinAddress().compareTo(nextAddr) > 0 ||
+				!nextDefined.contains(nextAddr))) {
 				nextDefined = null;
 			}
 			if (nextDefined != null) {

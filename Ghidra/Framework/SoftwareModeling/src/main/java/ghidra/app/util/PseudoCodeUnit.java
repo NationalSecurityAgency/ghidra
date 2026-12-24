@@ -19,7 +19,7 @@ import java.math.BigInteger;
 import java.util.*;
 
 import ghidra.program.model.address.*;
-import ghidra.program.model.lang.Register;
+import ghidra.program.model.lang.*;
 import ghidra.program.model.listing.*;
 import ghidra.program.model.mem.*;
 import ghidra.program.model.symbol.*;
@@ -47,6 +47,7 @@ abstract class PseudoCodeUnit implements CodeUnit {
 	protected ReferenceManager refMgr;
 
 	private boolean isValid = true;
+	private final InstructionAddressing addressing;
 
 	/**
 	 * Creates a pseudo code unit within a program
@@ -58,7 +59,7 @@ abstract class PseudoCodeUnit implements CodeUnit {
 	 */
 	PseudoCodeUnit(Program program, Address addr, int length, MemBuffer memBuffer)
 			throws AddressOverflowException {
-		this(program, addr, length, length, memBuffer);
+		this(program, addr, length, length, memBuffer, InstructionAddressing.LINEAR);
 	}
 
 	/**
@@ -70,9 +71,9 @@ abstract class PseudoCodeUnit implements CodeUnit {
 	 * @param memBuffer the memory buffer where bytes can be obtained for this code unit.
 	 * @throws AddressOverflowException if code unit length causes wrap within space
 	 */
-	PseudoCodeUnit(Program program, Address addr, int length, int cacheLength, MemBuffer memBuffer)
-			throws AddressOverflowException {
-		this(addr, length, cacheLength, memBuffer);
+	PseudoCodeUnit(Program program, Address addr, int length, int cacheLength, MemBuffer memBuffer,
+			InstructionAddressing addressing) throws AddressOverflowException {
+		this(addr, length, cacheLength, memBuffer, addressing);
 
 		this.program = program;
 		if (program != null) {
@@ -88,7 +89,7 @@ abstract class PseudoCodeUnit implements CodeUnit {
 	 * @throws AddressOverflowException if code unit length causes wrap within space
 	 */
 	PseudoCodeUnit(Address addr, int length, MemBuffer memBuffer) throws AddressOverflowException {
-		this(addr, length, length, memBuffer);
+		this(addr, length, length, memBuffer, InstructionAddressing.LINEAR);
 	}
 
 	/**
@@ -99,18 +100,20 @@ abstract class PseudoCodeUnit implements CodeUnit {
 	 * @param memBuffer the memory buffer where bytes can be obtained for this code unit.
 	 * @throws AddressOverflowException if code unit length causes wrap within space
 	 */
-	PseudoCodeUnit(Address addr, int length, int cacheLength, MemBuffer memBuffer)
-			throws AddressOverflowException {
+	PseudoCodeUnit(Address addr, int length, int cacheLength, MemBuffer memBuffer,
+			InstructionAddressing addressing) throws AddressOverflowException {
+		this.addressing = addressing;
 		this.address = addr;
 		this.length = length;
 		if (length <= 0) {
 			throw new IllegalArgumentException("non-zero positive length required");
 		}
-		maxAddress = addr.addNoWrap(length - 1);
+		maxAddress = addr.addNoWrap(addressing.contiguousLength(addr, length) - 1);
 
 		isBigEndian = memBuffer.isBigEndian();
 		bytes = new byte[cacheLength];
-		memBuffer.getBytes(bytes, 0); // unavailable bytes will be 0
+		MemBuffer fetch = addressing.getInstructionBuffer(memBuffer);
+		fetch.getBytes(bytes, 0);
 		this.hash = address.hashCode();
 	}
 
@@ -118,7 +121,7 @@ abstract class PseudoCodeUnit implements CodeUnit {
 		// maintain byte cache length which could be longer than length
 		bytes = new byte[bytes.length];
 		try {
-			program.getMemory().getBytes(address, bytes);
+			addressing.readBytes(program.getMemory(), address, bytes, 0);
 			isValid = true;
 		}
 		catch (MemoryAccessException e) {
@@ -203,7 +206,7 @@ abstract class PseudoCodeUnit implements CodeUnit {
 		// program specified - go for complete fill
 		if (offset < 0 || (offset + b.length) > bytes.length) {
 			try {
-				return program.getMemory().getBytes(address.add(offset), b);
+				return addressing.readBytes(program.getMemory(), address, b, offset);
 			}
 			catch (AddressOutOfBoundsException | MemoryAccessException e) {
 				return 0;
@@ -571,8 +574,11 @@ abstract class PseudoCodeUnit implements CodeUnit {
 	 */
 	@Override
 	public boolean contains(Address testAddr) {
-		Address endAddr = address.addWrap(getLength() - 1);
-		return address.compareTo(testAddr) <= 0 && testAddr.compareTo(endAddr) <= 0;
+		if (address.compareTo(testAddr) <= 0) {
+			return testAddr.compareTo(maxAddress) <= 0;
+		}
+		AddressRange wrapped = addressing.getWrappedRange(address, length);
+		return wrapped != null && wrapped.contains(testAddr);
 	}
 
 	/**
@@ -618,9 +624,9 @@ abstract class PseudoCodeUnit implements CodeUnit {
 			}
 			Memory memory = program.getMemory();
 			try {
-				return memory.getByte(address.add(offset));
+				return memory.getByte(addressing.advance(address, offset));
 			}
-			catch (AddressOutOfBoundsException e) {
+			catch (AddressOverflowException e) {
 				throw new MemoryAccessException(e.getMessage());
 			}
 		}
