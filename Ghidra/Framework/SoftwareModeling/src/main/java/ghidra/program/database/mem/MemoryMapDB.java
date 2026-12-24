@@ -60,7 +60,7 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 	private volatile MemoryAddressSetViews addrSetViews;
 	private volatile MemoryBlock lastBlock;// the last accessed block
 
-	// lazy map of block names to blocks, must be reloaded if blocks are removed or added
+	// map of block names to blocks, must be rebuilt if a block is added, removed or renamed
 	private HashMap<String, MemoryBlock> nameBlockMap = new HashMap<>();
 
 	Lock lock;
@@ -178,11 +178,21 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 		// this code must be protected by the write lock
 		blocks = adapter.getMemoryBlocks();
 		lastBlock = null;
-		nameBlockMap = new HashMap<>();
+		rebuildNameMap();
+
 		addrSetViews = null; // signal stale views
 		addrMap.memoryMapChanged(this);
 		if (program != null) {
 			program.getAddressFactory().invalidateOverlayCache();
+		}
+	}
+
+	void rebuildNameMap() {
+		// this code must be protected by the write lock
+		nameBlockMap = new HashMap<>();
+		for (MemoryBlock block : blocks) {
+			// block names are not unique, the block with the lowest address is found by name
+			nameBlockMap.putIfAbsent(block.getName(), block);
 		}
 	}
 
@@ -378,18 +388,7 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 
 	@Override
 	public MemoryBlock getBlock(String blockName) {
-		return lock.withRead(() -> {
-			initializeBlockCache();
-			return nameBlockMap.get(blockName);
-		});
-	}
-
-	private void initializeBlockCache() {
-		if (nameBlockMap.isEmpty()) {
-			for (MemoryBlock block : blocks) {
-				nameBlockMap.put(block.getName(), block);
-			}
-		}
+		return lock.withRead(() -> nameBlockMap.get(blockName));
 	}
 
 	private MemoryBlock getBlockDB(Address addr) {
@@ -461,9 +460,6 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 		if (program != null) {
 			program.setChanged(ProgramEvent.MEMORY_BLOCK_CHANGED, block, null);
 		}
-
-		// name could have changed
-		nameBlockMap = new HashMap<>();
 	}
 
 	void fireBytesChanged(Address addr, int count) {
@@ -920,6 +916,7 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 			MemoryBlock newBlock = null;
 			try {
 				memBlock1.join(memBlock2);
+				initializeBlocks();
 				newBlock = getBlockDB(block1Addr);
 				fireBlocksJoined(newBlock, block2Addr);
 			}
