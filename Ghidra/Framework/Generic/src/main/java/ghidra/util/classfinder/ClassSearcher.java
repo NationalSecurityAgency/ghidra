@@ -209,7 +209,7 @@ public class ClassSearcher {
 	 *   class instances that implement or extend T
 	 */
 	public static <T> List<T> getInstances(Class<T> c) {
-		return getInstances(c, filter -> true);
+		return getInstances(c, _ -> true);
 	}
 
 	/**
@@ -507,22 +507,26 @@ public class ClassSearcher {
 	}
 
 	/**
-	 * Gets the path of the module that contains the given file.  The already known module roots are
-	 * checked first, since searching for the module on disk requires multiple file system queries.
+	 * Gets the path of the innermost module that contains the given file.
+	 * <p>
+	 * Known module roots are used to avoid file system queries when possible.  Directories below a
+	 * known module root must still be checked, since they may contain a module that is not known.
+	 * For example, an extension can be installed inside of another module's build directory when
+	 * running tests from Gradle.
 	 * 
 	 * @param file The file
 	 * @param moduleRoots The known module root directories
-	 * @return The path of the module that contains the given file, or an empty string if the file is
-	 *   not in a module
+	 * @return The path of the innermost module that contains the given file, or an empty string if
+	 *   the file is not in a module
 	 */
 	private static String getModulePath(File file, Set<File> moduleRoots) {
 		for (File f = file; f != null; f = f.getParentFile()) {
-			if (moduleRoots.contains(f)) {
+			if (moduleRoots.contains(f) ||
+				ModuleUtilities.isModuleDirectory(new ResourceFile(f))) {
 				return f.getAbsolutePath();
 			}
 		}
-		ResourceFile module = Application.getModuleContainingResourceFile(new ResourceFile(file));
-		return module != null ? module.getAbsolutePath() : "";
+		return "";
 	}
 
 	/**
