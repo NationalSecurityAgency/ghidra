@@ -384,6 +384,10 @@ public class FollowFlow {
 				delaySlotSet.add(instr.getMinAddress(),instr.getMaxAddress());
 			}
 			flowAddressSet.addRange(currentInstr.getMinAddress(), end);
+			AddressRange wrapped = currentInstr.getWrappedRange();
+			if (wrapped != null) {
+				flowAddressSet.add(wrapped);
+			}
 			followInstruction(instructionStack, flowAddressSet, currentInstr);
 
 		}
@@ -482,6 +486,10 @@ public class FollowFlow {
 			end = instr.getMaxAddress();
 		}
 		flowAddressSet.addRange(currentInstr.getMinAddress(), end);
+		AddressRange wrapped = currentInstr.getWrappedRange();
+		if (wrapped != null) {
+			flowAddressSet.add(wrapped);
+		}
 
 		return currentInstr;
 	}

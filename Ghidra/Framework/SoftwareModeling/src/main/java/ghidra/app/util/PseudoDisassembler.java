@@ -442,7 +442,7 @@ public class PseudoDisassembler {
 					continue;
 				}
 				Address newTarget = null;
-				body.addRange(instr.getMinAddress(), instr.getMaxAddress());
+				body.add(instr.getInstructionAddresses());
 				instrStarts.addRange(instr.getMinAddress(), instr.getMinAddress());
 
 				// check whether processor wants to follow flow on this instruction
@@ -677,7 +677,7 @@ public class PseudoDisassembler {
 				Address maxAddr = instr.getMaxAddress();
 
 				Address newTarget = null;
-				body.addRange(target, maxAddr);
+				body.add(instr.getInstructionAddresses());
 				instrStarts.add(target);
 
 				// If this is a delay slot instruction - make sure delay slots disassemble OK

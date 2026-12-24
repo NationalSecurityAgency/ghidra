@@ -17,7 +17,7 @@ package ghidra.program.model.lang;
 
 import java.util.*;
 
-import ghidra.program.model.address.Address;
+import ghidra.program.model.address.*;
 import ghidra.program.model.lang.InstructionError.InstructionErrorType;
 import ghidra.program.model.listing.Instruction;
 
@@ -31,6 +31,7 @@ public class InstructionBlock implements Iterable<Instruction> {
 	private boolean isStartOfFlow = false;
 	private Address startAddr;
 	private Address maxAddress;
+	private AddressRange wrappedRange;
 	private Address flowFrom;
 	private Address lastInstructionAddress;
 	private Address fallthroughAddress;
@@ -89,6 +90,10 @@ public class InstructionBlock implements Iterable<Instruction> {
 		return instructionMap.get(address);
 	}
 
+	AddressRange getWrappedRange() {
+		return wrappedRange;
+	}
+
 	/**
 	 * Find the first instruction within this block which intersects the specified range.
 	 * This method should be used sparingly since it uses a brute-force search.
@@ -101,6 +106,10 @@ public class InstructionBlock implements Iterable<Instruction> {
 		Instruction intersectInstr = null;
 		for (Instruction instr : instructionMap.values()) {
 			Address instrMin = instr.getMinAddress();
+			AddressRange wrapped = instr.getWrappedRange();
+			if (wrapped != null && wrapped.intersects(min, max)) {
+				return instr;
+			}
 			if (instrMin.compareTo(max) > 0) {
 				continue;
 			}
@@ -140,6 +149,13 @@ public class InstructionBlock implements Iterable<Instruction> {
 		else if (!maxAddress.isSuccessor(instructionMinAddr)) {
 			throw new IllegalArgumentException("Newly added instruction at address " +
 				instructionMinAddr + " is not the immediate succesor to address " + maxAddress);
+		}
+		AddressRange wrapped = instruction.getWrappedRange();
+		if (wrapped != null) {
+			if (wrapped.getMaxAddress().compareTo(startAddr) >= 0) {
+				throw new IllegalArgumentException("Wrapped instruction overlaps its block");
+			}
+			wrappedRange = wrapped;
 		}
 		instructionMap.put(instructionMinAddr, instruction);
 		if (!instruction.isInDelaySlot()) {

@@ -170,7 +170,7 @@ public class SimpleBlockModel implements CodeBlockModel {
 				throw new CancelledException();
 			}
 			Address fallThru = instr.getFallThrough();
-			if (fallThru == null) {
+			if (fallThru == null || endsAtBankBoundary(instr, fallThru)) {
 				break;
 			}
 			Instruction nextInstr = listing.getInstructionAt(fallThru);
@@ -182,6 +182,7 @@ public class SimpleBlockModel implements CodeBlockModel {
 			end = instr.getMaxAddress();
 		}
 		Address exitPt = instr.getMinAddress();
+		AddressRange wrapped = instr.getWrappedRange();
 
 		// if last instruction has delay slots, include them in block too
 		int slotCnt = instr.getDelaySlotDepth();
@@ -230,7 +231,26 @@ public class SimpleBlockModel implements CodeBlockModel {
 		for (int i = 0; i < cnt; i++) {
 			entryPts[i + 1] = additionalEntryPts.get(i);
 		}
-		return createSimpleBlock(entryPts, begin, end);
+		AddressSet addresses = new AddressSet(begin, end);
+		if (wrapped != null) {
+			addresses.add(wrapped);
+		}
+		return createSimpleBlock(entryPts, addresses);
+	}
+
+	/**
+	 * Keep block entry instructions in address order even when the processor's PC wraps.
+	 * A straddling instruction belongs to the block that contains its opcode.
+	 */
+	private boolean endsAtBankBoundary(Instruction instr, Address fallThru) {
+		return instr.getWrappedRange() != null || isBankedBackwardFallthrough(instr, fallThru);
+	}
+
+	boolean isBankedBackwardFallthrough(Instruction instr, Address fallThru) {
+		Address start = instr.getMinAddress();
+		return fallThru != null && start.getAddressSpace().equals(fallThru.getAddressSpace()) &&
+			fallThru.compareTo(start) <= 0 &&
+			program.getLanguage().getInstructionAddressing().isBanked(start);
 	}
 
 	/**
@@ -254,19 +274,18 @@ public class SimpleBlockModel implements CodeBlockModel {
 	 * @return CodeBlock
 	 */
 	protected CodeBlock createSimpleDataBlock(Address start, Address end) {
-		return createSimpleBlock(new Address[] { start }, start, end);
+		return createSimpleBlock(new Address[] { start }, new AddressSet(start, end));
 	}
 
 	/**
-	 * Create a new block over an address range with one or more entry-points.
+	 * Create a new block over an address set with one or more entry-points.
 	 * @param entryPts an array of entry-point addresses for the block.
-	 * @param begin the first address in the range.
-	 * @param end last address in the range.
+	 * @param addresses the addresses occupied by the block.
 	 * @return CodeBlock
 	 */
-	private CodeBlock createSimpleBlock(Address[] entryPts, Address begin, Address end) {
-		CodeBlock block = new CodeBlockImpl(this, entryPts, new AddressSet(begin, end));
-		foundBlockMap.addObject(block, begin, end);
+	private CodeBlock createSimpleBlock(Address[] entryPts, AddressSet addresses) {
+		CodeBlock block = new CodeBlockImpl(this, entryPts, addresses);
+		foundBlockMap.addObject(block, addresses);
 		return block;
 	}
 
@@ -460,7 +479,7 @@ public class SimpleBlockModel implements CodeBlockModel {
 			try {
 				Address addr = instruction.getMinAddress();
 				Instruction chkInstr = listing.getInstructionContaining(addr.subtractNoWrap(1));
-				if (chkInstr != null && chkInstr.getMaxAddress().compareTo(addr) >= 0) {
+				if (chkInstr != null && chkInstr.contains(addr)) {
 					return false;
 				}
 			}
@@ -484,7 +503,7 @@ public class SimpleBlockModel implements CodeBlockModel {
 		try {
 			Address addr = previous.getMinAddress();
 			Instruction chkInstr = listing.getInstructionContaining(addr.subtractNoWrap(1));
-			if (chkInstr != null && chkInstr.getMaxAddress().compareTo(addr) >= 0) {
+			if (chkInstr != null && chkInstr.contains(addr)) {
 				return true;
 			}
 		}
@@ -497,7 +516,8 @@ public class SimpleBlockModel implements CodeBlockModel {
 		}
 
 		// If fall-from instruction has a flow-type reference, return true
-		return !previous.hasFallthrough() || hasEndOfBlockFlow(previous);
+		return !previous.hasFallthrough() || hasEndOfBlockFlow(previous) ||
+			endsAtBankBoundary(previous, instruction.getMinAddress());
 	}
 
 	/**

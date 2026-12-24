@@ -108,13 +108,15 @@ public class SimpleDestReferenceIterator implements CodeBlockReferenceIterator {
 		SimpleBlockModel model = (SimpleBlockModel)m;
 		boolean includeExternals = model.externalsIncluded();
 		
-		Address start = block.getMinAddress();
+		Address start = block.getFirstStartAddress();
 		Address end = block.getMaxAddress();
 		if (start == null || start.isExternalAddress())
 			return 0;
 			
 		int count = 0;
 		Listing listing = model.getListing();
+		Instruction next = getSuccessor(model, listing.getInstructionContaining(end));
+		Address implicitFrom = next != null ? next.getFallFrom() : null;
 		ReferenceIterator refIter = model.getProgram().getReferenceManager().getReferenceIterator(start);
 		Instruction instr = null;
 		while (refIter.hasNext()) {
@@ -160,6 +162,10 @@ public class SimpleDestReferenceIterator implements CodeBlockReferenceIterator {
     		
     		// Handle other FlowType reference
     		else {
+				if (next != null && refType.isFallthrough() && fromAddr.equals(implicitFrom) &&
+					ref.getToAddress().equals(next.getMinAddress())) {
+					implicitFrom = null;
+				}
     			// Add FlowType references
     			queueDestReference(
     				blockRefQueue, 
@@ -195,27 +201,24 @@ public class SimpleDestReferenceIterator implements CodeBlockReferenceIterator {
 			
 		}
         
-        // Check for single fall-through destination
-        instr = listing.getInstructionContaining(end);
-        if (instr != null) {
-        	instr = instr.getNext();
-        	if (instr != null) {
-        		Address addr = instr.getFallFrom();
-        		if (addr != null && addr.compareTo(end) <= 0) {
-					queueDestReference(
-						blockRefQueue,
-						block,
-						addr,
-						instr.getMinAddress(),
-						RefType.FALL_THROUGH);
-					++count;
-        		}
-	        }
-        }
-
+		if (implicitFrom != null && block.contains(implicitFrom)) {
+			queueDestReference(blockRefQueue, block, implicitFrom, next.getMinAddress(),
+				RefType.FALL_THROUGH);
+			++count;
+		}
 		return count;
-    }
- 
+	}
+
+	private static Instruction getSuccessor(SimpleBlockModel model, Instruction last) {
+		if (last == null) {
+			return null;
+		}
+		Address fallThru = last.getFallThrough();
+		return model.isBankedBackwardFallthrough(last, fallThru)
+				? model.getListing().getInstructionAt(fallThru)
+				: last.getNext();
+	}
+
     /**
      * Process a data reference for possible indirection.  Update block reference queue 
      * with indirect block references.

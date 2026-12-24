@@ -166,4 +166,7 @@ public final class GhidraLanguagePropertyKeys {
 	 * (i.e., object module) and corresponds to the ELF Loader option: <code>Data Image Base</code>.
 	 */
 	public static final String MINIMUM_DATA_IMAGE_BASE = "minimumDataImageBase";
+
+	public static final String INSTRUCTION_BANK_BITS = "instructionBankBits";
+
 }

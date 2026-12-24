@@ -1026,6 +1026,14 @@ public class Disassembler implements DisassemblerConflictHandler {
 					getPseudoInstruction(instrMemBuffer, prototype, contextValue, block);
 
 				Address maxAddr = inst.getMaxAddress();
+				AddressRange wrapped = inst.getWrappedRange();
+				if (wrapped != null && (wrapped.contains(block.getStartAddress()) ||
+					(instructionSet != null && instructionSet.intersects(wrapped.getMinAddress(),
+						wrapped.getMaxAddress())))) {
+					block.setCodeUnitConflict(wrapped.getMinAddress(), addr, flowFrom, true, true);
+					blockTerminated(block);
+					return;
+				}
 				if (instructionSet != null && instructionSet.intersects(addr, maxAddr)) {
 					InstructionBlock existingBlock =
 						instructionSet.getInstructionBlockContaining(addr);
@@ -1137,7 +1145,8 @@ public class Disassembler implements DisassemblerConflictHandler {
 		if (fallThruAddr == null) {
 			return false;
 		}
-		if ((block.getInstructionCount() >= limit && isBlockTerminationOK(inst)) ||
+		if (fallThruAddr.compareTo(inst.getAddress()) <= 0 ||
+			(block.getInstructionCount() >= limit && isBlockTerminationOK(inst)) ||
 			(initializedAddressSet != null && !initializedAddressSet.contains(fallThruAddr))) {
 			// If instruction limit exceeded terminate block (provided we are not in the 
 			// middle of a parallel packet), or falling into
@@ -1266,6 +1275,9 @@ public class Disassembler implements DisassemblerConflictHandler {
 		// Block fallthrough not yet established.
 		if (!inst.hasFallthrough()) {
 			return null;
+		}
+		if (language.getInstructionAddressing().isBanked(inst.getAddress())) {
+			return inst.getDefaultFallThrough();
 		}
 		return block.getMaxAddress().next();
 	}
@@ -1649,7 +1661,8 @@ public class Disassembler implements DisassemblerConflictHandler {
 //				throw new SomeException // catch and produce conflict error
 //			}
 
-			Address maxAddr = instrAddr.add(instrLength - 1);
+			int size = language.getInstructionAddressing().contiguousLength(instrAddr, instrLength);
+			Address maxAddr = instrAddr.add(size - 1);
 			temporaryContextMap.setObject(instrAddr, maxAddr, value);
 
 			return instructionContextCache;

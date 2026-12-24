@@ -107,13 +107,14 @@ public class SimpleSourceReferenceIterator implements CodeBlockReferenceIterator
 			throw new IllegalArgumentException();	
 		SimpleBlockModel model = (SimpleBlockModel) m;
 		
-        Address start = block.getMinAddress();
+        Address start = block.getFirstStartAddress();
         if (start == null)
         	return 0;
         	
         int count = 0;
 		Listing listing = model.getListing();
 		Instruction instr = listing.getInstructionAt(start);
+		Address fallFrom = instr != null ? instr.getFallFrom() : null;
 		
         // get the references from the symbol table.
         ReferenceManager refMgr = model.getProgram().getReferenceManager();
@@ -131,6 +132,10 @@ public class SimpleSourceReferenceIterator implements CodeBlockReferenceIterator
     			
     			// Handle FlowType reference 
     			if (refType.isFlow()) {
+					if (refType.isFallthrough() && start.equals(entryPts[n]) &&
+						ref.getFromAddress().equals(fallFrom)) {
+						fallFrom = null;
+					}
     				queueDestReference(
     					blockRefQueue,
     					block, 
@@ -159,20 +164,10 @@ public class SimpleSourceReferenceIterator implements CodeBlockReferenceIterator
     		}
     	}
 
-        // Get single fall-from address for instruction block		
- 		if (instr != null) {
- 			Address fallAddr = instr.getFallFrom();
- 			if (fallAddr != null) {
- 				queueDestReference(
-					blockRefQueue,
-					block, 
-        			start,
-        			fallAddr,
-        			RefType.FALL_THROUGH,
-        			monitor);
-        		++count;
- 			}
- 		}
+		if (fallFrom != null) {
+			queueDestReference(blockRefQueue, block, start, fallFrom, RefType.FALL_THROUGH, monitor);
+			++count;
+		}
         return count;
     }
  

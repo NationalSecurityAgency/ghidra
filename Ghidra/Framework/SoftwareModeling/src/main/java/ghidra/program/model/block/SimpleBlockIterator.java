@@ -15,6 +15,9 @@
  */
 package ghidra.program.model.block;
 
+import java.util.HashSet;
+import java.util.Set;
+
 import ghidra.program.model.address.*;
 import ghidra.program.model.listing.*;
 import ghidra.util.exception.CancelledException;
@@ -35,11 +38,11 @@ public class SimpleBlockIterator implements CodeBlockIterator {
 	// occur strictly after nextAddr
 	private Address nextAddr = null;
 	// set by iterators with an address range set restriction
-	private AddressSetView addrSet = null;
-	// set by iterators with an address range set restriction
-	private AddressRangeIterator rangeIter = null;
+	private final AddressRangeIterator rangeIter;
+	private AddressRange range;
 	private SimpleBlockModel model = null;
 	private TaskMonitor monitor;
+	private final Set<Address> returnedDisjointBlocks = new HashSet<>();
 
 	/**
 	 * Creates a new iterator that will iterate over the entire
@@ -73,7 +76,6 @@ public class SimpleBlockIterator implements CodeBlockIterator {
 		this.model = model;
 		this.monitor = monitor != null ? monitor : TaskMonitor.DUMMY;
 		listing = model.getProgram().getListing();
-		addrSet = set;
 		rangeIter = set.getAddressRanges();
 		nextAddr = set.getMinAddress();
 		if (nextAddr == null) {
@@ -83,9 +85,9 @@ public class SimpleBlockIterator implements CodeBlockIterator {
 			nextBlock = model.getFirstCodeBlockContaining(nextAddr, monitor);
 		}
 		if (nextBlock != null) {
-			nextAddr = nextBlock.getMaxAddress();
+			nextAddr = nextBlock.getRangeContaining(nextAddr).getMaxAddress();
 //        	// Data block only included if it references an instruction
-			CodeUnit codeUnit = listing.getCodeUnitAt(nextBlock.getMinAddress());
+			CodeUnit codeUnit = listing.getCodeUnitAt(nextBlock.getFirstStartAddress());
 			if (codeUnit instanceof Data) {
 //        		if (!dataReferencesInstruction((Data)codeUnit)) {
 				nextBlock = null;
@@ -103,7 +105,11 @@ public class SimpleBlockIterator implements CodeBlockIterator {
 			return true;
 		}
 
-		getNextInSet();
+		do {
+			getNextInSet();
+		}
+		while (nextBlock != null && nextBlock.getNumAddressRanges() > 1 &&
+			returnedDisjointBlocks.contains(nextBlock.getFirstStartAddress()));
 
 		return (nextBlock != null);
 	}
@@ -117,6 +123,9 @@ public class SimpleBlockIterator implements CodeBlockIterator {
 			hasNext();
 		}
 		CodeBlock retBlock = nextBlock;
+		if (retBlock != null && retBlock.getNumAddressRanges() > 1) {
+			returnedDisjointBlocks.add(retBlock.getFirstStartAddress());
+		}
 		nextBlock = null;
 		return retBlock;
 	}
@@ -128,52 +137,38 @@ public class SimpleBlockIterator implements CodeBlockIterator {
 	 * @throws CancelledException if the monitor cancels the operation.
 	 */
 	private void getNextInSet() throws CancelledException {
-		// find next address that has a valid block;
-		Address addr = getNextAddress(nextAddr);
-
-		// if the instruction's start address is in our set
-		// then we have our block
-		if (addr != null && addrSet.contains(addr)) {
-			nextBlock = model.getCodeBlockAt(addr, monitor);
-			if (nextBlock != null) {
-				nextAddr = nextBlock.getMaxAddress();
-				return;
-			}
-		}
-
-		// otherwise we're out of our current address range in
-		// our address range set so we find the next address range
-		// with a min address >= the instructions address and
-		// look for a block there
-		//nextAddr = instr.getMaxAddress();
-		while (rangeIter.hasNext()) {
-			AddressRange range = rangeIter.next();
-
-			if (nextAddr.compareTo(range.getMinAddress()) >= 0) {
-				continue;
-			}
-
-			nextBlock = getFirstInRange(range);
-			// if we find a block we're done
-			if (nextBlock != null) {
-				nextAddr = nextBlock.getMaxAddress();
-				return;
-			}
-			// if we find no block then there's no block in the
-			// current range and we can move on to the next one
-		}
 		nextBlock = null;
+		if (nextAddr == null) {
+			return;
+		}
+		while (range != null || rangeIter.hasNext()) {
+			monitor.checkCancelled();
+			if (range == null) {
+				range = rangeIter.next();
+			}
+			if (range.getMaxAddress().compareTo(nextAddr) > 0) {
+				nextBlock = getFirstInRange(range);
+				if (nextBlock != null) {
+					return;
+				}
+			}
+			range = null;
+		}
 	}
 
 	/**
-	 * Find the next Address that starts a valid block
+	 * Find the next instruction or a bank start that may contain wrapped bytes.
 	 */
 	private Address getNextAddress(Address addr) {
 
 		Instruction instr = listing.getInstructionAfter(addr);
-		Address instrAddr = instr != null ? instr.getMinAddress() : null;
-
-		return instrAddr;
+		if (instr == null) {
+			return null;
+		}
+		Address instrAddr = instr.getMinAddress();
+		Address bankStart = model.getProgram().getLanguage().getInstructionAddressing()
+				.bankStart(instrAddr);
+		return bankStart.compareTo(addr) > 0 ? bankStart : instrAddr;
 // ?? ITERATOR HAS BEEN MODIFIED TO ONLY RETURN INSTRUCTION BLOCKS
 
 //        Data data = getDefinedDataAfter(addr);
@@ -246,16 +241,15 @@ public class SimpleBlockIterator implements CodeBlockIterator {
 	 * @throws CancelledException if the monitor cancels the operation.
 	 */
 	private CodeBlock getFirstInRange(AddressRange range) throws CancelledException {
-		Address addr = range.getMinAddress();
-		if (addr == null) {
-			return null;
-		}
+		Address addr = range.contains(nextAddr) ? nextAddr.next() : range.getMinAddress();
 		do {
 			CodeBlock block = model.getFirstCodeBlockContaining(addr, monitor);
 			if (block != null) {
-				CodeUnit codeUnit = listing.getCodeUnitAt(block.getMinAddress());
-				if (codeUnit instanceof Instruction)
+				CodeUnit codeUnit = listing.getCodeUnitAt(block.getFirstStartAddress());
+				if (codeUnit instanceof Instruction) {
+					nextAddr = block.getRangeContaining(addr).getMaxAddress();
 					return block;
+				}
 // ?? ITERATOR HAS BEEN MODIFIED TO ONLY RETURN INSTRUCTION BLOCKS
 
 //		    	if (codeUnit instanceof Data) {

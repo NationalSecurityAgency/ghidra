@@ -49,7 +49,8 @@ public class SleighParserContext implements ParserContext {
 		this.handleMap = new HashMap<>();
 		this.prototype = prototype;
 		this.constantSpace = prototype.getLanguage().getAddressFactory().getConstantSpace();
-		this.memBuffer = memBuf;
+		this.memBuffer = prototype.getLanguage().getInstructionAddressing()
+				.getInstructionBuffer(memBuf);
 		this.addr = memBuf.getAddress();
 
 		int contextSize = prototype.getContextCache().getContextSize();
@@ -57,9 +58,10 @@ public class SleighParserContext implements ParserContext {
 
 		contextcommit = new ArrayList<>();
 		try {
-			nextInstrAddr = addr.add(prototype.getLength());
+			nextInstrAddr = prototype.getLanguage().getInstructionAddressing()
+					.advance(addr, prototype.getLength());
 		}
-		catch (AddressOutOfBoundsException exc) {
+		catch (AddressOverflowException exc) {
 			// no next instruction, last instruction in memory.
 			nextInstrAddr = null;
 		}
@@ -240,7 +242,7 @@ public class SleighParserContext implements ParserContext {
 			SleighInstructionPrototype proto =
 				(SleighInstructionPrototype) language.parse(nearbymem, ctx, true);
 
-			return nextAddr.addNoWrap(proto.getLength());
+			return language.getInstructionAddressing().advance(nextAddr, proto.getLength());
 		}
 		catch (Exception e) {
 			Msg.error(this, "Could not compute inst_next2: " + e);
