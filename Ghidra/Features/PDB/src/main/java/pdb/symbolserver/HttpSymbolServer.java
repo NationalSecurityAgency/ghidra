@@ -165,7 +165,21 @@ public class HttpSymbolServer extends AbstractSymbolServer implements MutableTru
 			int statusCode = response.statusCode();
 			Msg.debug(this, logPrefix() + ": Response: " + response.statusCode());
 
-			return statusCode == HTTP_STATUS_OK;
+			if (statusCode != HttpURLConnection.HTTP_BAD_METHOD) {
+				return statusCode == HTTP_STATUS_OK;
+			}
+
+			// Some symbol servers allow GET but reject HEAD. Request only the first byte.
+			HttpRequest probe = request(filename).timeout(Duration.ofMillis(HTTP_REQUEST_TIMEOUT_MS))
+					.header("Range", "bytes=0-0")
+					.GET()
+					.build();
+			HttpResponse<InputStream> probeResponse =
+				HttpClients.getHttpClient().send(probe, BodyHandlers.ofInputStream());
+			try (InputStream _ = probeResponse.body()) {
+				return probeResponse.statusCode() == HttpURLConnection.HTTP_PARTIAL ||
+					probeResponse.statusCode() == HTTP_STATUS_OK;
+			}
 		}
 		catch (InterruptedException | IOException e) {
 			// ignore, return false
