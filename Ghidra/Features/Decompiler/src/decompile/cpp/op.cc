@@ -406,10 +406,40 @@ void PcodeOp::printDebug(ostream &s) const
     printRaw(s);
 }
 
+static void encodeArgumentStorage(Encoder &encoder,FuncCallSpecs *fc,int4 slot)
+
+{
+  if (fc->isInputActive() || !fc->hasModel() || fc->isModelUnknown()) return;
+  Address addr;
+  int4 size;
+  int4 numargs = fc->getOp()->numInput() - 1;
+  if (fc->isInputLocked() && !fc->isDotdotdot()) {
+    if (numargs != fc->numParams()) return;
+    ProtoParameter *param = fc->getParam(slot-1);
+    if (!param->hasStorage()) return;
+    addr = param->getAddress();
+    size = param->getSize();
+  }
+  else {
+    ParamActive *active = fc->getActiveInput();
+    // buildInputFromTrials renumbers used trials, including the fixed prefix of variadic calls.
+    if (active->getNumTrials() != numargs) return;
+    const ParamTrial &trial = active->getTrial(slot-1);
+    if (!trial.isUsed() || trial.getSlot() != slot) return;
+    addr = trial.getAddress();
+    size = trial.getSize();
+  }
+  if (addr.isInvalid() || size <= 0) return;
+  AddrSpace *spc = addr.getSpace();
+  if (spc->getType() == IPTR_PROCESSOR || spc->getType() == IPTR_SPACEBASE || spc->getType() == IPTR_JOIN)
+    spc->encodeAttributes(encoder,addr.getOffset(),size);
+}
+
 /// Encode a description including: the opcode name, the sequence number, and separate elements
 /// providing a reference number for each input and output Varnode
 /// \param encoder is the stream encoder
-void PcodeOp::encode(Encoder &encoder) const
+/// \param fc is the call specification if available
+void PcodeOp::encode(Encoder &encoder,FuncCallSpecs *fc) const
 
 {
   encoder.openElement(ELEM_OP);
@@ -442,22 +472,16 @@ void PcodeOp::encode(Encoder &encoder) const
 	encoder.closeElement(ELEM_VOID);
       }
     }
-    else if (vn->getSpace()->getType()==IPTR_CONSTANT) {
-      if ((i==0)&&((code()==CPUI_STORE)||(code()==CPUI_LOAD))) {
-	AddrSpace *spc = vn->getSpaceFromConst();
-	encoder.openElement(ELEM_SPACEID);
-	encoder.writeSpace(ATTRIB_NAME, spc);
-	encoder.closeElement(ELEM_SPACEID);
-      }
-      else {
-	encoder.openElement(ELEM_ADDR);
-	encoder.writeUnsignedInteger(ATTRIB_REF, vn->getCreateIndex());
-	encoder.closeElement(ELEM_ADDR);
-      }
+    else if (i==0 && (code()==CPUI_STORE || code()==CPUI_LOAD) && vn->isConstant()) {
+      encoder.openElement(ELEM_SPACEID);
+      encoder.writeSpace(ATTRIB_NAME, vn->getSpaceFromConst());
+      encoder.closeElement(ELEM_SPACEID);
     }
     else {
       encoder.openElement(ELEM_ADDR);
       encoder.writeUnsignedInteger(ATTRIB_REF, vn->getCreateIndex());
+      if (fc != (FuncCallSpecs *)0 && i > 0)
+	encodeArgumentStorage(encoder,fc,i);
       encoder.closeElement(ELEM_ADDR);
     }
   }

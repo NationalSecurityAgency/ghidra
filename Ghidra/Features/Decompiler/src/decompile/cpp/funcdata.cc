@@ -743,7 +743,10 @@ void Funcdata::encodeTree(Encoder &encoder) const
     endoiter = bs->endOp();
     while(oiter != endoiter) {
       op = *oiter++;
-      op->encode(encoder);
+      if (op->numInput() > 1 && (op->code() == CPUI_CALL || op->code() == CPUI_CALLIND))
+	op->encode(encoder,getCallSpecs(op));
+      else
+	op->encode(encoder);
     }
     encoder.closeElement(ELEM_BLOCK);
   }

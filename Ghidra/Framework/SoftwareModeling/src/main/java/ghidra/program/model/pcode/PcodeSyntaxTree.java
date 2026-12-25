@@ -35,6 +35,7 @@ public class PcodeSyntaxTree implements PcodeFactory {
 	private AddressFactory addrFactory;
 	private PcodeDataTypeManager datatypeManager;
 	private HashMap<Integer, Varnode> refmap;				// Obtain varnode by id
+	private final Map<PcodeOp, List<List<Varnode>>> callStorage = new IdentityHashMap<>();
 	private HashMap<Integer, PcodeOp> oprefmap;				// Obtain op by SequenceNumber unique id
 	private HashMap<Integer, VariableStorage> joinToStorage;	// map "join" offsets to storage
 	private HashMap<VariableStorage, Integer> storageToJoin;	// map storage to "join" offsets
@@ -59,6 +60,7 @@ public class PcodeSyntaxTree implements PcodeFactory {
 	}
 
 	public void clear() {
+		callStorage.clear();
 		refmap = null;
 		oprefmap = null;
 		joinToStorage = null;
@@ -388,6 +390,33 @@ public class PcodeSyntaxTree implements PcodeFactory {
 		opbank.markAlive(newopast);
 	}
 
+	void setCallStorage(PcodeOp op, List<List<Varnode>> storage) {
+		callStorage.put(op, storage);
+	}
+
+	/**
+	 * @param op a decoded CALL or CALLIND
+	 * @param slot one-based argument index
+	 * @return the sole piece from {@link #getCallArgumentStoragePieces}, or null
+	 */
+	public Varnode getCallArgumentStorage(PcodeOp op, int slot) {
+		List<Varnode> pieces = getCallArgumentStoragePieces(op, slot);
+		return pieces.size() == 1 ? pieces.get(0) : null;
+	}
+
+	/**
+	 * Get the original call's physical storage, most significant piece first.
+	 * Stack offsets are callee-relative. Zero constants denote padding.
+	 * Editing or detaching the op does not change this snapshot.
+	 * @param op a decoded CALL or CALLIND
+	 * @param slot one-based argument index at decode time
+	 * @return the pieces, or an empty list for unknown storage or a deleted op
+	 */
+	public List<Varnode> getCallArgumentStoragePieces(PcodeOp op, int slot) {
+		List<List<Varnode>> storage = callStorage.get(op);
+		return storage == null || slot <= 0 || slot > storage.size() ? List.of() : storage.get(slot - 1);
+	}
+
 	public void setOpcode(PcodeOp op, int opc) {
 		opbank.changeOpcode(op, opc);
 	}
@@ -442,6 +471,9 @@ public class PcodeSyntaxTree implements PcodeFactory {
 	}
 
 	public void delete(PcodeOp op) {
+		if (op.isDead()) {
+			callStorage.remove(op);
+		}
 		opbank.destroy(op);
 	}
 

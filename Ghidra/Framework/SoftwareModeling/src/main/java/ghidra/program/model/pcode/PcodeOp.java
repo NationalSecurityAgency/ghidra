@@ -464,6 +464,46 @@ public class PcodeOp {
 		encoder.closeElement(ELEM_OP);
 	}
 
+	private static void decodeArgumentStorage(Decoder decoder, List<List<Varnode>> locations, int slot)
+			throws DecoderException {
+		decoder.rewindAttributes();
+		int id;
+		while ((id = decoder.getNextAttributeId()) != ATTRIB_SPACE.id()) {
+			if (id == 0) {
+				return;
+			}
+		}
+		AddressSpace space = decoder.readSpace();
+		if (space == null) {
+			return;
+		}
+		Varnode[] pieces;
+		if (space.getType() == AddressSpace.TYPE_VARIABLE) {
+			decoder.rewindAttributes();
+			pieces = Varnode.decodePieces(decoder).pieces;
+			if (pieces.length == 0) {
+				throw new DecoderException("Missing call argument pieces");
+			}
+		}
+		else {
+			Address addr = space.getAddress(decoder.readUnsignedInteger(ATTRIB_OFFSET));
+			int size = (int) decoder.readSignedInteger(ATTRIB_SIZE);
+			pieces = new Varnode[] { new Varnode(addr, size) };
+		}
+		for (Varnode piece : pieces) {
+			Address address = piece.getAddress();
+			boolean padding = pieces.length > 1 && piece.isConstant() && piece.getOffset() == 0;
+			if (piece.getSize() <= 0 || !(padding || address.isRegisterAddress() ||
+				address.isStackAddress() || address.isMemoryAddress())) {
+				throw new DecoderException("Invalid call argument storage");
+			}
+		}
+		while (locations.size() < slot - 1) {
+			locations.add(List.of());
+		}
+		locations.add(List.of(pieces));
+	}
+
 	/**
 	 * Decode p-code from a stream
 	 * 
@@ -479,15 +519,34 @@ public class PcodeOp {
 		SequenceNumber seqnum = SequenceNumber.decode(decoder);
 		Varnode output = Varnode.decode(decoder, pfact);
 		ArrayList<Varnode> inputlist = new ArrayList<>();
+		List<List<Varnode>> storage = null;
+		if ((opc == CALL || opc == CALLIND) && pfact instanceof PcodeSyntaxTree) {
+			storage = new ArrayList<>();
+		}
 		for (;;) {
 			int subel = decoder.peekElement();
 			if (subel == 0) {
 				break;
 			}
-			Varnode vn = Varnode.decode(decoder, pfact);
-			inputlist.add(vn);
+			if (storage != null && !inputlist.isEmpty() && subel == ELEM_ADDR.id()) {
+				decoder.openElement();
+				int ref = (int) decoder.readUnsignedInteger(ATTRIB_REF);
+				Varnode vn = pfact.getRef(ref);
+				if (vn == null) {
+					throw new DecoderException("Unknown call argument varnode: " + ref);
+				}
+				decodeArgumentStorage(decoder, storage, inputlist.size());
+				decoder.closeElement(subel);
+				inputlist.add(vn);
+			}
+			else {
+				inputlist.add(Varnode.decode(decoder, pfact));
+			}
 		}
 		PcodeOp res = pfact.newOp(seqnum, opc, inputlist, output);
+		if (storage != null && !storage.isEmpty()) {
+			((PcodeSyntaxTree) pfact).setCallStorage(res, storage);
+		}
 		decoder.closeElement(el);
 		return res;
 	}
