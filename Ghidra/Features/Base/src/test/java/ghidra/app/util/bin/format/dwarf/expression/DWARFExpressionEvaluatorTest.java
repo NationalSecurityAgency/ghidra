@@ -54,14 +54,14 @@ public class DWARFExpressionEvaluatorTest extends DWARFTestBase {
 				instr(DW_OP_dup),
 				instr(DW_OP_lit0),
 				instr(DW_OP_eq),
-				instr(DW_OP_bra, 0xc, 0),
+				instr(DW_OP_bra, 0x9, 0),
 				instr(DW_OP_rot),
 				instr(DW_OP_dup),
 				instr(DW_OP_rot),
 				instr(DW_OP_plus),
 				instr(DW_OP_rot),
 				instr(DW_OP_rot),
-				instr(DW_OP_skip, 0xf2, 0xff),
+				instr(DW_OP_skip, 0xef, 0xff),
 				instr(DW_OP_drop),
 				instr(DW_OP_swap),
 				instr(DW_OP_drop)
@@ -71,6 +71,35 @@ public class DWARFExpressionEvaluatorTest extends DWARFTestBase {
 		evaluator.evaluate(expr, 19);
 		long result = evaluator.popLong();
 		assertEquals("Fibonacci[19] should be 4181", 4181, result);
+	}
+
+	@Test
+	public void test_DW_OP_bra() throws DWARFExpressionException {
+		// gcc's expression for max(x, 100), with x already on the stack
+		// @formatter:off
+		DWARFExpression expr = expr(
+				instr(DW_OP_dup),
+				instr(DW_OP_const1u, 100),
+				instr(DW_OP_swap),
+				instr(DW_OP_over),
+				instr(DW_OP_gt),
+				instr(DW_OP_bra, 1, 0),
+				instr(DW_OP_swap),
+				instr(DW_OP_drop)
+		);
+		// @formatter:on
+
+		evaluator.evaluate(expr, 500);
+		assertEquals(500, evaluator.popLong());
+		evaluator.evaluate(expr, -5);
+		assertEquals(100, evaluator.popLong());
+	}
+
+	@Test
+	public void test_DW_OP_skip_to_end() throws DWARFExpressionException {
+		evaluator.evaluate(expr(instr(DW_OP_lit1), instr(DW_OP_skip, 1, 0), instr(DW_OP_lit2)));
+		assertEquals(1, evaluator.popLong());
+		assertTrue(evaluator.isEmpty());
 	}
 
 	@Test
@@ -204,8 +233,8 @@ public class DWARFExpressionEvaluatorTest extends DWARFTestBase {
 		// Test to ensure that endless loops or excessive runtime are prevented by
 		// DWARFExpressionEvaluator.setMaxStepCount(int) maxStepCount
 		try {
-			// Endless loop: nop, skip -1.
-			evaluator.evaluate(expr(instr(DW_OP_nop), instr(DW_OP_skip, 0xff, 0xff)));
+			// Endless loop: nop, skip back to the nop.
+			evaluator.evaluate(expr(instr(DW_OP_nop), instr(DW_OP_skip, 0xfc, 0xff)));
 			fail(
 				"DWARFExpressionEvaluator should have thrown an exception because of the length of the expression, " +
 					"but you are probably not reading this message because junit can't get here because of the endless loop in the expr.");
@@ -233,8 +262,8 @@ public class DWARFExpressionEvaluatorTest extends DWARFTestBase {
 		try {
 			evaluator.setMaxStepCount(Integer.MAX_VALUE);
 
-			// Endless loop: nop, skip -1.
-			evaluator.evaluate(expr(instr(DW_OP_nop), instr(DW_OP_skip, 0xff, 0xff)));
+			// Endless loop: nop, skip back to the nop.
+			evaluator.evaluate(expr(instr(DW_OP_nop), instr(DW_OP_skip, 0xfc, 0xff)));
 
 			fail(
 				"DWARFExpressionEvaluator should have thrown an exception because it recieved an interrupt, " +

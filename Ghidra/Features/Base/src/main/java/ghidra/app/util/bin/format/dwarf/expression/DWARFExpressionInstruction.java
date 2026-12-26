@@ -35,7 +35,7 @@ public class DWARFExpressionInstruction {
 
 	/**
 	 * Reads a single instruction from the stream.
-	 * 
+	 *
 	 * @param reader {@link BinaryReader} stream
 	 * @param addrSize size of pointers
 	 * @param intSize size of ints
@@ -151,6 +151,20 @@ public class DWARFExpressionInstruction {
 	 */
 	public int getOffset() {
 		return offset;
+	}
+
+	/**
+	 * Returns the offset that a DW_OP_skip or DW_OP_bra instruction branches to.  The operand is
+	 * relative to the end of the instruction, which is a 1 byte opcode and a 2 byte operand.
+	 *
+	 * @param instr {@link DWARFExpressionInstruction}
+	 * @return byte offset of the branch destination, or -1 if the instruction is not a DW_OP_skip
+	 * or DW_OP_bra
+	 */
+	public static long getBranchDestination(DWARFExpressionInstruction instr) {
+		return instr.opcode == DW_OP_skip || instr.opcode == DW_OP_bra
+				? instr.offset + 3 + instr.getOperandValue(0)
+				: -1;
 	}
 
 	@Override
