@@ -31,6 +31,7 @@ import ghidra.app.util.DataTypeDependencyOrderer;
 import ghidra.program.model.address.*;
 import ghidra.program.model.data.BuiltIn;
 import ghidra.program.model.data.DataType;
+import ghidra.program.model.data.FunctionDefinition;
 import ghidra.program.model.lang.*;
 import ghidra.program.model.listing.*;
 import ghidra.program.model.mem.MemoryAccessException;
@@ -345,9 +346,16 @@ public class DecompileDebug {
 		}
 		//Next, use the dependency stack to output types.
 		for (DataType dataType : TypeOrderer.getDependencyList()) {
-			if (!(dataType instanceof BuiltIn)) {
-				dtmanage.encodeType(encoder, dataType, dataType.getLength());
+			if (dataType instanceof BuiltIn) {
+				continue;
 			}
+			int length = dataType.getLength();
+			if (length < 0 && !(dataType instanceof FunctionDefinition)) {
+				// Without a fixed size (i.e. MissingBuiltInDataType or a typedef of one), the type
+				// can't be defined here and is always written out in full where it is used
+				continue;
+			}
+			dtmanage.encodeType(encoder, dataType, length);
 		}
 		encoder.closeElement(ELEM_TYPEGRP);
 		encoder.writeTo(debugStream);
