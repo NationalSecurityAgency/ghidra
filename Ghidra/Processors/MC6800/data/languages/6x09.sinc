@@ -455,7 +455,7 @@ macro rotateRightWithCarry(op)
 {
         local carryOut = $(C) << 7;
         $(C) = op & 1;
-        op = (op s>> 1) | carryOut;
+        op = (op >> 1) | carryOut;
         setNZFlags(op);
 }
 
