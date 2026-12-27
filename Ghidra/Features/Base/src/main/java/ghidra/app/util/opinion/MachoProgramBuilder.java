@@ -447,9 +447,8 @@ public class MachoProgramBuilder {
 				if (!memory.contains(sectionEnd)) {
 					sectionEnd = memory.getBlock(sectionStart).getEnd();
 				}
-				ProgramFragment sectionFragment =
-					segmentModule.createFragment(String.format("%s %s", section.getSegmentName(),
-						section.getSectionName() + suffix));
+				ProgramFragment sectionFragment = createUniqueFragment(segmentModule, String.format(
+					"%s %s", section.getSegmentName(), section.getSectionName() + suffix));
 				sectionFragment.move(sectionStart, sectionEnd);
 			}
 
@@ -465,6 +464,26 @@ public class MachoProgramBuilder {
 				fragment.getName().equals(MemoryBlock.EXTERNAL_BLOCK_NAME)) {
 				fragment.setName(MemoryBlock.EXTERNAL_BLOCK_NAME + suffix);
 				break;
+			}
+		}
+	}
+
+	/**
+	 * Creates a fragment in the given module.  Section names are not required to be unique, but
+	 * fragment names are, so a number is appended to the name if it is already in use.
+	 *
+	 * @param module The module to create the fragment in
+	 * @param baseName The desired name of the fragment
+	 * @return The new fragment
+	 */
+	private ProgramFragment createUniqueFragment(ProgramModule module, String baseName) {
+		String name = baseName;
+		for (int i = 1;; i++) {
+			try {
+				return module.createFragment(name);
+			}
+			catch (DuplicateNameException e) {
+				name = baseName + "." + i;
 			}
 		}
 	}
