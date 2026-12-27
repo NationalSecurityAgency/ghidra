@@ -271,6 +271,40 @@ c4305fc3b907000000e8be03000090b9
               <range space="ram" first="0x140022833" last="0x140022833"/>
             </rangelist>
           </mapsym>
+          <mapsym>
+            <equatesymbol name="MAX_COUNT" typelock="false" namelock="true" cat="1">
+              <value>0x10</value>
+            </equatesymbol>
+            <hash val="0x44c0021c9a"/>
+            <rangelist>
+              <range space="ram" first="0x140022836" last="0x140022836"/>
+            </rangelist>
+          </mapsym>
+          <mapsym>
+            <facetsymbol id="0x16b7" name="unionfacet2_140022838" typelock="true" namelock="false" merge="false" cat="2" field="1" addrtied="false">
+              <type name="int" id="0xc00000000000009a" metatype="int" size="4"/>
+            </facetsymbol>
+            <hash val="0x4500033b21"/>
+            <rangelist>
+              <range space="ram" first="0x140022838" last="0x140022838"/>
+            </rangelist>
+          </mapsym>
+          <mapsym>
+            <symbol id="0x16b8" name="dynamicVar" typelock="true" namelock="true" merge="false" cat="-1">
+              <type name="int" id="0xc00000000000009a" metatype="int" size="4"/>
+            </symbol>
+            <hash val="0x5f8a41d7c0"/>
+            <rangelist>
+              <range space="ram" first="0x14002283a" last="0x14002283a"/>
+            </rangelist>
+          </mapsym>
+          <mapsym>
+            <symbol id="0x16b9" name="local_18" typelock="true" namelock="true" cat="-1">
+              <type name="int" id="0xc00000000000009a" metatype="int" size="4"/>
+            </symbol>
+            <addr space="stack" offset="0xffffffffffffffe8" size="4"/>
+            <rangelist/>
+          </mapsym>
         </symbollist>
       </scope>
     </localdb>
@@ -302,6 +336,13 @@ c4305fc3b907000000e8be03000090b9
     </prototype>
   </function>
   <addr space="ram" offset="0x1400227f8" size="1"/>
+  <rangelist/>
+</mapsym>
+<mapsym>
+  <externrefsymbol name="SetScrollRange_exref">
+    <addr space="ram" offset="0x1400d1008"/>
+  </externrefsymbol>
+  <addr space="ram" offset="0x1400d1008" size="1"/>
   <rangelist/>
 </mapsym>
 <mapsym>

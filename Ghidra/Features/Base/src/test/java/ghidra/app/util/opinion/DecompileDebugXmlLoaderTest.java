@@ -184,6 +184,28 @@ public class DecompileDebugXmlLoaderTest extends AbstractGhidraHeadedIntegration
 		}
 	}
 
+	@Test
+	public void testVerifyLoadedProgramLocalVariables() throws Exception {
+		try (LoadResults<Program> loadResults = programLoader.load()) {
+			Program program = loadResults.getPrimaryDomainObject(this);
+			try {
+				Function function = program.getFunctionManager()
+						.getFunctionAt(getAddr(program, new BigInteger("140022834", 16)));
+				assertEquals(1, function.getParameterCount());
+				assertEquals("param_1", function.getParameter(0).getName());
+
+				// The equate, the union facet and the dynamic variable before local_18 are skipped
+				Variable[] locals = function.getLocalVariables();
+				assertEquals(1, locals.length);
+				assertEquals("local_18", locals[0].getName());
+				assertEquals(-0x18, locals[0].getStackOffset());
+			}
+			finally {
+				program.release(this);
+			}
+		}
+	}
+
 	private void verifyBlock(MemoryBlock block, String name, boolean initialized, Address min,
 			long length) {
 		assertEquals("Name should match", name, block.getName());

@@ -353,6 +353,12 @@ public class DecompileDebugFormatManager {
 							log.appendException(e);
 						}
 					}
+					else { // for example an external reference
+						log.appendMsg(parser.getLineNumber(), "Level " + parser.getCurrentLevel() +
+							" tag not currently supported: " + symbolType);
+						parser.discardSubTree(mapsymTypeElement);
+						break;
+					}
 					parser.end(mapsymTypeElement);
 					break;
 				default:
