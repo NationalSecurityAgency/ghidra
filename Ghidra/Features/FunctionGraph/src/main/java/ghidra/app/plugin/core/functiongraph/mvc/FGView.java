@@ -284,6 +284,5 @@ public class FGView extends VisualGraphView<FGVertex, FGEdge, FunctionGraph> {
 	protected void disposeViewer() {
 		fgComponent = null;
 		super.disposeViewer();
-		functionGraphData.dispose();
 	}
 }
