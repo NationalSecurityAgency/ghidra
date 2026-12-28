@@ -1,13 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
 <!-- 
-	Basic Log4j configuration. 
-	
-	Note the 'packages' attribute; this is required if an appender needs to reference a class
-	in the codebase. For this configuration it's necessary for the 'logPanel' appender, which 
-	references LogPanelAppender.java.
+	Basic Log4j configuration. 	
 -->
-<Configuration monitorInterval="30" packages="log"> 
+<Configuration monitorInterval="30"> 
 	<!-- 
 		These appenders are not included from Generic because an include is resolved relative to this 
 		file, which is in a different jar.
