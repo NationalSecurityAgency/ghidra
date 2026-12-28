@@ -31,6 +31,8 @@ import ghidra.program.database.dtarchive.DataTypeArchiveFactory;
 import ghidra.program.model.data.*;
 import ghidra.program.model.dtarchive.ArchiveWarning;
 import ghidra.program.model.dtarchive.FileDataTypeArchive;
+import ghidra.program.model.lang.LanguageCompilerSpecPair;
+import ghidra.program.model.lang.ProgramArchitecture;
 import ghidra.util.exception.CancelledException;
 import ghidra.util.exception.VersionException;
 import ghidra.util.task.TaskMonitor;
@@ -143,6 +145,12 @@ public class DataTypeArchiveIDTest extends AbstractGenericTest {
 			assertNotNull(dt);
 			assertEquals("2592696207400888580", dt.getUniversalID().toString());
 			verifyArchive(dt, WIN_VS12_32_GDT_PATH);
+
+			ProgramArchitecture arch = archive.getProgramArchitecture();
+			assertNotNull("Missing archive architecture", arch);
+			LanguageCompilerSpecPair lcs = arch.getLanguageCompilerSpecPair();
+			assertEquals("x86:LE:32:default", lcs.getLanguageID().toString());
+			assertEquals("windows", lcs.getCompilerSpecID().toString());
 		}
 		finally {
 			archive.release(this);
@@ -161,6 +169,12 @@ public class DataTypeArchiveIDTest extends AbstractGenericTest {
 			assertNotNull(dt);
 			assertEquals("3193696894570554681", dt.getUniversalID().toString());
 			verifyArchive(dt, WIN_VS12_64_GDT_PATH);
+
+			ProgramArchitecture arch = archive.getProgramArchitecture();
+			assertNotNull("Missing archive architecture", arch);
+			LanguageCompilerSpecPair lcs = arch.getLanguageCompilerSpecPair();
+			assertEquals("x86:LE:64:default", lcs.getLanguageID().toString());
+			assertEquals("windows", lcs.getCompilerSpecID().toString());
 		}
 		finally {
 			archive.release(this);
@@ -179,6 +193,12 @@ public class DataTypeArchiveIDTest extends AbstractGenericTest {
 			assertNotNull(dt);
 			assertEquals("2592696207400888580", dt.getUniversalID().toString());
 			verifyArchive(dt, GENERIC_CLIB_32_GDT_PATH);
+
+			ProgramArchitecture arch = archive.getProgramArchitecture();
+			assertNotNull("Missing archive architecture", arch);
+			LanguageCompilerSpecPair lcs = arch.getLanguageCompilerSpecPair();
+			assertEquals("x86:LE:32:default", lcs.getLanguageID().toString());
+			assertEquals("gcc", lcs.getCompilerSpecID().toString());
 		}
 		finally {
 			archive.release(this);
@@ -198,6 +218,12 @@ public class DataTypeArchiveIDTest extends AbstractGenericTest {
 			assertNotNull(dt);
 			assertEquals("3193700096632251689", dt.getUniversalID().toString());
 			verifyArchive(dt, GENERIC_CLIB_64_GDT_PATH);
+
+			ProgramArchitecture arch = archive.getProgramArchitecture();
+			assertNotNull("Missing archive architecture", arch);
+			LanguageCompilerSpecPair lcs = arch.getLanguageCompilerSpecPair();
+			assertEquals("x86:LE:64:default", lcs.getLanguageID().toString());
+			assertEquals("gcc", lcs.getCompilerSpecID().toString());
 		}
 		finally {
 			archive.release(this);

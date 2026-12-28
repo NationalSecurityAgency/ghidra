@@ -51,8 +51,7 @@ import ghidra.util.task.TaskMonitor;
 /**
  * Base class for non-program data type stores that use a database for storage.
  */
-public abstract class DataTypeArchiveDB extends DomainObjectAdapterDB
-		implements DataTypeArchive {
+public abstract class DataTypeArchiveDB extends DomainObjectAdapterDB implements DataTypeArchive {
 	/**
 	 * DB_VERSION should be incremented any time a change is made to the overall
 	 * database schema associated with any of the managers.
@@ -161,8 +160,7 @@ public abstract class DataTypeArchiveDB extends DomainObjectAdapterDB
 	 *         If open mode is UPDATE, an UPGRADE may be possible as indicated by exception.
 	 * @throws CancelledException if instantiation is canceled by monitor
 	 */
-	public DataTypeArchiveDB(DBHandle handle, String name, OpenMode openMode,
-			TaskMonitor monitor,
+	public DataTypeArchiveDB(DBHandle handle, String name, OpenMode openMode, TaskMonitor monitor,
 			Object consumer) throws IOException, VersionException, CancelledException {
 
 		super(handle, name, 500, consumer);
@@ -243,8 +241,7 @@ public abstract class DataTypeArchiveDB extends DomainObjectAdapterDB
 			dataTypeManagerMap.delete(LANGUAGE_VERSION);
 		}
 
-		return null;
-
+		return info;
 	}
 
 	private void saveLanguageInfo(LanguageID languageId, CompilerSpecID compilerID, int version)
@@ -267,8 +264,8 @@ public abstract class DataTypeArchiveDB extends DomainObjectAdapterDB
 				new VariableStorageManagerDB(dbh, null, openMode, this, lock, monitor);
 		}
 
-		programArchitectureSummary = ProgramArchitecture.getSummary(info.languageId,
-			info.languageVersion, info.compilerID);
+		programArchitectureSummary =
+			ProgramArchitecture.getSummary(info.languageId, info.languageVersion, info.compilerID);
 
 		Language language = getLanguage(info, openMode);
 		if (language == null) {
@@ -660,9 +657,8 @@ public abstract class DataTypeArchiveDB extends DomainObjectAdapterDB
 	private void updateVariableStorageManager() throws IOException {
 		if (variableStorageMgr == null) {
 			try {
-				variableStorageMgr =
-					new VariableStorageManagerDB(dbh, null, OpenMode.CREATE,
-						this, lock, TaskMonitor.DUMMY);
+				variableStorageMgr = new VariableStorageManagerDB(dbh, null, OpenMode.CREATE, this,
+					lock, TaskMonitor.DUMMY);
 			}
 			catch (VersionException | CancelledException e) {
 				throw new AssertException(e); // unexpected
@@ -687,29 +683,26 @@ public abstract class DataTypeArchiveDB extends DomainObjectAdapterDB
 
 			if (updateOption == LanguageUpdateOption.TRANSLATE) {
 				// Go out on a limb and use any version of old language if available
-				LanguageID oldLanguageId =
-					new LanguageID(archiveDataMap.get(LANGUAGE_ID));
+				LanguageID oldLanguageId = new LanguageID(archiveDataMap.get(LANGUAGE_ID));
 				CompilerSpecID oldCompilerSpecId =
 					new CompilerSpecID(archiveDataMap.get(COMPILER_SPEC_ID));
-				translator = new ProgramArchitectureTranslator(oldLanguageId, -1,
-					oldCompilerSpecId, language, compilerSpecId);
+				translator = new ProgramArchitectureTranslator(oldLanguageId, -1, oldCompilerSpecId,
+					language, compilerSpecId);
 			}
 
 			if (VariableStorageManagerDB.exists(dbh)) {
 				try {
-					variableStorageMgr = new VariableStorageManagerDB(dbh, null,
-						OpenMode.UPDATE, this, lock, monitor);
+					variableStorageMgr = new VariableStorageManagerDB(dbh, null, OpenMode.UPDATE,
+						this, lock, monitor);
 				}
 				catch (VersionException e) {
-					throw new IOException(
-						"Unexpected version error for VariableStorageManagerDB");
+					throw new IOException("Unexpected version error for VariableStorageManagerDB");
 				}
 			}
 		}
 		else if (updateOption == LanguageUpdateOption.TRANSLATE) {
 			translator = new ProgramArchitectureTranslator(oldArch.getLanguage(),
-				oldArch.getCompilerSpec().getCompilerSpecID(), language,
-				compilerSpecId);
+				oldArch.getCompilerSpec().getCompilerSpecID(), language, compilerSpecId);
 		}
 
 		if (translator != null && variableStorageMgr != null) {
@@ -721,8 +714,7 @@ public abstract class DataTypeArchiveDB extends DomainObjectAdapterDB
 			CompilerSpecID compilerSpecId) throws ReadOnlyException, LockException {
 
 		if (!isArchitectureChangeAllowed()) {
-			throw new UnsupportedOperationException(
-				"Program-architecture change not permitted");
+			throw new UnsupportedOperationException("Program-architecture change not permitted");
 		}
 
 		if (immutable) {
@@ -1031,6 +1023,7 @@ public abstract class DataTypeArchiveDB extends DomainObjectAdapterDB
 	}
 
 	private static record ArchitectureInfo(LanguageID languageId, CompilerSpecID compilerID,
-			int languageVersion) {}
+			int languageVersion) {
+	}
 
 }
