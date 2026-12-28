@@ -16,7 +16,8 @@
 package agent;
 
 import static org.hamcrest.MatcherAssert.assertThat;
-import static org.junit.Assert.*;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 
 import java.io.*;
 import java.net.*;
@@ -587,6 +588,36 @@ public class TraceRmiPythonClientTest extends AbstractGhidraHeadedDebuggerTest {
 
 		long snap = Long.parseLong(matchOne(out, Pattern.compile("---SNAP:(-?\\d*)---")).group(1));
 		assertThat(snap, Matchers.lessThan(0L));
+		try (ManagedDomainObject<Trace> obj = openTrace("/New Traces/test")) {
+			Trace trace = obj.get();
+			TraceSnapshot snapshot = trace.getTimeManager().getSnapshot(snap, false);
+			assertEquals("Test", snapshot.getDescription());
+		}
+	}
+
+	@Test
+	public void testErrorInTxAndBatch() throws Exception {
+		String out = runThrowError(addr -> """
+				%s
+				c = connect(%s)
+				trace = c.create_trace("/test", "DATA:LE:64:default", "pointer64", extra=None)
+
+				try:
+				    with trace.open_tx("Create snapshot") as tx:
+				        with c.batch() as b:
+				            snap = trace.snapshot("Test", time=Schedule(10, 500))
+				            raise Exception(f"SNAP:{snap}")
+				except Exception as e:
+				    print(f"---ERR:{e}---")
+				    print(f"---CUR:{c.cur_batch}---")
+
+				exit()
+				""".formatted(PREAMBLE, addr));
+
+		long snap =
+			Long.parseLong(matchOne(out, Pattern.compile("---ERR:SNAP:(-?\\d*)---")).group(1));
+		assertThat(snap, Matchers.lessThan(0L));
+		assertThat(out, Matchers.containsString("---CUR:None---"));
 		try (ManagedDomainObject<Trace> obj = openTrace("/New Traces/test")) {
 			Trace trace = obj.get();
 			TraceSnapshot snapshot = trace.getTimeManager().getSnapshot(snap, false);

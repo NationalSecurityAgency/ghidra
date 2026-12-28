@@ -278,8 +278,10 @@ class Trace(Generic[E]):
     def open_tx(self, description: str,
                 undoable: bool = False) -> Generator['Transaction', None, None]:
         tx = self.start_tx(description, undoable)
-        yield tx
-        tx.commit()
+        try:
+            yield tx
+        finally:
+            tx.commit()
 
     def _end_tx(self, txid: int, abort: bool) -> Union[
             None, RemoteResult[Any, None]]:
@@ -992,7 +994,11 @@ class Client(object):
         """
 
         batch = self.start_batch()
-        yield batch
+        try:
+            yield batch
+        except:
+            self.end_batch()
+            raise
         return self.end_batch()
 
     def _batch_or_now(self, root: bufs.RootMessage, field_name: str,
