@@ -279,7 +279,9 @@ public class Ext4FileSystem extends AbstractFileSystem<Ext4File> {
 			return Ext4ExtentsHelper.getByteProvider(inode.getI_block(), provider, inode.getSize(),
 				blockSize, inodeFSRL);
 		}
-		else if (inode.isFlagInlineData() || inode.isSymLink()) {
+		else if (inode.isFlagInlineData() ||
+			(inode.isSymLink() && inode.getSize() < inode.getI_block().length)) {
+			// longer symlink targets are stored in a data block, like the contents of a file
 			byte[] data = inode.getInlineDataValue();
 			return new ByteArrayProvider(data, inodeFSRL);
 		}
