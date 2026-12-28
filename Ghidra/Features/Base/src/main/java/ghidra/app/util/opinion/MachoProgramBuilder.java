@@ -447,8 +447,8 @@ public class MachoProgramBuilder {
 				if (!memory.contains(sectionEnd)) {
 					sectionEnd = memory.getBlock(sectionStart).getEnd();
 				}
-				ProgramFragment sectionFragment = createUniqueFragment(segmentModule, String.format(
-					"%s %s", section.getSegmentName(), section.getSectionName() + suffix));
+				ProgramFragment sectionFragment = createUniqueFragment(segmentModule,
+					"%s %s".formatted(section.getSegmentName(), section.getSectionName()), suffix);
 				sectionFragment.move(sectionStart, sectionEnd);
 			}
 
@@ -469,21 +469,24 @@ public class MachoProgramBuilder {
 	}
 
 	/**
-	 * Creates a fragment in the given module.  Section names are not required to be unique, but
-	 * fragment names are, so a number is appended to the name if it is already in use.
-	 *
-	 * @param module The module to create the fragment in
-	 * @param baseName The desired name of the fragment
-	 * @return The new fragment
+	 * Creates a new {@link ProgramFragment} in the given {@link ProgramModule}. Program Tree names
+	 * must be unique, but Mach-O section names need not be, so if the desired name is already in
+	 * use, an incrementing counter is added to it (i.e., "name.1").
+	 * 
+	 * @param module The {@link ProgramModule} to create the new {@link ProgramFragment} in
+	 * @param baseName The desired name, without the suffix
+	 * @param suffix The suffix to append to the name (after the counter, if there is one)
+	 * @return The newly created {@link ProgramFragment}
 	 */
-	private ProgramFragment createUniqueFragment(ProgramModule module, String baseName) {
-		String name = baseName;
+	private ProgramFragment createUniqueFragment(ProgramModule module, String baseName,
+			String suffix) {
+		String name = baseName + suffix;
 		for (int i = 1;; i++) {
 			try {
 				return module.createFragment(name);
 			}
 			catch (DuplicateNameException e) {
-				name = baseName + "." + i;
+				name = baseName + "." + i + suffix;
 			}
 		}
 	}
