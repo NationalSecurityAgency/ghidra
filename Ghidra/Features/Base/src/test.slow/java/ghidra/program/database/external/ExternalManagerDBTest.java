@@ -15,18 +15,28 @@
  */
 package ghidra.program.database.external;
 
-import static org.junit.Assert.*;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 
 import java.io.IOException;
 
-import org.junit.*;
+import org.junit.After;
+import org.junit.Assert;
+import org.junit.Before;
+import org.junit.Test;
 
 import ghidra.program.database.ProgramBuilder;
 import ghidra.program.database.ProgramDB;
 import ghidra.program.model.address.Address;
 import ghidra.program.model.address.AddressSpace;
 import ghidra.program.model.listing.Library;
-import ghidra.program.model.symbol.*;
+import ghidra.program.model.symbol.ExternalLocation;
+import ghidra.program.model.symbol.ExternalLocationIterator;
+import ghidra.program.model.symbol.Namespace;
+import ghidra.program.model.symbol.SourceType;
+import ghidra.program.model.symbol.Symbol;
+import ghidra.program.model.symbol.SymbolType;
 import ghidra.test.AbstractGhidraHeadedIntegrationTest;
 import ghidra.util.exception.DuplicateNameException;
 import ghidra.util.exception.InvalidInputException;
@@ -162,23 +172,29 @@ public class ExternalManagerDBTest extends AbstractGhidraHeadedIntegrationTest {
 	public void testGetExternalLocationByName()
 			throws InvalidInputException, DuplicateNameException {
 
-//		ExternalLocation loc1 =
-//			extMgr.addExtLocation("ext1", "label0", null, SourceType.USER_DEFINED);
-//		ExternalLocation loc2 =
-//			extMgr.addExtLocation("ext1", "label1", addr(1000), SourceType.USER_DEFINED);
-//		ExternalLocation loc3 =
-//			extMgr.addExtLocation("ext2", "label1", null, SourceType.USER_DEFINED);
-//		ExternalLocation loc4 =
-//			extMgr.addExtLocation("ext2", "label2", null, SourceType.USER_DEFINED);
-
+		ExternalLocation loc1 =
+			extMgr.addExtLocation("ext1", "label0", null, SourceType.USER_DEFINED);
+		ExternalLocation loc2 =
+			extMgr.addExtLocation("ext1", "label1", addr(1000), SourceType.USER_DEFINED);
+		ExternalLocation loc3 =
+			extMgr.addExtLocation("ext2", "label1", null, SourceType.USER_DEFINED);
+		ExternalLocation loc4 =
+			extMgr.addExtLocation("ext2", "label2", null, SourceType.USER_DEFINED);
 		ExternalLocation loc5 =
 			extMgr.addExtLocation("ext2", null, addr(2000), SourceType.USER_DEFINED);
 
-//		assertEquals(loc1, extMgr.getExternalLocation("ext1", "label0"));
-//		assertEquals(loc2, extMgr.getExternalLocation("ext1", "label1"));
-//		assertEquals(loc3, extMgr.getExternalLocation("ext2", "label1"));
-//		assertEquals(loc4, extMgr.getExternalLocation("ext2", "label2"));
+		assertEquals(loc1, extMgr.getUniqueExternalLocation("ext1", "label0"));
+		assertEquals(loc2, extMgr.getUniqueExternalLocation("ext1", "label1"));
+		assertEquals(loc3, extMgr.getUniqueExternalLocation("ext2", "label1"));
+		assertEquals(loc4, extMgr.getUniqueExternalLocation("ext2", "label2"));
 		assertEquals(loc5, extMgr.getUniqueExternalLocation("ext2", loc5.getLabel()));
+		
+		// NOTE: null library/namespace does not handle default symbols
+		assertNull(extMgr.getUniqueExternalLocation((String) null, "label1")); // not unique
+		assertNull(extMgr.getUniqueExternalLocation((Namespace) null, "label1")); // not unique
+		
+		assertEquals(loc1, extMgr.getUniqueExternalLocation((String) null, "label0"));
+		assertEquals(loc1, extMgr.getUniqueExternalLocation((Namespace) null, "label0"));
 
 	}
 

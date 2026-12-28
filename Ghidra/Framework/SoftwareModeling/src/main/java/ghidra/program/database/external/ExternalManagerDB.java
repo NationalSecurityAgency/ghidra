@@ -477,11 +477,14 @@ public class ExternalManagerDB implements ManagerDB, ExternalManager {
 
 	@Override
 	public ExternalLocation getUniqueExternalLocation(String libraryName, String label) {
-		Library library = getExternalLibrary(libraryName);
-		if (library == null && !StringUtils.isBlank(libraryName)) {
-			return null;
+		Library library = null;
+		if (libraryName != null) { 
+			library = getExternalLibrary(libraryName); 
+			if (library == null) {
+				return null;
+			}
 		}
-		return getUniqueExternalLocation(library, label);
+		return getUniqueExternalLocation(library, label); // null library is allowed
 	}
 
 	/**
