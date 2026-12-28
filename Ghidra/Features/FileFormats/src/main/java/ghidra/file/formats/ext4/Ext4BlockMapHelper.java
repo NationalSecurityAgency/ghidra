@@ -77,15 +77,15 @@ public class Ext4BlockMapHelper {
 			throws IOException {
 		BinaryReader reader = new BinaryReader(provider, true /* LE */ );
 		for (int i = start; i < end && ebp.length() < expectedLength; i++) {
+			long blockNum = Integer.toUnsignedLong(blockNums[i]);
 			if ( indirectLevel > 0 ) {
-				int[] subBlockNumbers = reader.readIntArray(blockNums[i] * blockSize,
+				int[] subBlockNumbers = reader.readIntArray(blockNum * blockSize,
 					blockSize / BinaryReader.SIZEOF_INT);
 				addFromArray(subBlockNumbers, 0, subBlockNumbers.length, indirectLevel - 1, ebp,
 					blockSize, expectedLength, provider);
 			}
 			else {
 				int bytesFromBlock = (int) Math.min(blockSize, expectedLength - ebp.length());
-				long blockNum = Integer.toUnsignedLong(blockNums[i]);
 				ebp.addRange(blockNum == 0 ? -1 : blockNum * blockSize, bytesFromBlock);
 			}
 		}
