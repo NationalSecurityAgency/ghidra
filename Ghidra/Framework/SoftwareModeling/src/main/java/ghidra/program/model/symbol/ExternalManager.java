@@ -179,6 +179,8 @@ public interface ExternalManager {
 	 * If searching for an original import name which should not be constrained to a specific 
 	 * library (e.g., mangled name), null should be specified for both library and namespace.  If a namespace 
 	 * is specified the original import name will not be searched.
+	 * <p>
+	 * NOTE: If a null namespace is specified, default external names will not be searched.
 	 * 
 	 * @param library the external library (may be null to consider all libraries)
 	 * @param namespace the namespace within which the label should be searched for (may be null for global namespace)
@@ -195,6 +197,8 @@ public interface ExternalManager {
 	 * <p>
 	 * NOTE: Only those external symbols which are contained within the global namespace will be 
 	 * included.
+	 * <p>
+	 * NOTE: If a null library name is specified, default external names will not be searched.
 	 * 
 	 * @param libraryName the library name or null
 	 * @param label the label of the external location

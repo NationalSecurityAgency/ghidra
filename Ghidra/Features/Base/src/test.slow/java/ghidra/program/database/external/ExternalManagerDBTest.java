@@ -162,23 +162,29 @@ public class ExternalManagerDBTest extends AbstractGhidraHeadedIntegrationTest {
 	public void testGetExternalLocationByName()
 			throws InvalidInputException, DuplicateNameException {
 
-//		ExternalLocation loc1 =
-//			extMgr.addExtLocation("ext1", "label0", null, SourceType.USER_DEFINED);
-//		ExternalLocation loc2 =
-//			extMgr.addExtLocation("ext1", "label1", addr(1000), SourceType.USER_DEFINED);
-//		ExternalLocation loc3 =
-//			extMgr.addExtLocation("ext2", "label1", null, SourceType.USER_DEFINED);
-//		ExternalLocation loc4 =
-//			extMgr.addExtLocation("ext2", "label2", null, SourceType.USER_DEFINED);
-
+		ExternalLocation loc1 =
+			extMgr.addExtLocation("ext1", "label0", null, SourceType.USER_DEFINED);
+		ExternalLocation loc2 =
+			extMgr.addExtLocation("ext1", "label1", addr(1000), SourceType.USER_DEFINED);
+		ExternalLocation loc3 =
+			extMgr.addExtLocation("ext2", "label1", null, SourceType.USER_DEFINED);
+		ExternalLocation loc4 =
+			extMgr.addExtLocation("ext2", "label2", null, SourceType.USER_DEFINED);
 		ExternalLocation loc5 =
 			extMgr.addExtLocation("ext2", null, addr(2000), SourceType.USER_DEFINED);
 
-//		assertEquals(loc1, extMgr.getExternalLocation("ext1", "label0"));
-//		assertEquals(loc2, extMgr.getExternalLocation("ext1", "label1"));
-//		assertEquals(loc3, extMgr.getExternalLocation("ext2", "label1"));
-//		assertEquals(loc4, extMgr.getExternalLocation("ext2", "label2"));
+		assertEquals(loc1, extMgr.getUniqueExternalLocation("ext1", "label0"));
+		assertEquals(loc2, extMgr.getUniqueExternalLocation("ext1", "label1"));
+		assertEquals(loc3, extMgr.getUniqueExternalLocation("ext2", "label1"));
+		assertEquals(loc4, extMgr.getUniqueExternalLocation("ext2", "label2"));
 		assertEquals(loc5, extMgr.getUniqueExternalLocation("ext2", loc5.getLabel()));
+
+		// NOTE: null library/namespace does not handle default symbols
+		assertNull(extMgr.getUniqueExternalLocation((String) null, "label1")); // not unique
+		assertNull(extMgr.getUniqueExternalLocation((Library) null, null, "label1")); // not unique
+
+		assertEquals(loc1, extMgr.getUniqueExternalLocation((String) null, "label0"));
+		assertEquals(loc1, extMgr.getUniqueExternalLocation((Library) null, null, "label0"));
 
 	}
 
@@ -338,8 +344,7 @@ public class ExternalManagerDBTest extends AbstractGhidraHeadedIntegrationTest {
 	}
 
 	@Test
-	public void testOriginalImportName()
-			throws InvalidInputException, DuplicateNameException {
+	public void testOriginalImportName() throws InvalidInputException, DuplicateNameException {
 		ExternalLocation extLoc =
 			extMgr.addExtLocation("ext1", "foo", addr(1000), SourceType.IMPORTED);
 

@@ -422,9 +422,27 @@ public class RecoverClassesFromRTTIScript extends GhidraScript {
 				return ("This program does not appear to contain RTTI.");
 			}
 
-			// Check to see if the EXTERNAL block exists which is created during MinGW 
-			// relocation processing.
-			if (getMemoryBlock(MemoryBlock.EXTERNAL_BLOCK_NAME) == null) {
+			// Verify that demangling and relocation processing has completed.
+
+			// Determine if 'vtable for __cxxabiv1::__class_type_info' is external (mangled: '_ZTVN10__cxxabiv116__enum_type_infoE')
+			ExternalLocation extLoc = currentProgram.getExternalManager()
+					.getUniqueExternalLocation((String) null,
+						"_ZTVN10__cxxabiv116__enum_type_infoE");
+			if (extLoc == null) {
+				return new String(); // assume static link
+			}
+
+			boolean foundLocal = false;
+			for (Symbol s : getSymbols("_ZTVN10__cxxabiv116__enum_type_infoE", null)) {
+				if (s.isPrimary()) {
+					return "This program's symbols do not appear to be properly demangled";
+				}
+				if (!s.isExternal()) {
+					foundLocal = true;
+				}
+			}
+
+			if (!foundLocal) {
 				return ("This program's relocations were not correctly fixed so the script cannot " +
 					"continue. If this program is mingw this is a known issue and " +
 					"will be fixed in a later release. For all other gcc programs please " +

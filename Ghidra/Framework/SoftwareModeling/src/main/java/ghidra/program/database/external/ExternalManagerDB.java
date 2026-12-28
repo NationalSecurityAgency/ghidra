@@ -243,9 +243,9 @@ public class ExternalManagerDB implements ProgramDBModule, ExternalManager {
 		return extLabel == null ? SourceType.DEFAULT : source;
 	}
 
-	private ExternalLocation addExtLocation(Library library, Namespace namespace,
-			String extLabel, Address extAddr, boolean isFunction, SourceType sourceType,
-			boolean reuseExisting) throws InvalidInputException {
+	private ExternalLocation addExtLocation(Library library, Namespace namespace, String extLabel,
+			Address extAddr, boolean isFunction, SourceType sourceType, boolean reuseExisting)
+			throws InvalidInputException {
 
 		if (library == null) {
 			library = getDefaultLibrary();
@@ -257,15 +257,13 @@ public class ExternalManagerDB implements ProgramDBModule, ExternalManager {
 
 		try {
 			extLabel = cleanupLabel(extLabel, sourceType);
-			ExternalLocation loc =
-				getAndUpdateForExisting(library, namespace, extLabel, extAddr, isFunction,
-					sourceType, reuseExisting);
+			ExternalLocation loc = getAndUpdateForExisting(library, namespace, extLabel, extAddr,
+				isFunction, sourceType, reuseExisting);
 			if (loc != null) {
 				return loc;
 			}
-			MemorySymbol s =
-				createNewExternalSymbol(library, namespace, extLabel, extAddr, isFunction,
-					sourceType);
+			MemorySymbol s = createNewExternalSymbol(library, namespace, extLabel, extAddr,
+				isFunction, sourceType);
 			return new ExternalLocationDB(this, s);
 
 		}
@@ -276,27 +274,26 @@ public class ExternalManagerDB implements ProgramDBModule, ExternalManager {
 	}
 
 	private MemorySymbol createNewExternalSymbol(Library library, Namespace namespace,
-			String extLabel, Address extAddr, boolean isFunction,
-			SourceType sourceType) throws InvalidInputException, IOException {
+			String extLabel, Address extAddr, boolean isFunction, SourceType sourceType)
+			throws InvalidInputException, IOException {
 
 		if (isFunction) {
 			return symbolMgr.createExternalFunctionSymbol(library, extLabel, namespace, sourceType,
 				null, extAddr);
 		}
-		return symbolMgr.createExternalCodeSymbol(library, extLabel, namespace, sourceType,
-			null, extAddr);
+		return symbolMgr.createExternalCodeSymbol(library, extLabel, namespace, sourceType, null,
+			extAddr);
 
 	}
 
 	private ExternalLocation getAndUpdateForExisting(Library library, Namespace namespace,
-			String extLabel,
-			Address extAddr, boolean isFunction, SourceType sourceType, boolean reuseExisting)
-			throws InvalidInputException {
+			String extLabel, Address extAddr, boolean isFunction, SourceType sourceType,
+			boolean reuseExisting) throws InvalidInputException {
 
 		if (extLabel == null || reuseExisting) {
 
-			ExternalLocationDB extLoc = (ExternalLocationDB) getExtLocation(library,
-				namespace, extLabel, extAddr, reuseExisting);
+			ExternalLocationDB extLoc = (ExternalLocationDB) getExtLocation(library, namespace,
+				extLabel, extAddr, reuseExisting);
 
 			if (extLoc != null) {
 
@@ -318,8 +315,8 @@ public class ExternalManagerDB implements ProgramDBModule, ExternalManager {
 		if (sourceType == SourceType.DEFAULT) {
 			extLabel = null;
 		}
-		else if (StringUtils.isBlank(extLabel) || SymbolUtilities
-				.isReservedExternalDefaultName(extLabel, addrMap.getAddressFactory())) {
+		else if (StringUtils.isBlank(extLabel) ||
+			SymbolUtilities.isReservedExternalDefaultName(extLabel, addrMap.getAddressFactory())) {
 			// force use of address since name is empty or default (in this case the address
 			// can't be null (you have to specify at least one or the other)
 			extLabel = null;

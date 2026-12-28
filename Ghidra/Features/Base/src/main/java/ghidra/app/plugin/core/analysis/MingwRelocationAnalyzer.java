@@ -841,7 +841,11 @@ class MinGWPseudoRelocationHandler {
 			}
 		}
 		if (startAddr != null) {
-			memory.createUninitializedBlock(blockName, startAddr, extBlockSize, false);
+			
+			MemoryBlock block = memory.createUninitializedBlock(blockName, startAddr, extBlockSize, false);
+			
+			// Ensure that symbols in this block get demangled
+			AutoAnalysisManager.getAnalysisManager(program).blockAdded(new AddressSet(block.getAddressRange()));
 			return startAddr;
 		}
 		throw new MemoryAccessException("Failed to allocate block: " + blockName);
