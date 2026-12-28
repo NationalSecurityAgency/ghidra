@@ -16,11 +16,9 @@
 package ghidra.app.util.bin.format.dwarf;
 
 import java.io.IOException;
-import java.util.*;
 
 import ghidra.app.util.PseudoDisassembler;
 import ghidra.app.util.bin.format.dwarf.expression.*;
-import ghidra.app.util.bin.format.dwarf.line.*;
 import ghidra.program.model.address.*;
 import ghidra.program.model.lang.*;
 import ghidra.program.model.listing.*;
@@ -37,8 +35,6 @@ import ghidra.util.task.TaskMonitor;
 class DWARFStackValueReader implements DWARFExpressionEvaluator.ValueReader {
 
 	private static final long MAX_PREFIX_BYTES = 4096;
-	private static final Map<DWARFCompilationUnit, NavigableSet<Long>> PROLOGUE_ENDS =
-		new WeakHashMap<>();
 	private final DWARFFunction function;
 	private final long lexicalOffset;
 	private final boolean wildcard;
@@ -57,8 +53,7 @@ class DWARFStackValueReader implements DWARFExpressionEvaluator.ValueReader {
 		if (wildcard) {
 			location = null;
 			DWARFCompilationUnit cu = function.diea.getCompilationUnit();
-			NavigableSet<Long> ends = getPrologueEnds(cu);
-			Long end = ends.ceiling(function.getEntryPc());
+			Long end = cu.getPrologueEnds().ceiling(function.getEntryPc());
 			if (end != null) {
 				Address candidate = function.getProgram().getCodeAddress(end);
 				if (function.getBody().contains(candidate)) {
@@ -80,28 +75,6 @@ class DWARFStackValueReader implements DWARFExpressionEvaluator.ValueReader {
 			failure.initCause(e);
 			throw failure;
 		}
-	}
-
-	private static synchronized NavigableSet<Long> getPrologueEnds(DWARFCompilationUnit cu)
-			throws IOException {
-		NavigableSet<Long> result = PROLOGUE_ENDS.get(cu);
-		if (result != null) {
-			return result;
-		}
-		result = new TreeSet<>(Long::compareUnsigned);
-		DWARFLine line = cu.getLine();
-		if (line != null) {
-			try (DWARFLineProgramExecutor rows = line.getLineProgramExecutor(cu)) {
-				DWARFLineProgramState row;
-				while ((row = rows.nextRow()) != null) {
-					if (row.prologueEnd && !row.isEndSequence && !row.tombstone) {
-						result.add(row.address);
-					}
-				}
-			}
-		}
-		PROLOGUE_ENDS.put(cu, result);
-		return result;
 	}
 
 	@Override
