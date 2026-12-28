@@ -487,30 +487,7 @@ class MinGWPseudoRelocationHandler {
 					pdwListBeginAddr);
 				return false;
 		}
-
-		// Cleanup duplicate External Import symbols
-		ExternalManager extMgr = program.getExternalManager();
-		ReferenceManager refMgr = program.getReferenceManager();
-		SymbolTable SymbolList = program.getSymbolTable();
-		for (Symbol extSym : program.getSymbolTable().getExternalSymbols()) {
-			monitor.checkCancelled();
-			ExternalLocation extLoc = extMgr.getExternalLocation(extSym);
-			if (extLoc.getOriginalImportedName() != null) {
-				continue; // skip - already demangled
-			}
-			if (refMgr.hasReferencesTo(extSym.getAddress())) {
-				continue; // skip - reference exists
-			}
-			List<Symbol> globalSymbols = SymbolList.getGlobalSymbols(extSym.getName());
-			if (globalSymbols.size() == 1) {
-				continue;
-			}
-			Symbol s = globalSymbols.get(0);
-			if (memory.isExternalBlockAddress(s.getAddress())) {
-				extSym.delete();
-			}
-		}
-
+		
 		return success;
 	}
 
