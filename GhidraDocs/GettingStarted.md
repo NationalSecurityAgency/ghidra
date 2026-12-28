@@ -136,20 +136,24 @@ __NOTE:__ Do not extract Ghidra on top of an existing installation.
        5. Click `OK`
     4. Restart any open Command Prompt windows for changes to take effect
 
-  * __Linux and macOS (OS X):__ Extract the JDK distribution (.tar.gz file) to your desired
+  * __Linux and macOS:__ Extract the JDK distribution (.tar.gz file) to your desired
     location, and add the JDK's bin directory to your PATH:
     1. Extract the JDK:
        ```bash
        tar xvf <JDK distribution .tar.gz>
        ```
-    2. Open `~/.bashrc` with an editor of your choice. For example:
-       ```bash
-       vi ~/.bashrc
-       ```
-    3. At the very end of the file, add the JDK bin directory to the PATH variable:
-       ```bash
-       export PATH=<path of extracted JDK dir>/bin:$PATH
-       ```
+    2. Open your shell's startup file in a text editor. For example, use `~/.bashrc` for Bash
+       or `~/.zshrc` for Zsh (the default shell on macOS).
+    3. At the end of the file, add the JDK's `bin` directory to your PATH. Adjust the example
+       path to match the location and name of the extracted JDK.
+       * Linux
+         ```bash
+         export PATH="$HOME/jdk/bin:$PATH"
+         ```
+       * macOS
+         ```bash
+         export PATH="$HOME/jdk/Contents/Home/bin:$PATH"
+         ```
     4. Save file
     5. Restart any open terminal windows for changes to take effect
 
@@ -467,7 +471,7 @@ There are several ways you can get help with using Ghidra:
   `<GhidraInstallDir>/support/launch.properties`.
 
 ### macOS
-* Building new Ghidra module extensions on macOS (OS X) using a network drive (including a
+* Building new Ghidra module extensions on macOS using a network drive (including a
   network-mapped home directory) throws a Java exception. This issue is known to the Java/macOS
   community but a fix has not yet been released.  See
   [`<GhidraInstallDir>/Extensions/Eclipse/GhidraDev/README.html`](
