@@ -4,9 +4,9 @@
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
- * 
+ *
  *      http://www.apache.org/licenses/LICENSE-2.0
- * 
+ *
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
@@ -15,8 +15,7 @@
  */
 package ghidra.feature.fid.db;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.*;
 
 import java.io.File;
 import java.io.IOException;
@@ -26,6 +25,8 @@ import org.junit.Before;
 import org.junit.Test;
 
 import generic.test.AbstractGenericTest;
+import ghidra.program.model.lang.LanguageID;
+import ghidra.util.task.TaskMonitor;
 
 public class FidFileManagerTest extends AbstractGenericTest {
 
@@ -85,6 +86,43 @@ public class FidFileManagerTest extends AbstractGenericTest {
 			}
 		}
 
+	}
+
+	@Test
+	public void testSupportedLanguagesUpdatedAfterPopulate() throws Exception {
+		File file = createTempFile("FID3", FidFile.FID_PACKED_DATABASE_FILE_EXTENSION);
+		file.delete();
+		createFid(file);
+		FidFile fidFile = fidFileMgr.addUserFidFile(file);
+
+		LanguageID arm = new LanguageID("ARM:LE:32:v8");
+		LanguageID x86 = new LanguageID("x86:LE:32:default");
+		FidProgramID armProgram = new FidProgramID(arm, null, null);
+		FidProgramID x86Program = new FidProgramID(x86, null, null);
+
+		try {
+			assertFalse(fidFile.canProcess(armProgram));
+			assertFalse(fidFile.canProcess(x86Program));
+
+			addLibrary(fidFile, arm);
+			assertTrue(fidFile.canProcess(armProgram));
+			assertFalse(fidFile.canProcess(x86Program));
+
+			addLibrary(fidFile, x86);
+			assertTrue(fidFile.canProcess(armProgram));
+			assertTrue(fidFile.canProcess(x86Program));
+		}
+		finally {
+			fidFileMgr.removeUserFile(fidFile);
+		}
+	}
+
+	private void addLibrary(FidFile fidFile, LanguageID languageId) throws Exception {
+		try (FidDB fidDb = fidFile.getFidDB(true)) {
+			fidDb.createNewLibrary("family", "version", "variant", "ghidra", languageId, 1, 0,
+				null, null);
+			fidDb.saveDatabase("Saving", TaskMonitor.DUMMY);
+		}
 	}
 
 	private void createFid(File databaseFile) throws IOException {

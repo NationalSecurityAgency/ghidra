@@ -200,7 +200,7 @@ public class FidFile implements Comparable<FidFile> {
 	 * @param programID the program features to test
 	 * @return true if this Fid Database supports the given Program.
 	 */
-	public boolean canProcess(FidProgramID programID) {
+	public synchronized boolean canProcess(FidProgramID programID) {
 		if (supportedLanguages == null) {
 			supportedLanguages = getSupportedLanguages();
 		}
@@ -216,6 +216,15 @@ public class FidFile implements Comparable<FidFile> {
 		}
 		supportedLanguages = new FidFilter();
 		return supportedLanguages;
+	}
+
+	/**
+	 * Notification that changes to this file's database have been saved.  The saved changes may 
+	 * include new libraries, so the supported languages must be recomputed the next time they are 
+	 * needed.
+	 */
+	synchronized void databaseSaved() {
+		supportedLanguages = null;
 	}
 
 	void closingFidDB(FidDB fidDB) {

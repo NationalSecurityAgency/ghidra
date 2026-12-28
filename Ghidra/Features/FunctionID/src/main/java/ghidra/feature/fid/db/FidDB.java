@@ -855,6 +855,7 @@ public class FidDB implements Closeable {
 
 		handle.endTransaction(openTransaction, true);
 		handle.save(comment, null, monitor);
+		fidFile.databaseSaved();
 		openTransaction = handle.startTransaction();
 	}
 
