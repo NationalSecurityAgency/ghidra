@@ -36,8 +36,6 @@ import ghidra.util.task.TaskMonitorAdapter;
 
 /**
  * Test the memory implementation for a database.
- *
- *
  */
 public class MemoryManagerTest extends AbstractGhidraHeadedIntegrationTest {
 
@@ -47,17 +45,6 @@ public class MemoryManagerTest extends AbstractGhidraHeadedIntegrationTest {
 	private int transactionID;
 	private ToyProgramBuilder builder;
 
-	/**
-	 * Constructor for MemoryManagerTest.
-	 * @param arg0
-	 */
-	public MemoryManagerTest() {
-		super();
-	}
-
-	/*
-	 * @see TestCase#setUp()
-	 */
 	@Before
 	public void setUp() throws Exception {
 		builder = new ToyProgramBuilder(testName.getMethodName(), false, this);
@@ -92,6 +79,7 @@ public class MemoryManagerTest extends AbstractGhidraHeadedIntegrationTest {
 			Assert.fail();
 		}
 		catch (MemoryConflictException e) {
+			// expected
 		}
 		catch (AddressOverflowException e) {
 			Assert.fail();
@@ -102,6 +90,7 @@ public class MemoryManagerTest extends AbstractGhidraHeadedIntegrationTest {
 			Assert.fail();
 		}
 		catch (MemoryConflictException e) {
+			// expected
 		}
 		catch (AddressOverflowException e) {
 			Assert.fail();
@@ -117,12 +106,14 @@ public class MemoryManagerTest extends AbstractGhidraHeadedIntegrationTest {
 			Assert.fail();
 		}
 		catch (MemoryConflictException e) {
+			// expected
 		}
 		try {
 			createBlock("C", addr(990), 100);
 			Assert.fail();
 		}
 		catch (MemoryConflictException e) {
+			// expected
 		}
 		createBlock("D", addr(100), 900);
 	}
@@ -178,6 +169,7 @@ public class MemoryManagerTest extends AbstractGhidraHeadedIntegrationTest {
 			Assert.fail("Should not have gotten byte!");
 		}
 		catch (MemoryAccessException e) {
+			// expected
 		}
 	}
 
@@ -189,6 +181,7 @@ public class MemoryManagerTest extends AbstractGhidraHeadedIntegrationTest {
 			Assert.fail();
 		}
 		catch (MemoryConflictException e) {
+			// expected
 		}
 		catch (AddressOverflowException e) {
 			Assert.fail();
@@ -205,12 +198,14 @@ public class MemoryManagerTest extends AbstractGhidraHeadedIntegrationTest {
 			Assert.fail();
 		}
 		catch (MemoryConflictException e) {
+			// expected
 		}
 		try {
 			mem.createUninitializedBlock("C", addr(990), 100, false);
 			Assert.fail();
 		}
 		catch (MemoryConflictException e) {
+			// expected
 		}
 		block = mem.createUninitializedBlock("D", addr(100), 900, false);
 		assertNotNull(block);
@@ -325,7 +320,7 @@ public class MemoryManagerTest extends AbstractGhidraHeadedIntegrationTest {
 	public void testGetBlockByName() throws Exception {
 
 		MemoryBlock block1 = createBlock("Test1", addr(100), 100);
-		MemoryBlock block2 = createBlock("Test2", addr(300), 100);
+		createBlock("Test2", addr(300), 100);
 
 		MemoryBlock block = mem.getBlock("Test1");
 		assertEquals("Test1", block.getName());
@@ -413,7 +408,7 @@ public class MemoryManagerTest extends AbstractGhidraHeadedIntegrationTest {
 
 		AddressSetView executeSet = mem.getExecuteSet();
 		assertTrue(executeSet.isEmpty());
-		MemoryBlock block1 = createBlock("Test1", addr(100), 100);
+		createBlock("Test1", addr(100), 100);
 		executeSet = mem.getExecuteSet();
 		assertTrue(executeSet.isEmpty());
 		MemoryBlock block2 = createBlock("Test2", addr(300), 100);
@@ -687,6 +682,7 @@ public class MemoryManagerTest extends AbstractGhidraHeadedIntegrationTest {
 			Assert.fail("Join should have failed!");
 		}
 		catch (MemoryBlockException e) {
+			// expected
 		}
 
 		// this one should succeed
@@ -718,6 +714,7 @@ public class MemoryManagerTest extends AbstractGhidraHeadedIntegrationTest {
 			Assert.fail();
 		}
 		catch (MemoryConflictException e) {
+			// expected
 		}
 		MemoryBlock[] blocks = mem.getBlocks();
 		assertEquals(2, blocks.length);
@@ -850,6 +847,7 @@ public class MemoryManagerTest extends AbstractGhidraHeadedIntegrationTest {
 			Assert.fail();
 		}
 		catch (MemoryAccessException aoobe) {
+			// expected
 		}
 
 		mb3.setWrite(false);
@@ -916,6 +914,7 @@ public class MemoryManagerTest extends AbstractGhidraHeadedIntegrationTest {
 			Assert.fail("Should not have gotten int value!");
 		}
 		catch (MemoryAccessException e) {
+			// expected
 		}
 
 	}
@@ -936,6 +935,7 @@ public class MemoryManagerTest extends AbstractGhidraHeadedIntegrationTest {
 			Assert.fail("Should not have gotten long value!");
 		}
 		catch (MemoryAccessException e) {
+			// expected
 		}
 
 	}
@@ -1060,7 +1060,8 @@ public class MemoryManagerTest extends AbstractGhidraHeadedIntegrationTest {
 			mem.split(blockOne, addr(0x50));
 			Assert.fail("Split should have caused and Exception!");
 		}
-		catch (IllegalArgumentException e) {
+		catch (IllegalArgumentException e) {// expected
+			// expected
 		}
 	}
 

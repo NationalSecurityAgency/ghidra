@@ -61,7 +61,7 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 	private volatile MemoryBlock lastBlock;// the last accessed block
 
 	// map of block names to blocks, must be rebuilt if a block is added, removed or renamed
-	private HashMap<String, MemoryBlock> nameBlockMap = new HashMap<>();
+	private Map<String, MemoryBlock> nameBlockMap = new HashMap<>();
 
 	Lock lock;
 
@@ -187,7 +187,7 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 		}
 	}
 
-	void rebuildNameMap() {
+	private void rebuildNameMap() {
 		// this code must be protected by the write lock
 		nameBlockMap = new HashMap<>();
 		for (MemoryBlock block : blocks) {
@@ -460,6 +460,11 @@ public class MemoryMapDB implements Memory, ProgramDBModule {
 		if (program != null) {
 			program.setChanged(ProgramEvent.MEMORY_BLOCK_CHANGED, block, null);
 		}
+	}
+
+	void blockNameChanged(MemoryBlock block) {
+		rebuildNameMap();
+		fireBlockChanged(block);
 	}
 
 	void fireBytesChanged(Address addr, int count) {
