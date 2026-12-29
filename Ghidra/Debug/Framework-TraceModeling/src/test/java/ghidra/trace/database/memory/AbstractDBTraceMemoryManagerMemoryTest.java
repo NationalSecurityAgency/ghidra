@@ -667,6 +667,50 @@ public abstract class AbstractDBTraceMemoryManagerMemoryTest
 	}
 
 	@Test
+	public void testPutBytesPackGetFullBlock() {
+		Address start = b.addr(0x4000);
+		byte[] expected = new byte[memory.getBlockSize()];
+		// This block needs multiple GZIP reads, but the rest of the backing buffer is zero.
+		new Random(0).nextBytes(expected);
+		try (Transaction tx = b.startTransaction()) {
+			assertEquals(expected.length, memory.putBytes(3, start, ByteBuffer.wrap(expected)));
+			memory.pack();
+		}
+		DBTraceMemoryBufferEntry source = getBufferStore().getObjectAt(0);
+		assertTrue(source.isCompressed());
+
+		ByteBuffer read = ByteBuffer.allocate(expected.length);
+		assertEquals(expected.length, memory.getBytes(3, start, read));
+		assertEquals(expected.length, read.position());
+		assertArrayEquals(expected, read.array());
+		assertTrue(source.isCompressed());
+	}
+
+	@Test
+	public void testCopyFromCompressedBlock() throws Exception {
+		Address start = b.addr(0x4000);
+		byte[] expected = new byte[memory.getBlockSize()];
+		// A compressible block isolates overwriting the inflated bytes from short GZIP reads.
+		Arrays.fill(expected, (byte) 0x5a);
+		try (Transaction tx = b.startTransaction()) {
+			assertEquals(expected.length, memory.putBytes(3, start, ByteBuffer.wrap(expected)));
+			memory.pack();
+			DBTraceMemoryBufferEntry source = getBufferStore().getObjectAt(0);
+			assertTrue(source.isCompressed());
+
+			// A distinct destination keeps the source compressed during the copy.
+			DBTraceMemoryBufferEntry destination = getBufferStore().create();
+			destination.acquireBlock(0);
+			destination.copyFrom(0, source, 0);
+			assertTrue(source.isCompressed());
+
+			ByteBuffer read = ByteBuffer.allocate(expected.length);
+			assertEquals(expected.length, destination.getBytes(read, 0, expected.length, 0));
+			assertArrayEquals(expected, read.array());
+		}
+	}
+
+	@Test
 	public void testPutBytesPackPutBytes() {
 		try (Transaction tx = b.startTransaction()) {
 			assertEquals(4, memory.putBytes(3, b.addr(0x4000), b.buf(1, 2, 3, 4)));
