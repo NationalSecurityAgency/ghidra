@@ -114,15 +114,17 @@ class BinarySearchFormat extends SearchFormat {
 
 	/**
 	 * Return a mask byte that has a bit set to 1 for each bit that is not a wildcard.  Any bits
-	 * that aren't specified (i.e. token.lenght &lt; 8) are treated as valid test bits. 
+	 * that aren't specified (i.e. token.length &lt; 8) are the leading bits of the byte and are
+	 * treated as valid test bits.
 	 * @param token the string of bits to determine a mask for.
 	 */
 	private byte getMask(String token) {
 		byte b = 0;
+		int padding = 8 - token.length();
 		for (int i = 0; i < 8; i++) {
 			b <<= 1;
-			if (i < token.length()) {
-				char c = token.charAt(i);
+			if (i >= padding) {
+				char c = token.charAt(i - padding);
 				if (c == '1' || c == '0') {
 					b |= 1;
 				}

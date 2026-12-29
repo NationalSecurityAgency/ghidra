@@ -46,6 +46,13 @@ public class BinarySearchFormatTest extends AbstractSearchFormatTest {
 	}
 
 	@Test
+	public void testWildCardsInShortGroups() {
+		matcher = parse("1x x1 10x1");
+		assertBytes(0x02, 0x01, 0x09);
+		assertMask(0xfe, 0xfd, 0xfd);
+	}
+
+	@Test
 	public void testGroupTooBig() {
 		UserInputByteMatcher bad = format.parse("111111111", settings);
 		assertFalse(bad.isValidInput());
