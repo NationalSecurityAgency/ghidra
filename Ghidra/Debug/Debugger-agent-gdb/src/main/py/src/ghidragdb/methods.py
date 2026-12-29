@@ -473,7 +473,10 @@ def activate_inferior(inferior: Process) -> None:
 @REGISTRY.method(action='activate', display="Activate Thread")
 def activate_thread(thread: Thread) -> None:
     """Switch to the thread."""
-    find_thread_by_obj(thread).switch()
+    t = find_thread_by_obj(thread)
+    t.switch()
+    if t.is_stopped():
+        hooks.on_thread_selected(None)
 
 
 @REGISTRY.method(action='activate', display="Activate Frame")
