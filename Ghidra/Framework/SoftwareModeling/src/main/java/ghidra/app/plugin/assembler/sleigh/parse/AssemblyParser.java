@@ -52,7 +52,8 @@ public class AssemblyParser {
 	protected final AssemblyFirstFollow ff; // The first and follow sets for the input grammar
 
 	// LR(0) fodder
-	protected final ArrayList<AssemblyParseState> states = new ArrayList<>();
+	protected final Map<AssemblyParseState, Integer> stateMap = new HashMap<>();
+	protected final List<AssemblyParseState> stateList = new ArrayList<>();
 	protected final AssemblyParseTransitionTable table = new AssemblyParseTransitionTable();
 
 	// see Stephen Jackson's rant regarding this fodder
@@ -93,14 +94,14 @@ public class AssemblyParser {
 		AssemblyProduction sp = grammar.productionsOf(grammar.getStart()).iterator().next();
 		AssemblyParseStateItem startItem = new AssemblyParseStateItem(sp, 0);
 		AssemblyParseState startState = new AssemblyParseState(grammar, startItem);
-		states.add(startState);
+		addLR0State(startState);
 
 		// I'm using a counting loop purposefully
 		// Want to add things and process them later
-		for (int curState = 0; curState < states.size(); curState++) {
+		for (int curState = 0; curState < stateList.size(); curState++) {
 			// perform a "read" or "goto" on each item, adding it to the kernel of its destination state
 			// NOTE: destination state is keyed ONLY from curState and symbol read
-			AssemblyParseState state = states.get(curState);
+			AssemblyParseState state = stateList.get(curState);
 			// Since we work with one state at a time, we need only key on symbol read
 			Map<AssemblySymbol, AssemblyParseState> go =
 				LazyMap.lazyMap(new LinkedHashMap<AssemblySymbol, AssemblyParseState>(),
@@ -132,19 +133,18 @@ public class AssemblyParser {
 	 * @return the assigned number
 	 */
 	protected int addLR0State(AssemblyParseState state) {
-		int num = states.indexOf(state);
-		if (num != -1) {
-			return num;
-		}
-		states.add(state);
-		return states.size() - 1;
+		return stateMap.computeIfAbsent(state, s -> {
+			int index = stateList.size();
+			stateList.add(s);
+			return index;
+		});
 	}
 
 	protected void buildExtendedGrammar() {
 		extendedGrammar = new AssemblyExtendedGrammar();
 		extendedGrammar.setStartName(grammar.getStartName());
-		for (int curState = 0; curState < states.size(); curState++) {
-			AssemblyParseState state = states.get(curState);
+		for (int curState = 0; curState < stateList.size(); curState++) {
+			AssemblyParseState state = stateList.get(curState);
 			for (AssemblyParseStateItem item : state.getClosure()) {
 				if (item.getPos() == 0) {
 					AssemblyExtendedProduction ext = extend(item.getProduction(), curState);
@@ -232,8 +232,8 @@ public class AssemblyParser {
 		}
 
 		// Make $ accept on any state with a completed start item.
-		nextState: for (i = 0; i < states.size(); i++) {
-			AssemblyParseState state = states.get(i);
+		nextState: for (i = 0; i < stateList.size(); i++) {
+			AssemblyParseState state = stateList.get(i);
 			for (AssemblyParseStateItem item : state.getKernel()) {
 				if (item.completed() && item.getProduction().getLHS().getName().equals("$S")) {
 					actions.putAccept(i);
@@ -365,8 +365,8 @@ public class AssemblyParser {
 	 */
 	public void printLR0States(PrintStream out) {
 		out.println("\nLR0 States:");
-		for (int i = 0; i < states.size(); i++) {
-			AssemblyParseState state = states.get(i);
+		for (int i = 0; i < stateList.size(); i++) {
+			AssemblyParseState state = stateList.get(i);
 			out.println("I" + i);
 			for (AssemblyParseStateItem item : state.getKernel()) {
 				out.println("K: " + item);
@@ -392,7 +392,7 @@ public class AssemblyParser {
 			out.print(nt + "\t");
 		}
 		out.println();
-		for (int i = 0; i < states.size(); i++) {
+		for (int i = 0; i < stateList.size(); i++) {
 			out.print(i + "\t");
 			for (AssemblyTerminal t : grammar.terminals()) {
 				Integer newState = table.get(i, t);
@@ -462,7 +462,7 @@ public class AssemblyParser {
 			out.print(nt + "\t");
 		}
 		out.println();
-		for (int i = 0; i < states.size(); i++) {
+		for (int i = 0; i < stateList.size(); i++) {
 			out.print(i + "\t");
 			for (AssemblyTerminal t : grammar.terminals()) {
 				out.print(StringUtils.join(actions.get(i, t), "/"));
