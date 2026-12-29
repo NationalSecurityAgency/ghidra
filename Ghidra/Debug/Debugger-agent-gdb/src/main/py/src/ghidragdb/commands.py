@@ -511,7 +511,13 @@ def put_bytes(start: int, end: int, pages: bool, is_mi: bool,
     if from_tty and not is_mi:
         if isinstance(count, Future):
             def report_written(fut: Future[int]) -> None:
-                if fut.cancelled() or fut.exception() is not None:
+                if fut.cancelled():
+                    return
+                error = fut.exception()
+                if error is not None:
+                    message = f"Error writing bytes: {error}\n"
+                    gdb.post_event(
+                        lambda: gdb.write(message, stream=gdb.STDERR))
                     return
                 written = fut.result()
                 gdb.post_event(lambda: gdb.write(f"Wrote {written} bytes\n"))
