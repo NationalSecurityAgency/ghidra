@@ -1,16 +1,25 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
 <!-- 
-	Basic Log4j configuration. 
-	
-	Note the 'packages' attribute; this is required if an appender needs to reference a class
-	in the codebase. For this configuration it's necessary for the 'logPanel' appender, which 
-	references LogPanelAppender.java.
+	Basic Log4j configuration. 	
 -->
-<Configuration monitorInterval="30" xmlns:xi="http://www.w3.org/2001/XInclude" packages="log"> 
+<Configuration monitorInterval="30"> 
+	<!-- 
+		These appenders are not included from Generic because an include is resolved relative to this 
+		file, which is in a different jar.
+	-->
 	<Appenders>
-		<xi:include href="log4j-appender-console.xml"/>
-		<xi:include href="log4j-appender-rolling-file-default.xml"/>
+		<Console name="console" target="SYSTEM_OUT">
+			<PatternLayout>
+				<LevelPatternSelector defaultPattern="%-5p %m (%c{1}) %ex %n">
+					<!-- avoid INFO text modification - assume package limited for INFO allowance -->
+					<PatternMatch key="INFO" pattern="%m %n"/>
+				</LevelPatternSelector>
+			</PatternLayout>
+		</Console>
+		<!-- LoggingInitialization replaces these two with the log file appenders -->
+		<Null name="detail"/>
+		<Null name="script"/>
 	</Appenders>
 	
 	<Loggers>    
@@ -23,6 +32,7 @@
 		<Root level="ALL">
 			<AppenderRef ref="console" level="WARN"/>      
 			<AppenderRef ref="detail" level="DEBUG"/> 
+			<AppenderRef ref="script" level="DEBUG"/> 
 		</Root> 
 		
 		<Logger name="ghidra.features.bsim.query.ingest" level="INFO" additivity="false">
