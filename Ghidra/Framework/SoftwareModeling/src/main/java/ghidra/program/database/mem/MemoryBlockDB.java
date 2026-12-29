@@ -159,7 +159,7 @@ public class MemoryBlockDB implements MemoryBlock {
 			catch (IOException e) {
 				memMap.dbError(e);
 			}
-			memMap.fireBlockChanged(this);
+			memMap.blockNameChanged(this);
 		}
 	}
 

@@ -33,7 +33,7 @@ import ghidra.util.task.TaskMonitor;
  * {@link AddressSpace}s other special purpose memory block types may be defined (e.g.,
  * byte-mapped, bit-mapped, overlays, etc.).  
  * <p>
- * All memory block manipulations require excusive access (see {@link Program#hasExclusiveAccess()})
+ * All memory block manipulations require exclSusive access (see {@link Program#hasExclusiveAccess()})
  * and all memory changes should generally be completed prior to analysis.  In particular, adding 
  * additional overlay blocks to an existing overlay space that has already been analyzed should be 
  * avoided.  Code references discovered during analysis from an overlay block will give preference 
@@ -62,7 +62,7 @@ import ghidra.util.task.TaskMonitor;
  * context.  Use of overlays during analysis has limitations that must be considered.</p>
  * <p>
  * <u>Loaded vs. Non-Loaded</u>
- * A special purpose {@link AddressSpace#OTHER_SPACE} has been established for storing adhoc
+ * A special purpose {@link AddressSpace#OTHER_SPACE} has been established for storing ad hoc
  * non-loaded data as a memory block.  This is frequently used for storing portions of a file
  * that never actually get loaded into memory.  All blocks created using the
  * {@link AddressSpace#OTHER_SPACE} must be created as an overlay memory block.  All other
@@ -133,7 +133,7 @@ public interface Memory extends AddressSetView {
 	 * data access/referencing has the biggest exposure since the importers generally
 	 * allocate a fixed and possibly insufficient amount of memory to corresponding data
 	 * symbols.  Any pointer math performed based upon an EXTERNAL block symbol address
-	 * is likely to produce an unuseable address that may collide with unrelated symbols
+	 * is likely to produce an unusable address that may collide with unrelated symbols
 	 * stored within the memory block (e.g., {@link OffsetReference} is one such example).  
 	 * @param addr address
 	 * @return true if address is contained within EXTERNAL memory block, else false.
@@ -405,7 +405,7 @@ public interface Memory extends AddressSetView {
 	 * @throws LockException if exclusive lock not in place (see haveLock())
 	 * @throws MemoryConflictException if block specification conflicts with an existing block
 	 * @throws AddressOverflowException if block specification exceeds bounds of address space
-	 * @throws IllegalArgumentException if invalid block name specifiede
+	 * @throws IllegalArgumentException if invalid block name specified
 	 */
 	public MemoryBlock createBlock(MemoryBlock block, String name, Address start, long length)
 			throws LockException, IllegalArgumentException, MemoryConflictException,
@@ -434,7 +434,8 @@ public interface Memory extends AddressSetView {
 	public MemoryBlock getBlock(Address addr);
 
 	/**
-	 * Returns the Block with the specified blockName
+	 * Returns the Block with the specified blockName. If more than one block by the given name 
+	 * exists, then the block with the lowest address will be returned.
 	 * @param blockName the name of the requested block
 	 * @return the Block with the specified blockName
 	 */
