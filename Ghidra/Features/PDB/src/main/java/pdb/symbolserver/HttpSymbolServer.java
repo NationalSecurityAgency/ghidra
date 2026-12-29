@@ -163,7 +163,7 @@ public class HttpSymbolServer extends AbstractSymbolServer implements MutableTru
 			HttpResponse<Void> response =
 				HttpClients.getHttpClient().send(request, BodyHandlers.discarding());
 			int statusCode = response.statusCode();
-			Msg.debug(this, logPrefix() + ": Response: " + response.statusCode());
+			Msg.debug(this, logPrefix() + ": Response: " + statusCode);
 
 			if (statusCode != HttpURLConnection.HTTP_BAD_METHOD) {
 				return statusCode == HTTP_STATUS_OK;
@@ -174,11 +174,18 @@ public class HttpSymbolServer extends AbstractSymbolServer implements MutableTru
 					.header("Range", "bytes=0-0")
 					.GET()
 					.build();
+			Msg.debug(this, logPrefix() + ": Retrying (with GET) exist for [" + filename + "]: " +
+				request.toString());
+
 			HttpResponse<InputStream> probeResponse =
 				HttpClients.getHttpClient().send(probe, BodyHandlers.ofInputStream());
+
+			int probeStatusCode = probeResponse.statusCode();
+			Msg.debug(this, logPrefix() + ": Response: " + probeStatusCode);
+
 			try (InputStream _ = probeResponse.body()) {
-				return probeResponse.statusCode() == HttpURLConnection.HTTP_PARTIAL ||
-					probeResponse.statusCode() == HTTP_STATUS_OK;
+				return probeStatusCode == HttpURLConnection.HTTP_PARTIAL ||
+					probeStatusCode == HTTP_STATUS_OK;
 			}
 		}
 		catch (InterruptedException | IOException e) {

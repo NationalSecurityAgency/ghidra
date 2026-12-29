@@ -131,6 +131,21 @@ public class MockHttpServerUtils {
 		};
 	}
 
+	public static HttpHandler wrapHandlerWithMethodReject(HttpHandler delegate,
+			String rejectedMethod, int errorStatus) {
+		return new HttpHandler() {
+			@Override
+			public void handle(HttpExchange exchange) throws IOException {
+				if (rejectedMethod.equals(exchange.getRequestMethod())) {
+					exchange.sendResponseHeaders(errorStatus, -1);
+					exchange.close();
+					return;
+				}
+				delegate.handle(exchange);
+			}
+		};
+	}
+
 	/**
 	 * A handler that always returns a 404.  Use this as the target of a lambda.  This matches
 	 * the {@link HttpHandler#handle(HttpExchange)} method signature.

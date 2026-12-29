@@ -110,4 +110,33 @@ public class HttpSymbolServerTest {
 		}
 	}
 
+	@Test
+	public void testLocalHttpserver_No_HEAD_Method() throws IOException, CancelledException {
+		HttpServer server = createMockHttpServer();
+
+		server.createContext("/kernelbase.pdb/C1C44EDD93E1B8BA671874B5C1490C2D1/kernelbase.pdb",
+			wrapHandlerWithMethodReject(
+				createStaticResponseHandler("application/octet", "result1".getBytes()), // GETs
+				"HEAD", 405));
+
+		try {
+			server.start();
+
+			HttpSymbolServer httpSymbolServer = new HttpSymbolServer(getURI(server.getAddress()));
+			SymbolFileInfo pdbInfo =
+				SymbolFileInfo.fromValues("kernelbase.pdb", "C1C44EDD93E1B8BA671874B5C1490C2D", 1);
+			List<SymbolFileLocation> results =
+				httpSymbolServer.find(pdbInfo, FindOption.NO_OPTIONS, monitor);
+			assertEquals(1, results.size());
+			SymbolFileLocation result = results.get(0);
+
+			SymbolServerInputStream stream =
+				httpSymbolServer.getFileStream(result.getPath(), monitor);
+			assertStreamResult("result1", stream);
+		}
+		finally {
+			server.stop(0);
+		}
+	}
+
 }
