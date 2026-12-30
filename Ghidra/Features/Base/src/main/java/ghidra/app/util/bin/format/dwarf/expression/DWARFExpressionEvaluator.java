@@ -630,7 +630,7 @@ public class DWARFExpressionEvaluator {
 					break;
 				}
 				case DW_OP_skip: {
-					long destOffset = instr.getOperandValue(0) + instr.getOffset();
+					long destOffset = DWARFExpressionInstruction.getBranchDestination(instr);
 					int newInstrIndex = expr.findInstructionByOffset(destOffset);
 					if (newInstrIndex == -1) {
 						throw new DWARFExpressionException("Invalid skip offset " + destOffset);
@@ -639,7 +639,7 @@ public class DWARFExpressionEvaluator {
 					break;
 				}
 				case DW_OP_bra: {
-					long destOffset = instr.getOperandValue(0) + instr.getOffset();
+					long destOffset = DWARFExpressionInstruction.getBranchDestination(instr);
 					Scalar firstValue = popScalar();
 					if (firstValue.getValue() != 0) {
 						int newInstrIndex = expr.findInstructionByOffset(destOffset);

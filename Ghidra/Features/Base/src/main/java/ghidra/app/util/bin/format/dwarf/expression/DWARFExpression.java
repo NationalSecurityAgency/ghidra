@@ -70,25 +70,29 @@ public class DWARFExpression {
 				}
 			}
 
-			return new DWARFExpression(instructions);
+			return new DWARFExpression(instructions, reader.getPointerIndex());
 		}
 		catch (IOException ioe) {
-			DWARFExpression badExpr = new DWARFExpression(instructions);
+			DWARFExpression badExpr =
+				new DWARFExpression(instructions, reader.getPointerIndex());
 			throw new DWARFExpressionException(
 				"Error reading DWARF expression, partial expression is: ", badExpr, -1, ioe);
 		}
 	}
 
 	private final List<DWARFExpressionInstruction> instructions;
+	private final long length;
 
 	/**
 	 * Private constructor for {@link DWARFExpression}... use one of the static 
 	 * {@link #read(byte[], DWARFCompilationUnit) read} methods to create an instance.
 	 * 
 	 * @param instructions list of instructions
+	 * @param length number of bytes of the expression
 	 */
-	private DWARFExpression(List<DWARFExpressionInstruction> instructions) {
+	private DWARFExpression(List<DWARFExpressionInstruction> instructions, long length) {
 		this.instructions = instructions;
+		this.length = length;
 	}
 
 	/**
@@ -103,7 +107,7 @@ public class DWARFExpression {
 	public DWARFExpression toGenericForm() {
 		List<DWARFExpressionInstruction> genericInstrs =
 			instructions.stream().map(DWARFExpressionInstruction::toGenericForm).toList();
-		return new DWARFExpression(genericInstrs);
+		return new DWARFExpression(genericInstrs, length);
 	}
 
 	/**
@@ -133,10 +137,14 @@ public class DWARFExpression {
 	 * from the beginning of the expression.
 	 * 
 	 * @param offset byte offset of instruction to find
-	 * @return index of instruction at specified byte offset, or -1 if there is no instruction
-	 * at the specified offset
+	 * @return index of instruction at specified byte offset, {@link #getInstructionCount()} if
+	 * the offset is the end of the expression, or -1 if there is no instruction at the specified
+	 * offset
 	 */
 	public int findInstructionByOffset(long offset) {
+		if (offset == length) {
+			return instructions.size();
+		}
 		for (int i = 0; i < instructions.size(); i++) {
 			DWARFExpressionInstruction instr = getInstruction(i);
 			if (instr.getOffset() == offset) {
@@ -194,10 +202,9 @@ public class DWARFExpression {
 				sb.append(" ] <==");
 			}
 			if (instr.opcode == DW_OP_bra || instr.opcode == DW_OP_skip) {
-				long destOffset = instr.getOffset();
-				if (instr.getOperandCount() > 0) {
-					destOffset += instr.getOperandValue(0);
-				}
+				long destOffset = instr.getOperandCount() > 0
+						? DWARFExpressionInstruction.getBranchDestination(instr)
+						: instr.getOffset();
 				int destIndex = findInstructionByOffset(destOffset);
 				sb.append(String.format(" /* dest index: %d, offset: %03x */", destIndex,
 					(int) destOffset));
