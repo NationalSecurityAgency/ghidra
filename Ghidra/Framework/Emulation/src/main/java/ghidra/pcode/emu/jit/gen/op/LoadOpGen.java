@@ -41,11 +41,9 @@ import ghidra.program.model.lang.Endian;
 
 /**
  * The generator for a {@link JitLoadOp load}.
- * 
  * <p>
  * These ops are currently presumed to be indirect memory accesses. <b>TODO</b>: If we fold
  * constants, we could convert some of these to direct.
- * 
  * <p>
  * We request a field to pre-fetch the {@link JitBytesPcodeExecutorStateSpace space} and emit code
  * to load it onto the stack. We then emit code to load the offset onto the stack and convert it to
