@@ -17,6 +17,7 @@ package ghidra.app.plugin.core.debug.gui.breakpoint;
 
 import java.awt.Color;
 import java.awt.event.KeyEvent;
+import java.awt.event.MouseEvent;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
@@ -38,6 +39,8 @@ import ghidra.app.plugin.core.debug.event.TraceClosedPluginEvent;
 import ghidra.app.plugin.core.debug.event.TraceOpenedPluginEvent;
 import ghidra.app.plugin.core.debug.gui.DebuggerResources;
 import ghidra.app.plugin.core.debug.gui.DebuggerResources.*;
+import ghidra.app.plugin.core.debug.gui.decompiler.DebuggerDecompilerMarginService;
+import ghidra.app.plugin.core.debug.gui.decompiler.DecompilerMarginIconSource;
 import ghidra.app.plugin.core.decompile.DecompilerActionContext;
 import ghidra.app.plugin.core.functiongraph.FunctionGraphMarginService;
 import ghidra.app.plugin.core.marker.MarginProviderSupplier;
@@ -84,6 +87,7 @@ import ghidra.util.Msg;
 	},
 	servicesRequired = {
 		DebuggerLogicalBreakpointService.class,
+		DebuggerDecompilerMarginService.class,
 		MarkerService.class,
 	})
 public class DebuggerBreakpointMarkerPlugin extends Plugin {
@@ -507,6 +511,41 @@ public class DebuggerBreakpointMarkerPlugin extends Plugin {
 		}
 	}
 
+	private class BreakpointsDecompilerMarginIconSource implements DecompilerMarginIconSource {
+		@Override
+		public Icon getIcon(Program program, ClangLine line) {
+			if (breakpointService == null) {
+				return null;
+			}
+			return computeState(getLocationsFromLine(program, line)).icon;
+		}
+
+		@Override
+		public int getPriority() {
+			return MarkerService.BREAKPOINT_PRIORITY;
+		}
+
+		@Override
+		public void marginPressed(Program program, int index, List<ClangLine> lines,
+				MouseEvent e) {
+			if (e.getClickCount() != 2 || e.getButton() != MouseEvent.BUTTON1 ||
+				breakpointService == null) {
+				return;
+			}
+			List<ProgramLocation> locs = nearestLocationsToLine(program, index, lines);
+			if (locs == null || locs.isEmpty()) {
+				return;
+			}
+			Set<LogicalBreakpoint> col = collectBreakpoints(locs);
+			breakpointService.toggleBreakpointsAt(col, locs.get(0), () -> {
+				placeBreakpointDialog.prompt(tool, breakpointService, "Set breakpoint",
+					locs.get(0), 1, CommonSet.SWX, "");
+				// Not great, but I'm not sticking around for the dialog
+				return CompletableFuture.completedFuture(Set.of());
+			});
+		}
+	}
+
 	private class DefaultMarginProviderSupplier implements MarginProviderSupplier {
 		@Override
 		public MarkerMarginProvider createMarginProvider() {
@@ -737,7 +776,7 @@ public class DebuggerBreakpointMarkerPlugin extends Plugin {
 	// @AutoServiceConsumed via method
 	private MarkerService markerService;
 	// @AutoServiceConsumed via method
-	DebuggerLogicalBreakpointService breakpointService;
+	private DebuggerLogicalBreakpointService breakpointService;
 	@AutoServiceConsumed
 	private DebuggerTargetService targetService;
 	@AutoServiceConsumed
@@ -749,7 +788,7 @@ public class DebuggerBreakpointMarkerPlugin extends Plugin {
 	@AutoServiceConsumed
 	private DebuggerControlService controlService;
 	// @AutoServiceConsumed via method
-	DecompilerMarginService decompilerMarginService;
+	private DebuggerDecompilerMarginService decompilerMarginService;
 	// @AutoServiceConsumed via method
 	private FunctionGraphMarginService functionGraphMarginService;
 	@SuppressWarnings("unused")
@@ -771,14 +810,18 @@ public class DebuggerBreakpointMarkerPlugin extends Plugin {
 
 	@AutoOptionDefined(
 		name = DebuggerResources.OPTION_NAME_COLORS_INEFF_EN_BREAKPOINT_COLORING_BACKGROUND,
-		description = "Whether or not to color background for memory at an enabled, but ineffective, breakpoint",
+		description = """
+				Whether or not to color background for memory at an enabled, but ineffective, \
+				breakpoint""",
 		help = @HelpInfo(anchor = "colors"))
 	private boolean breakpointIneffEnColoringBackground =
 		DebuggerResources.DEFAULT_COLOR_INEFF_EN_BREAKPOINT_COLORING_BACKGROUND;
 
 	@AutoOptionDefined(
 		name = DebuggerResources.OPTION_NAME_COLORS_INEFF_DIS_BREAKPOINT_COLORING_BACKGROUND,
-		description = "Whether or not to color background for memory at an disabled, but ineffective, breakpoint",
+		description = """
+				Whether or not to color background for memory at an disabled, but ineffective, \
+				breakpoint""",
 		help = @HelpInfo(anchor = "colors"))
 	private boolean breakpointIneffDisColoringBackground =
 		DebuggerResources.DEFAULT_COLOR_INEFF_DIS_BREAKPOINT_COLORING_BACKGROUND;
@@ -803,19 +846,19 @@ public class DebuggerBreakpointMarkerPlugin extends Plugin {
 	DisableBreakpointAction actionDisableBreakpoint;
 	ClearBreakpointAction actionClearBreakpoint;
 
-	DebuggerPlaceBreakpointDialog placeBreakpointDialog = new DebuggerPlaceBreakpointDialog();
+	final DebuggerPlaceBreakpointDialog placeBreakpointDialog = new DebuggerPlaceBreakpointDialog();
 
-	BreakpointsDecompilerMarginProvider decompilerMarginProvider;
-	private MarginProviderSupplier functionGraphMarginSupplier =
+	private final DecompilerMarginIconSource decompilerIconSource =
+		new BreakpointsDecompilerMarginIconSource();
+	private final MarginProviderSupplier functionGraphMarginSupplier =
 		new DefaultMarginProviderSupplier();
 
 	public DebuggerBreakpointMarkerPlugin(PluginTool tool) {
 		super(tool);
-		this.decompilerMarginProvider = new BreakpointsDecompilerMarginProvider(this);
 		this.autoServiceWiring = AutoService.wireServicesProvidedAndConsumed(this);
 		this.autoOptionsWiring = AutoOptions.wireOptions(this);
 
-		updateDebouncer.addListener(__ -> SwingUtilities.invokeLater(() -> updateAllMarks()));
+		updateDebouncer.addListener(_ -> SwingUtilities.invokeLater(() -> updateAllMarks()));
 	}
 
 	@Override
@@ -989,7 +1032,7 @@ public class DebuggerBreakpointMarkerPlugin extends Plugin {
 		for (Map.Entry<Address, Set<LogicalBreakpoint>> bEnt : byAddress.entrySet()) {
 			Map<Long, State> byLength = new HashMap<>();
 			for (LogicalBreakpoint lb : bEnt.getValue()) {
-				byLength.compute(lb.getLength(), (l, e) -> (e == null ? State.NONE : e)
+				byLength.compute(lb.getLength(), (_, e) -> (e == null ? State.NONE : e)
 						.sameAdddress(stateFunc.apply(lb)));
 			}
 			Address start = bEnt.getKey();
@@ -1007,6 +1050,9 @@ public class DebuggerBreakpointMarkerPlugin extends Plugin {
 		synchronized (markersByProgram) {
 			for (BreakpointMarkerSets markerSet : markersByProgram.values()) {
 				markerSet.clear();
+			}
+			if (decompilerMarginService != null) {
+				decompilerMarginService.iconsChanged();
 			}
 			if (breakpointService == null) {
 				return;
@@ -1051,13 +1097,14 @@ public class DebuggerBreakpointMarkerPlugin extends Plugin {
 	}
 
 	@AutoServiceConsumed
-	private void setDecompilerMarginService(DecompilerMarginService decompilerMarginService) {
+	private void setDecompilerMarginService(
+			DebuggerDecompilerMarginService decompilerMarginService) {
 		if (this.decompilerMarginService != null) {
-			this.decompilerMarginService.removeMarginProvider(decompilerMarginProvider);
+			this.decompilerMarginService.removeIconSource(decompilerIconSource);
 		}
 		this.decompilerMarginService = decompilerMarginService;
 		if (this.decompilerMarginService != null) {
-			this.decompilerMarginService.addMarginProvider(decompilerMarginProvider);
+			this.decompilerMarginService.addIconSource(decompilerIconSource);
 		}
 	}
 
@@ -1090,23 +1137,19 @@ public class DebuggerBreakpointMarkerPlugin extends Plugin {
 
 	@Override
 	public void processEvent(PluginEvent event) {
-		if (event instanceof ProgramOpenedPluginEvent) {
-			ProgramOpenedPluginEvent evt = (ProgramOpenedPluginEvent) event;
+		if (event instanceof ProgramOpenedPluginEvent evt) {
 			createMarkers(evt.getProgram());
 			updateAllMarks();
 		}
-		else if (event instanceof ProgramClosedPluginEvent) {
-			ProgramClosedPluginEvent evt = (ProgramClosedPluginEvent) event;
+		else if (event instanceof ProgramClosedPluginEvent evt) {
 			removeMarkers(evt.getProgram());
 		}
-		else if (event instanceof TraceOpenedPluginEvent) {
-			TraceOpenedPluginEvent evt = (TraceOpenedPluginEvent) event;
+		else if (event instanceof TraceOpenedPluginEvent evt) {
 			TraceProgramView view = evt.getTrace().getProgramView();
 			createMarkers(view);
 			updateAllMarks();
 		}
-		else if (event instanceof TraceClosedPluginEvent) {
-			TraceClosedPluginEvent evt = (TraceClosedPluginEvent) event;
+		else if (event instanceof TraceClosedPluginEvent evt) {
 			Trace trace = evt.getTrace();
 			Map<Program, BreakpointMarkerSets> copyOfMarkers;
 			synchronized (markersByProgram) {
