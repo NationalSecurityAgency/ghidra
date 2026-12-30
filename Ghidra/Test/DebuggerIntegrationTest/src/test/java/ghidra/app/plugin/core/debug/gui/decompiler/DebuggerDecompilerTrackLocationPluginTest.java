@@ -62,7 +62,7 @@ public class DebuggerDecompilerTrackLocationPluginTest
 
 	/**
 	 * Lines of the mock decompilation:
-	 *
+	 * 
 	 * <pre>
 	 * 0: test()          (no address)
 	 * 1: x = 1;          0x00600000 (dynamic 0x00400000)
@@ -108,14 +108,14 @@ public class DebuggerDecompilerTrackLocationPluginTest
 
 		AddressSpace ss = program.getAddressFactory().getDefaultAddressSpace();
 		entry = ss.getAddress(0x00600000);
-		try (Transaction tx = program.openTransaction("Add block and function")) {
+		try (Transaction _ = program.openTransaction("Add block and function")) {
 			program.getMemory()
 					.createInitializedBlock(".text", entry, 0x10000, (byte) 0, monitor, false);
 			function = program.getFunctionManager()
 					.createFunction("test", entry, new AddressSet(entry, entry.add(0xf)),
 						SourceType.USER_DEFINED);
 		}
-		try (Transaction tx = tb.startTransaction()) {
+		try (Transaction _ = tb.startTransaction()) {
 			tb.createRootObject(buildContext(), "Target");
 			DBTraceMemoryManager memory = tb.trace.getMemoryManager();
 			memory.addRegion("Memory[exe:.text]", Lifespan.nowOn(0),
@@ -154,7 +154,7 @@ public class DebuggerDecompilerTrackLocationPluginTest
 	}
 
 	protected void setRegister(Register register, long snap, long value) {
-		try (Transaction tx = tb.startTransaction()) {
+		try (Transaction _ = tb.startTransaction()) {
 			TraceMemorySpace regs =
 				tb.trace.getMemoryManager().getMemoryRegisterSpace(thread, true);
 			regs.setValue(snap, new RegisterValue(register, BigInteger.valueOf(value)));
@@ -281,7 +281,7 @@ public class DebuggerDecompilerTrackLocationPluginTest
 	public void testStackPcMarks() throws Throwable {
 		createMappedTraceAndProgram();
 		setMockDecompileData();
-		try (Transaction tx = tb.startTransaction()) {
+		try (Transaction _ = tb.startTransaction()) {
 			TraceStack stack = tb.trace.getStackManager().getStack(thread, 0, true);
 			stack.getFrame(0, 0, true).setProgramCounter(Lifespan.ALL, tb.addr(0x00400004));
 		}
@@ -289,7 +289,7 @@ public class DebuggerDecompilerTrackLocationPluginTest
 		traceManager.activateThread(thread);
 		assertMarkedLine(LINE_Y);
 
-		try (Transaction tx = tb.startTransaction()) {
+		try (Transaction _ = tb.startTransaction()) {
 			TraceStack stack = tb.trace.getStackManager().getStack(thread, 0, true);
 			stack.getFrame(0, 0, true).setProgramCounter(Lifespan.ALL, tb.addr(0x00400000));
 		}
@@ -416,7 +416,7 @@ public class DebuggerDecompilerTrackLocationPluginTest
 		setPc(0x00400004);
 		assertMarkedLine(LINE_Y);
 
-		try (Transaction tx = program.openTransaction("Add breakpoint")) {
+		try (Transaction _ = program.openTransaction("Add breakpoint")) {
 			program.getBookmarkManager()
 					.setBookmark(entry.add(4), LogicalBreakpoint.ENABLED_BOOKMARK_TYPE, "x;1", "");
 		}

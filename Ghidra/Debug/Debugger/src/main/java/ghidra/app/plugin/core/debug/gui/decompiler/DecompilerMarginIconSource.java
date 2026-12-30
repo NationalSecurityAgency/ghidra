@@ -40,7 +40,6 @@ public interface DecompilerMarginIconSource {
 
 	/**
 	 * Get the priority of this source's icons
-	 *
 	 * <p>
 	 * When several sources have an icon for the same line, they are painted in order of increasing
 	 * priority, so the highest priority icon is on top. These follow the same convention as the

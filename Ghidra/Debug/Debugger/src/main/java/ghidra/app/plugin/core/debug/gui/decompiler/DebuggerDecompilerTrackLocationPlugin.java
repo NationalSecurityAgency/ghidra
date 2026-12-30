@@ -43,7 +43,6 @@ import ghidra.util.Swing;
 
 /**
  * Marks the tracked location, e.g., the program counter, in the Decompiler
- *
  * <p>
  * The location is tracked the same way as in the primary dynamic listing, and follows that
  * listing's "Track Location" setting. The location is mapped into the static program and marked
