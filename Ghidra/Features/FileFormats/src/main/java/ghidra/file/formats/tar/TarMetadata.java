@@ -19,10 +19,12 @@ import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
 
 class TarMetadata {
 	TarArchiveEntry tarArchiveEntry;
-	int fileNum;
+	TarArchiveEntry dataEntry; // entry that holds the file's data, different for hard links
+	int fileNum; // index of dataEntry
 
-	TarMetadata(TarArchiveEntry tae, int fileNum) {
+	TarMetadata(TarArchiveEntry tae, TarArchiveEntry dataEntry, int fileNum) {
 		this.tarArchiveEntry = tae;
+		this.dataEntry = dataEntry;
 		this.fileNum = fileNum;
 	}
 }

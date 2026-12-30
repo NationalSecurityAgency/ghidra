@@ -74,15 +74,16 @@ public class TarFileSystem extends AbstractFileSystem<TarMetadata> {
 				monitor.checkCancelled();
 
 				int fileNum = fileCount++;
-				String linkName = tarEntry.getLinkName();
-				TarMetadata tmd = new TarMetadata(tarEntry, fileNum);
-				GFile newFile = !tarEntry.isSymbolicLink()
+				TarMetadata tmd = createMetadata(tarEntry, fileNum);
+				TarArchiveEntry dataEntry = tmd.dataEntry;
+				String linkName = dataEntry.getLinkName();
+				GFile newFile = !dataEntry.isSymbolicLink()
 						? fsIndex.storeFile(tarEntry.getName(), fileCount, tarEntry.isDirectory(),
-							tarEntry.getSize(), tmd)
+							dataEntry.getSize(), tmd)
 						: fsIndex.storeSymlink(tarEntry.getName(), fileCount, linkName,
 							linkName.length(), tmd);
 
-				if (!tarEntry.isSymbolicLink() &&
+				if (dataEntry == tarEntry && !tarEntry.isSymbolicLink() &&
 					tarEntry.getSize() < FileCache.MAX_INMEM_FILESIZE) {
 					// because tar files are sequential access, we cache smaller files if they
 					// will fit in a in-memory ByteProvider
@@ -95,6 +96,18 @@ public class TarFileSystem extends AbstractFileSystem<TarMetadata> {
 				}
 			}
 		}
+	}
+
+	private TarMetadata createMetadata(TarArchiveEntry tarEntry, int fileNum) {
+		if (tarEntry.isLink() && tarEntry.getSize() == 0) {
+			// hard links have no data of their own, use the data of the earlier entry they name
+			GFile target = fsIndex.lookup(tarEntry.getLinkName());
+			TarMetadata targetTMD = target != null ? fsIndex.getMetadata(target) : null;
+			if (targetTMD != null) {
+				return new TarMetadata(tarEntry, targetTMD.dataEntry, targetTMD.fileNum);
+			}
+		}
+		return new TarMetadata(tarEntry, tarEntry, fileNum);
 	}
 
 	@Override
@@ -123,16 +136,16 @@ public class TarFileSystem extends AbstractFileSystem<TarMetadata> {
 			FileAttribute.create(NAME_ATTR, FilenameUtils.getName(blob.getName())),
 			FileAttribute.create(PATH_ATTR,
 				FilenameUtils.getFullPathNoEndSeparator(blob.getName())),
-			FileAttribute.create(SIZE_ATTR, blob.getSize()),
+			FileAttribute.create(SIZE_ATTR, tmd.dataEntry.getSize()),
 			FileAttribute.create(MODIFIED_DATE_ATTR, blob.getLastModifiedDate()),
-			FileAttribute.create(FILE_TYPE_ATTR, tarToFileType(blob)),
+			FileAttribute.create(FILE_TYPE_ATTR, tarToFileType(tmd.dataEntry)),
 			FileAttribute.create(USER_NAME_ATTR, blob.getUserName()),
 			FileAttribute.create(GROUP_NAME_ATTR, blob.getGroupName()),
 			FileAttribute.create(USER_ID_ATTR, blob.getLongUserId()),
 			FileAttribute.create(GROUP_ID_ATTR, blob.getLongGroupId()),
 			FileAttribute.create(UNIX_ACL_ATTR, (long) blob.getMode()),
-			blob.isSymbolicLink()
-					? FileAttribute.create(SYMLINK_DEST_ATTR, blob.getLinkName())
+			tmd.dataEntry.isSymbolicLink()
+					? FileAttribute.create(SYMLINK_DEST_ATTR, tmd.dataEntry.getLinkName())
 					: null);
 	}
 
@@ -152,7 +165,7 @@ public class TarFileSystem extends AbstractFileSystem<TarMetadata> {
 	@Override
 	public FileType getFileType(GFile f, TaskMonitor monitor) {
 		TarMetadata tmd = fsIndex.getMetadata(f);
-		return tmd != null ? tarToFileType(tmd.tarArchiveEntry) : FileType.UNKNOWN;
+		return tmd != null ? tarToFileType(tmd.dataEntry) : FileType.UNKNOWN;
 	}
 
 	@Override
@@ -166,14 +179,14 @@ public class TarFileSystem extends AbstractFileSystem<TarMetadata> {
 		}
 
 		ByteProvider fileBP = fsService.getDerivedByteProvider(provider.getFSRL(),
-			resolvedFile.getFSRL(), resolvedFile.getPath(), tmd.tarArchiveEntry.getSize(), () -> {
+			resolvedFile.getFSRL(), resolvedFile.getPath(), tmd.dataEntry.getSize(), () -> {
 				TarArchiveInputStream tarInput = new TarArchiveInputStream(provider.getInputStream(0));
 
 				int fileNum = 0;
 				TarArchiveEntry tarEntry;
 				while ((tarEntry = tarInput.getNextEntry()) != null) {
 					if (fileNum == tmd.fileNum) {
-						if (!tmd.tarArchiveEntry.getName().equals(tarEntry.getName())) {
+						if (!tmd.dataEntry.getName().equals(tarEntry.getName())) {
 							throw new IOException(
 								"Mismatch between filenum and tarEntry for " + resolvedFile);
 						}
