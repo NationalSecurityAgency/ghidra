@@ -765,8 +765,8 @@ public class GdbCommandsTest extends AbstractGdbTraceRmiTest {
 
 	@Test
 	public void testSetValueByteArrUsingArray() throws Exception {
-		assertArrayEquals(new byte[] { 'H', 0, 'W' },
-			runTestSetValue("", "(char[3]){'H', 0, 'W'}", "BYTE_ARR"));
+		assertArrayEquals(new byte[] { 'H', 0, 'W', -1 },
+			runTestSetValue("", "(char[4]){'H', 0, 'W', 255}", "BYTE_ARR"));
 	}
 
 	@Test
