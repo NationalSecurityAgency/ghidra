@@ -142,8 +142,9 @@ public class Ext4FileSystem extends AbstractFileSystem<Ext4File> {
 			return;
 		}
 		if (!(inode.isDir() || inode.isFile() || inode.isSymLink())) {
-			throw new IOException("Inode %d has unhandled file type: 0x%x".formatted(inodeNumber,
-				inode.getFileType()));
+			// device, fifo and socket inodes have no content to show
+			processedInodes.set(inodeNumber);
+			return;
 		}
 
 		String name = dirEntry.getName();
