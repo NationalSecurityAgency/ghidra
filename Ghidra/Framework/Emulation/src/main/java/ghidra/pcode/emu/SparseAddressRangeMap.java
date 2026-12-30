@@ -4,9 +4,9 @@
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
- * 
+ *
  *      http://www.apache.org/licenses/LICENSE-2.0
- * 
+ *
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
@@ -37,13 +37,13 @@ public class SparseAddressRangeMap<V> {
 		Entry<AddressRange, V> put(Entry<AddressRange, V> entry) {
 			AddressRange range = entry.getKey();
 			long indexMin = getPageIndex(range.getMinAddress());
-			Page<V> pageMin = pages.computeIfAbsent(indexMin, o -> new Page<>());
+			Page<V> pageMin = pages.computeIfAbsent(indexMin, _ -> new Page<>());
 			pageMin.put(entry);
 			long indexMax = getPageIndex(range.getMaxAddress());
 			if (indexMax == indexMin) {
 				return entry;
 			}
-			Page<V> pageMax = pages.computeIfAbsent(indexMax, o -> new Page<>());
+			Page<V> pageMax = pages.computeIfAbsent(indexMax, _ -> new Page<>());
 			return pageMax.put(entry);
 		}
 
@@ -99,7 +99,8 @@ public class SparseAddressRangeMap<V> {
 		 */
 		private int upperBound(Address address) {
 			Entry<AddressRange, V> key =
-				new AbstractMap.SimpleImmutableEntry<>(new AddressRangeImpl(address, address), null);
+				new AbstractMap.SimpleImmutableEntry<>(new AddressRangeImpl(address, address),
+					null);
 			int index = Collections.binarySearch(entries, key, ENTRY_COMPARATOR);
 			if (index < 0) {
 				return -index - 1;
@@ -117,7 +118,7 @@ public class SparseAddressRangeMap<V> {
 	private boolean isEmpty = true;
 
 	public Entry<AddressRange, V> put(AddressRange range, V value) {
-		Space<V> space = spaces.computeIfAbsent(range.getAddressSpace(), s -> new Space<>());
+		Space<V> space = spaces.computeIfAbsent(range.getAddressSpace(), _ -> new Space<>());
 		Entry<AddressRange, V> entry = space.put(Map.entry(range, value));
 		isEmpty = false;
 		return entry;
