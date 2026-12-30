@@ -45,10 +45,7 @@ if (hasProperty("eclipseDSL")) {
 					}
 				}
 				whenMerged { classpath ->
-					withXml {
-						def node = it.asNode()
-						node.appendNode('classpathentry', [kind: 'con', path: requiredPlugins])
-					}
+					classpath.entries.add(new org.gradle.plugins.ide.eclipse.model.Container(requiredPlugins))
 				}
 			}
 		}

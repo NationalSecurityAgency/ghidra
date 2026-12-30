@@ -44,7 +44,7 @@ dependencies {
 			evaluationDependsOn(p.path)
 
 			p.plugins.withType(JavaPlugin) {
-				api p
+				api dependencies.project(path: p.path)
 			}
 		}
 	}
