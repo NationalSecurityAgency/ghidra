@@ -49,6 +49,9 @@ public class RTTIGccClassRecoverer extends RTTIClassRecoverer {
 	private static final String SI_CLASS_TYPEINFO_NAMESPACE = "__si_class_type_info";
 	private static final String VMI_CLASS_TYPEINFO_NAMESPACE = "__vmi_class_type_info";
 	private static final String TYPEINFO_LABEL = "typeinfo";
+	
+	public static final String MANGLED_CLASS_TYPEINFO_VTABLE_SYMBOL = "_ZTVN10__cxxabiv117__class_type_infoE";
+	
 	private static final String MANGLED_CLASS_TYPEINFO_NAMESPACE =
 		"N10__cxxabiv117__class_type_infoE";
 	private static final String MANGLED_SI_CLASS_TYPEINFO_NAMESPACE =
