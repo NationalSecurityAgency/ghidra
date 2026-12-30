@@ -167,13 +167,13 @@ public class VariousChoicesPanel extends ConflictPanel {
 	}
 
 	/**
-	 * Adds radiobutton choices as a row of the table.
-	 * Radiobuttons allow you to select only one choice in the row.
+	 * Adds radio button choices as a row of the table.
+	 * Radio buttons allow you to select only one choice in the row.
 	 * 
 	 * @param title title that is placed at the beginning of the row
 	 * @param choices the text for each choice in the row
 	 * @param listener listener that gets notified whenever the state of 
-	 * one of the radiobuttons in this row changes.
+	 * one of the radio buttons in this row changes.
 	 */
 	void addSingleChoice(final String title, final String[] choices,
 			final ChangeListener listener) {
@@ -267,9 +267,6 @@ public class VariousChoicesPanel extends ConflictPanel {
 		return "ChoiceComponentRow" + row + "Col" + column;
 	}
 
-	/**
-	 * @param choiceRow
-	 */
 	private void addRow(ChoiceRow choiceRow) {
 		int row = rows.size();
 		rows.add(choiceRow);
@@ -439,27 +436,13 @@ public class VariousChoicesPanel extends ConflictPanel {
 		useForAllCB.setEnabled(enable);
 	}
 
-	class ChoiceRow {
+	private class ChoiceRow {
 		MyLabel titleLabel;
 		JComponent[] rb;
 
 		ChoiceRow(MyLabel titleLabel, JComponent[] rb) {
 			this.titleLabel = titleLabel;
 			this.rb = rb;
-		}
-
-		int[] getWidths() {
-			int[] widths = new int[rb.length + 1];
-			widths[0] = titleLabel.getWidth();
-			for (int i = 0; i < rb.length; i++) {
-				widths[i + 1] = rb[i].getWidth();
-			}
-			return widths;
-		}
-
-		int getHeight() {
-			int height = titleLabel.getHeight();
-			return height;
 		}
 
 		int getChoice() {
@@ -489,145 +472,66 @@ public class VariousChoicesPanel extends ConflictPanel {
 		}
 	}
 
-	/* (non-Javadoc)
-	 * @see ghidra.app.merge.listing.ConflictPanel#hasChoice()
-	 */
 	@Override
 	public boolean hasChoice() {
 		return rows.size() > 0;
 	}
 
+	private void updateTooltip(JComponent component, String displayedText) {
+		component.setToolTipText(null);
+
+		if (displayedText == null) {
+			return;
+		}
+
+		Font displayedFont = component.getFont();
+		if (displayedFont == null) {
+			return;
+		}
+
+		FontMetrics fontMetrics = component.getFontMetrics(displayedFont);
+		int displayWidth = component.getWidth() - indent;
+		int stringWidth = fontMetrics.stringWidth(displayedText);
+		if (stringWidth > displayWidth) {
+			String toolTipText = HTMLUtilities.toLiteralHTMLForTooltip(displayedText);
+			component.setToolTipText(toolTipText);
+		}
+	}
+
 	private class MyLabel extends GLabel {
 
-		/**
-		 * @param text the text of this label.
-		 */
 		public MyLabel(String text) {
 			super(text);
-			addComponentListener(new ComponentListener() {
-
+			addComponentListener(new ComponentAdapter() {
 				@Override
 				public void componentResized(ComponentEvent e) {
-					// Set a tooltip if we can't see all the text.
-					String displayedText = getText();
-					if (displayedText == null) {
-						setToolTipText(null);
-						return;
-					}
-					int displayedWidth = getWidth();
-					Font displayedFont = getFont();
-					FontMetrics fontMetrics =
-						(displayedFont != null) ? getFontMetrics(displayedFont) : null;
-					int stringWidth =
-						(fontMetrics != null) ? fontMetrics.stringWidth(displayedText) : 0;
-					setToolTipText(
-						(stringWidth > displayedWidth) ? "<html>" + HTMLUtilities.escapeHTML(text)
-								: null);
-				}
-
-				@Override
-				public void componentMoved(ComponentEvent e) {
-					// Do nothing.
-				}
-
-				@Override
-				public void componentShown(ComponentEvent e) {
-					// Do nothing.
-				}
-
-				@Override
-				public void componentHidden(ComponentEvent e) {
-					// Do nothing.
+					updateTooltip(MyLabel.this, getText());
 				}
 			});
 		}
 	}
 
 	private class MyRadioButton extends GRadioButton {
-		private final static long serialVersionUID = 1;
 
-		/**
-		 * @param text the text for this radio button
-		 */
 		public MyRadioButton(final String text) {
 			super(text);
-			addComponentListener(new ComponentListener() {
-
+			addComponentListener(new ComponentAdapter() {
 				@Override
 				public void componentResized(ComponentEvent e) {
-					// Set a tooltip if we can't see all the text.
-					String displayedText = getText();
-					if (displayedText == null) {
-						setToolTipText(null);
-						return;
-					}
-					int displayedWidth = getWidth() - indent;
-					Font displayedFont = getFont();
-					FontMetrics fontMetrics =
-						(displayedFont != null) ? getFontMetrics(displayedFont) : null;
-					int stringWidth =
-						(fontMetrics != null) ? fontMetrics.stringWidth(displayedText) : 0;
-					setToolTipText((stringWidth > displayedWidth) ? displayedText : null);
-				}
-
-				@Override
-				public void componentMoved(ComponentEvent e) {
-					// Do nothing.
-				}
-
-				@Override
-				public void componentShown(ComponentEvent e) {
-					// Do nothing.
-				}
-
-				@Override
-				public void componentHidden(ComponentEvent e) {
-					// Do nothing.
+					updateTooltip(MyRadioButton.this, getText());
 				}
 			});
 		}
 	}
 
 	private class MyCheckBox extends GCheckBox {
-		private final static long serialVersionUID = 1;
 
-		/**
-		 * @param text the text for this check box
-		 */
 		public MyCheckBox(String text) {
 			super(text);
-			addComponentListener(new ComponentListener() {
-
+			addComponentListener(new ComponentAdapter() {
 				@Override
 				public void componentResized(ComponentEvent e) {
-					// Set a tooltip if we can't see all the text.
-					String displayedText = getText();
-					if (displayedText == null) {
-						setToolTipText(null);
-						return;
-					}
-					int displayedWidth = getWidth() - indent;
-					Font displayedFont = getFont();
-					FontMetrics fontMetrics =
-						(displayedFont != null) ? getFontMetrics(displayedFont) : null;
-					int stringWidth =
-						(fontMetrics != null) ? fontMetrics.stringWidth(displayedText) : 0;
-					setToolTipText((stringWidth > displayedWidth) ? displayedText : null);
-				}
-
-				@Override
-				public void componentMoved(ComponentEvent e) {
-					// Do nothing.
-				}
-
-				@Override
-				public void componentShown(ComponentEvent e) {
-					// Do nothing.
-				}
-
-				@Override
-				public void componentHidden(ComponentEvent e) {
-					// Do nothing.
+					updateTooltip(MyCheckBox.this, getText());
 				}
 			});
 		}
