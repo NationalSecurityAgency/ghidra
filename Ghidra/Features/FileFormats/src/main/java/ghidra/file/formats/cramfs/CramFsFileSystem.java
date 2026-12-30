@@ -93,24 +93,6 @@ public class CramFsFileSystem extends GFileSystemBase {
 		}
 	}
 
-	/**
-	 * Small utility to search childList for specific cramFsInode by name.
-	 * @param targetName the name of the cramFsInode we are searching for.
-	 * @return the target cramFs Inode.
-	 */
-	private CramFsInode getChildInodeByName(String targetName) {
-		CramFsInode target = null;
-		List<CramFsInode> childList = cramFsSuper.getChildList();
-
-		for (CramFsInode cramFsInode : childList) {
-			if (cramFsInode.getName().contentEquals(targetName)) {
-				target = cramFsInode;
-				break;
-			}
-		}
-		return target;
-	}
-
 	@Override
 	public List<GFile> getListing(GFile directory) throws IOException {
 
@@ -124,7 +106,7 @@ public class CramFsFileSystem extends GFileSystemBase {
 			return directoryToChildMap.get(directory);
 		}
 
-		CramFsInode parentInode = getChildInodeByName(directory.getName());
+		CramFsInode parentInode = fileToInodeMap.get(directory);
 		//Store current inode and size info in a counter.
 		int directoryLength = parentInode.getSize();
 
