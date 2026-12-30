@@ -1574,6 +1574,10 @@ PcodeOp *Funcdata::cseElimination(PcodeOp *op1,PcodeOp *op2)
       opInsertEnd(replace,common);
     }
   }
+  // The surviving Varnode takes over the descendants of both outputs, so it must be considered consumed
+  // wherever either of the originals was.
+  uintb consume = op1->getOut()->getConsume() | op2->getOut()->getConsume();
+  replace->getOut()->setConsume(consume);
   if (replace != op1) {
     totalReplace(op1->getOut(),replace->getOut());
     opDestroy(op1);

@@ -1,0 +1,25 @@
+<decompilertest>
+<binaryimage arch="PowerPC:BE:64:VLE-32addr:default">
+<!--
+  Consecutive optimized signed divisions, by 10 and then by 10000, where the rounding correction
+  is calculated from the sign-bit of the partial quotient instead of the sign-bit of the numerand.
+-->
+<bytechunk space="ram" offset="0x100000" readonly="true">
+3c806666388466677c0418967c001670
+54030ffe7c001a143c6068dc38638bad
+7c0300967c00667054030ffe7c601a14
+4e800020
+</bytechunk>
+<symbol space="ram" offset="0x100000" name="signdiv"/>
+</binaryimage>
+<script>
+  <com>option integerformat dec</com>
+  <com>parse line extern int4 signdiv(int4 val);</com>
+  <com>lo fu signdiv</com>
+  <com>decompile</com>
+  <com>print C</com>
+  <com>quit</com>
+</script>
+<stringmatch name="Sign div form #1" min="1" max="1">return val / 100000;</stringmatch>
+<stringmatch name="Sign div form #2" min="0" max="0">&gt;&gt;</stringmatch>
+</decompilertest>
