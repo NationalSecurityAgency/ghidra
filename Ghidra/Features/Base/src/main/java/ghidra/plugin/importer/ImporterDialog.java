@@ -471,6 +471,9 @@ public class ImporterDialog extends DialogComponentProvider {
 			if (!optionsDialog.wasCancelled()) {
 				options = optionsDialog.getOptions();
 			}
+			else if (options == currentOptions) {
+				options = null; // defaults are specific to the current language
+			}
 			validateFormInput();
 		}
 		catch (LanguageNotFoundException e) {

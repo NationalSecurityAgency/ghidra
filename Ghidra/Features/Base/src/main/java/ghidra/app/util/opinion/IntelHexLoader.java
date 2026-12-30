@@ -271,6 +271,15 @@ public class IntelHexLoader extends AbstractProgramLoader {
 				}
 			}
 		}
+		else {
+			try {
+				Language language = loadSpec.getLanguageCompilerSpec().getLanguage();
+				baseAddr = language.getDefaultSpace().getAddress(0);
+			}
+			catch (LanguageNotFoundException e) {
+				// leave it unset, validateOptions() will reject it
+			}
+		}
 
 		ArrayList<Option> list = new ArrayList<Option>();
 
