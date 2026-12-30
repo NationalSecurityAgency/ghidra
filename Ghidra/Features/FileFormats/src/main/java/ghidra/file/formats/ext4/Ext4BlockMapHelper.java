@@ -4,9 +4,9 @@
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
- * 
+ *
  *      http://www.apache.org/licenses/LICENSE-2.0
- * 
+ *
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
@@ -77,15 +77,15 @@ public class Ext4BlockMapHelper {
 			throws IOException {
 		BinaryReader reader = new BinaryReader(provider, true /* LE */ );
 		for (int i = start; i < end && ebp.length() < expectedLength; i++) {
+			long blockNum = Integer.toUnsignedLong(blockNums[i]);
 			if ( indirectLevel > 0 ) {
-				int[] subBlockNumbers = reader.readIntArray(blockNums[i] * blockSize,
+				int[] subBlockNumbers = reader.readIntArray(blockNum * blockSize,
 					blockSize / BinaryReader.SIZEOF_INT);
 				addFromArray(subBlockNumbers, 0, subBlockNumbers.length, indirectLevel - 1, ebp,
 					blockSize, expectedLength, provider);
 			}
 			else {
 				int bytesFromBlock = (int) Math.min(blockSize, expectedLength - ebp.length());
-				long blockNum = Integer.toUnsignedLong(blockNums[i]);
 				ebp.addRange(blockNum == 0 ? -1 : blockNum * blockSize, bytesFromBlock);
 			}
 		}
