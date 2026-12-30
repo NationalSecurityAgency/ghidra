@@ -30,14 +30,12 @@ import ghidra.pcode.emu.jit.op.JitFloatRoundOp;
 
 /**
  * The generator for a {@link JitFloatRoundOp float_round}.
- * 
  * <p>
  * The JVM does provide a {@link Math#round(float)} method, however it returns an int. (It has
  * similar for doubles with the same problem.) That would be suitable if a type conversion were also
- * desired, but that is not the case. Thus, we invoke
- * {@link JitCompiledPassage#floatRound(double)}, which rounds exactly and without conversion.
- * ({@code floor(x + 0.5)} is not exact: the sum is rounded first.) A float is widened to double for
- * the call, which is exact.
+ * desired, but that is not the case. Thus, we invoke {@link JitCompiledPassage#floatRound(double)},
+ * which rounds exactly and without conversion. ({@code floor(x + 0.5)} is not exact: the sum is
+ * rounded first.) A float is widened to double for the call, which is exact.
  */
 public enum FloatRoundOpGen implements FloatOpUnOpGen<JitFloatRoundOp> {
 	/** The generator singleton */

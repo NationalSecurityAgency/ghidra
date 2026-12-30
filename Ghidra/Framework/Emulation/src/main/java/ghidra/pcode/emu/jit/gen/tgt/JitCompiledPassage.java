@@ -208,7 +208,7 @@ public interface JitCompiledPassage {
 	/**
 	 * Round exactly to the nearest integer, ties toward positive infinity
 	 * <p>
-	 * This is invoked by dynamically generated code for {@code FLOAT_ROUND}.
+	 * This is invoked by dynamically generated code for {@link PcodeOp#FLOAT_ROUND}.
 	 * 
 	 * @param x the value (a float is first widened to double, which is exact)
 	 * @return the rounded value
