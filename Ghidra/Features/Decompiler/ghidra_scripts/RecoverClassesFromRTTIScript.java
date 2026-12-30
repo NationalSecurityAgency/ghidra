@@ -415,8 +415,6 @@ public class RecoverClassesFromRTTIScript extends GhidraScript {
 		// check that gcc loader or mingw analyzer has fixed the relocations correctly
 		if (isGcc()) {
 
-			runScript("FixElfExternalOffsetDataRelocationScript.java");
-
 			// first check that there is even rtti by searching the special string in memory
 			if (!isStringInProgramMemory("class_type_info") && !containsClassTypeinfoSymbol()) {
 				return ("This program does not appear to contain RTTI.");
@@ -424,16 +422,22 @@ public class RecoverClassesFromRTTIScript extends GhidraScript {
 
 			// Verify that demangling and relocation processing has completed.
 
-			// Determine if 'vtable for __cxxabiv1::__class_type_info' is external (mangled: '_ZTVN10__cxxabiv116__enum_type_infoE')
+			// Determine if 'vtable for __cxxabiv1::__class_type_info' is external 
+			// (mangled: '_ZTVN10__cxxabiv117__class_type_infoE')
 			ExternalLocation extLoc = currentProgram.getExternalManager()
 					.getUniqueExternalLocation((String) null,
-						"_ZTVN10__cxxabiv116__enum_type_infoE");
+						RTTIGccClassRecoverer.MANGLED_CLASS_TYPEINFO_VTABLE_SYMBOL);
 			if (extLoc == null) {
-				return new String(); // assume static link
+				return new String(); // symbol is not external - assume static link
 			}
 
+			// Fixup older Ghidra 10.0 and 10.1 ELF relocation processing where important data 
+			// relocations associated with the EXTERNAL block had failed to apply properly.
+			runScript("FixElfExternalOffsetDataRelocationScript.java");
+
 			boolean foundLocal = false;
-			for (Symbol s : getSymbols("_ZTVN10__cxxabiv116__enum_type_infoE", null)) {
+			for (Symbol s : getSymbols(RTTIGccClassRecoverer.MANGLED_CLASS_TYPEINFO_VTABLE_SYMBOL,
+				null)) {
 				if (s.isPrimary()) {
 					return "This program's symbols do not appear to be properly demangled";
 				}
@@ -443,14 +447,12 @@ public class RecoverClassesFromRTTIScript extends GhidraScript {
 			}
 
 			if (!foundLocal) {
-				return ("This program's relocations were not correctly fixed so the script cannot " +
-					"continue. If this program is mingw this is a known issue and " +
-					"will be fixed in a later release. For all other gcc programs please " +
-					"contact the Ghidra team so this issue can be fixed.");
+				return ("This program's relocations were not correctly applied so the script cannot " +
+					"continue. Please report this issue to the Ghidra team.");
 			}
 
 			if (hasRelocationIssue()) {
-				return ("This program has unhandled elf relocations so cannot continue. Please " +
+				return ("This program has unhandled ELF relocations so cannot continue. Please " +
 					"contact the Ghidra team for assistance.");
 			}
 		}
