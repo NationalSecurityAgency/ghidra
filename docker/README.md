@@ -144,7 +144,7 @@ These settings are interpreted by the Docker entrypoint:
 | Variable | Default | Scope |
 | --- | --- | --- |
 | `MODE` | `gui` | Selects the component to run |
-| `MAXMEM` | `2G` | Maximum Java heap for `gui`, `headless`, `bsim`, and the `bsim-server` Java control process |
+| `MAXMEM` | `2G` | Maximum Java heap for `gui`, `headless`, `pyghidra`, `bsim`, and the `bsim-server` Java control process |
 | `LAUNCH_MODE` | `fg` | Java launch mode for `headless`, `bsim`, and `bsim-server`; keep foreground mode for normal container use |
 | `DEBUG_ADDRESS` | `127.0.0.1:13002` | Java debugger address for `headless` when a debug launch mode is selected |
 | `VMARG_LIST` | Varies by mode | JVM arguments for `headless`, `bsim`, `bsim-server`, and `pyghidra` |
@@ -152,10 +152,8 @@ These settings are interpreted by the Docker entrypoint:
 
 Setting `VMARG_LIST` replaces that mode's default arguments. Preserve any defaults
 your workload needs; see [entrypoint.sh](entrypoint.sh) for their exact values.
-For PyGhidra, JVM arguments are passed through its Python launcher.
 
-`MAXMEM` does not configure PyGhidra or Ghidra Server. For PyGhidra, use
-`--env VMARG_LIST="-Xmx4G"`. Configure Ghidra Server's heap through
+`MAXMEM` does not configure Ghidra Server. Configure Ghidra Server's heap through
 `wrapper.java.maxmemory` in `server.conf`. The BSim PostgreSQL process has its own
 memory settings, separate from the Java control process.
 
@@ -332,7 +330,7 @@ Use `-H` to run the headless analyzer with Python 3 scripting support:
 ```bash
 docker run --rm \
     --env MODE=pyghidra \
-    --env VMARG_LIST="-Xmx4G" \
+    --env MAXMEM=4G \
     --volume /path/to/projects:/home/ghidra/projects \
     --volume /path/to/binary:/home/ghidra/binary:ro \
     --volume /path/to/scripts:/home/ghidra/scripts:ro \
@@ -403,7 +401,7 @@ The bind-mounted repository directory remains after `docker compose down`.
 | Image is not found | Use the exact local tag printed by the build script; verify with `docker image inspect` |
 | Permission denied | Check host ownership, directory search permissions, and access for UID/GID `1001:1001` |
 | Container exits immediately | Check `MODE`, required arguments, and `docker logs <container-name>`; headless usage with no arguments exits normally |
-| Java heap exhaustion | Increase `MAXMEM` for supported modes, or use the mode-specific memory setting described above |
+| Java heap exhaustion | Increase `MAXMEM`; for Ghidra Server, set `wrapper.java.maxmemory` in `server.conf` |
 | Container is killed | Check Docker's memory allocation and `docker inspect <container-name>` for `OOMKilled`; allow memory beyond the Java heap |
 | GUI does not appear | Check the X11 server, `DISPLAY`, and Xauthority credentials and permissions |
 | Port is already in use | Stop the conflicting service or change the service configuration and published ports together; Ghidra Server requires matching ports |
