@@ -20,9 +20,11 @@ import static ghidra.formats.gfilesystem.fileinfo.FileAttributeType.*;
 import java.io.EOFException;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.*;
 
 import org.apache.commons.compress.archivers.cpio.CpioArchiveEntry;
 import org.apache.commons.compress.archivers.cpio.CpioArchiveInputStream;
+import org.apache.commons.compress.archivers.cpio.CpioConstants;
 
 import ghidra.app.util.bin.ByteProvider;
 import ghidra.formats.gfilesystem.*;
@@ -42,6 +44,7 @@ public class CpioFileSystem extends AbstractFileSystem<CpioArchiveEntry> {
 	private static final int MAX_SANE_SYMLINK = 64 * 1024;
 
 	private ByteProvider provider;
+	private Map<String, CpioArchiveEntry> hardLinkDataEntries = new HashMap<>();
 
 	public CpioFileSystem(FSRLRoot fsFSRL, ByteProvider provider, FileSystemService fsService,
 			TaskMonitor monitor) throws IOException {
@@ -50,10 +53,11 @@ public class CpioFileSystem extends AbstractFileSystem<CpioArchiveEntry> {
 		monitor.setMessage("Opening CPIO...");
 		this.provider = provider;
 
+		int fileNum = 0;
+		List<CpioArchiveEntry> emptyHardLinks = new ArrayList<>();
 		try (CpioArchiveInputStream cpioInputStream =
 			new CpioArchiveInputStream(provider.getInputStream(0))) {
 			CpioArchiveEntry entry;
-			int fileNum = 0;
 			while ((entry = cpioInputStream.getNextEntry()) != null) {
 				monitor.setMessage(entry.getName());
 				if (entry.isSymbolicLink()) {
@@ -63,7 +67,14 @@ public class CpioFileSystem extends AbstractFileSystem<CpioArchiveEntry> {
 					fsIndex.storeSymlink(entry.getName(), fileNum++, linkDest, entry.getSize(),
 						entry);
 				}
+				else if (isNewFormatHardLink(entry) && entry.getSize() == 0) {
+					// the data is stored with a later entry, add this file when its size is known
+					emptyHardLinks.add(entry);
+				}
 				else {
+					if (isNewFormatHardLink(entry)) {
+						hardLinkDataEntries.put(getInodeKey(entry), entry);
+					}
 					fsIndex.storeFile(entry.getName(), fileNum++, entry.isDirectory(),
 						entry.getSize(), entry);
 				}
@@ -78,6 +89,30 @@ public class CpioFileSystem extends AbstractFileSystem<CpioArchiveEntry> {
 		catch (Exception e) {
 			throw new IOException(e);
 		}
+		for (CpioArchiveEntry entry : emptyHardLinks) {
+			fsIndex.storeFile(entry.getName(), fileNum++, false, getDataEntry(entry).getSize(),
+				entry);
+		}
+	}
+
+	/**
+	 * {@return true if the entry is one of several names of the same file, in a format that stores
+	 * the file's data with only one of those names}
+	 * @param entry cpio entry
+	 */
+	private static boolean isNewFormatHardLink(CpioArchiveEntry entry) {
+		return (entry.getFormat() & CpioConstants.FORMAT_NEW_MASK) != 0 &&
+			entry.isRegularFile() && entry.getNumberOfLinks() > 1;
+	}
+
+	private static String getInodeKey(CpioArchiveEntry entry) {
+		return "%d:%d:%d".formatted(entry.getDeviceMaj(), entry.getDeviceMin(), entry.getInode());
+	}
+
+	private CpioArchiveEntry getDataEntry(CpioArchiveEntry entry) {
+		return isNewFormatHardLink(entry) && entry.getSize() == 0
+				? hardLinkDataEntries.getOrDefault(getInodeKey(entry), entry)
+				: entry;
 	}
 
 	@Override
@@ -101,7 +136,7 @@ public class CpioFileSystem extends AbstractFileSystem<CpioArchiveEntry> {
 		CpioArchiveEntry entry = fsIndex.getMetadata(file);
 		if (entry != null) {
 			result.add(NAME_ATTR, entry.getName());
-			result.add(SIZE_ATTR, entry.getSize());
+			result.add(SIZE_ATTR, getDataEntry(entry).getSize());
 			result.add(MODIFIED_DATE_ATTR, entry.getLastModifiedDate());
 			result.add(USER_ID_ATTR, entry.getUID());
 			result.add(GROUP_ID_ATTR, entry.getGID());
@@ -145,12 +180,13 @@ public class CpioFileSystem extends AbstractFileSystem<CpioArchiveEntry> {
 		if (!targetEntry.isRegularFile()) {
 			throw new IOException("CPIO entry " + file.getName() + " is not a regular file.");
 		}
+		CpioArchiveEntry dataEntry = getDataEntry(targetEntry);
 		try (CpioArchiveInputStream cpioInputStream =
 			new CpioArchiveInputStream(provider.getInputStream(0))) {
 
 			CpioArchiveEntry currentEntry;
 			while ((currentEntry = cpioInputStream.getNextEntry()) != null) {
-				if (currentEntry.equals(targetEntry)) {
+				if (currentEntry.equals(dataEntry)) {
 					ByteProvider bp =
 						fsService.getDerivedByteProvider(provider.getFSRL(), file.getFSRL(),
 							file.getPath(), currentEntry.getSize(), () -> cpioInputStream, monitor);
