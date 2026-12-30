@@ -156,14 +156,14 @@ public class SquashFileSystem extends AbstractFileSystem<SquashedFile> {
 	 * @throws CancelledException The user cancelled the file read
 	 * @throws IOException Any read error
 	 */
-	private int processFileBlocks(SquashedFile squashedFile, SquashBasicFileInode fileInode,
+	private long processFileBlocks(SquashedFile squashedFile, SquashBasicFileInode fileInode,
 			OutputStream os, TaskMonitor monitor) throws CancelledException, IOException {
 		int[] blockSizes = fileInode.getBlockSizes();
 
 		// Location of starting block
 		long location = fileInode.getStartBlockOffset();
 
-		int blockUncompressedBytes = 0;
+		long blockUncompressedBytes = 0;
 
 		// Handle the primary bytes of the file
 		for (int blockSizeHeader : blockSizes) {
@@ -179,11 +179,12 @@ public class SquashFileSystem extends AbstractFileSystem<SquashedFile> {
 				(blockSizeHeader & SquashConstants.DATABLOCK_COMPRESSED_MASK) == 0;
 			long size = blockSizeHeader & ~SquashConstants.DATABLOCK_COMPRESSED_MASK;
 
-			// If we encounter a block with size zero, we write a full block of zeros to the output
+			// If we encounter a block with size zero, we write a block of zeros to the output. The
+			// last block of the file can be shorter than a full block
 			if (size <= 0) {
 
-				// Write all zeroes for the given blockSize
-				size = superBlock.getBlockSize();
+				size = Math.min(superBlock.getBlockSize(),
+					fileInode.getFileSize() - blockUncompressedBytes);
 				os.write(new byte[(int) size]);
 
 				// Increment the progress
