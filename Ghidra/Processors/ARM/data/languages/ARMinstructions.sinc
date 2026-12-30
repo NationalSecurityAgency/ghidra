@@ -4477,7 +4477,7 @@ ArmPCRelImmed12: reloff		is U23=0 & immed & rotate
   build COND;
   local sum1 = Rm + Rn;
   sum1 = SignedSaturate(sum1,32:2);
-  Q = SignedDoesSaturate(sum1,32:2);
+  Q = Q | SignedDoesSaturate(sum1,32:2);
   Rd = sum1;
 }
 
@@ -4541,7 +4541,7 @@ ArmPCRelImmed12: reloff		is U23=0 & immed & rotate
   build COND;
   tmp:4 = Rn * 2;
   tmp = SignedSaturate(tmp,32:2);
-  Q = SignedDoesSaturate(tmp,32:2);
+  Q = Q | SignedDoesSaturate(tmp,32:2);
   tmp = tmp + Rm;
   tmp = SignedSaturate(tmp,32:2);
   Q = Q | SignedDoesSaturate(tmp,32:2);
@@ -4553,7 +4553,7 @@ ArmPCRelImmed12: reloff		is U23=0 & immed & rotate
   build COND;
   tmp:4 = Rn * 2;
   tmp = SignedSaturate(tmp);
-  Q = SignedDoesSaturate(tmp,32:2);
+  Q = Q | SignedDoesSaturate(tmp,32:2);
   tmp = Rm - tmp;
   tmp = SignedSaturate(tmp,32:2);
   Q = Q | SignedDoesSaturate(tmp,32:2);
@@ -4584,7 +4584,7 @@ ArmPCRelImmed12: reloff		is U23=0 & immed & rotate
   build COND;
   tmp:4 = Rm - Rn;
   tmp = SignedSaturate(tmp,32:2);
-  Q = SignedDoesSaturate(tmp,32:2);
+  Q = Q | SignedDoesSaturate(tmp,32:2);
   Rd = tmp;
 }
 
@@ -5350,7 +5350,7 @@ armEndianNess: "BE" is c0031=0xf1010200 { export 1:1; }
 	smRd = val(4);
 }
 
-:smuad^COND smRd, smRn, smRm  is $(AMODE) & ARMcond=1 & COND & c2027=0x70 & c0407=1 & smRd & c1619=15 & smRn & smRm
+:smuad^COND smRd, smRn, smRm  is $(AMODE) & ARMcond=1 & COND & c2027=0x70 & c0407=1 & smRd & c1215=15 & smRn & smRm
 {
   build COND;
   local tmpRm = smRm;
@@ -5366,7 +5366,7 @@ armEndianNess: "BE" is c0031=0xf1010200 { export 1:1; }
   smRd = tmpprod;
 }
 
-:smuadx^COND smRd, smRn, smRm  is $(AMODE) & ARMcond=1 & COND & c2027=0x70 & c0407=3 & smRd & c1619=15 & smRn & smRm
+:smuadx^COND smRd, smRn, smRm  is $(AMODE) & ARMcond=1 & COND & c2027=0x70 & c0407=3 & smRd & c1215=15 & smRn & smRm
 {
   build COND;
   local tmpRm = smRm;
@@ -5451,7 +5451,7 @@ armEndianNess: "BE" is c0031=0xf1010200 { export 1:1; }
   build COND;  
   build shift4;
   tmp:4 = SignedSaturate(shift4, sSatImm5);
-  Q = SignedDoesSaturate(shift4, sSatImm5);
+  Q = Q | SignedDoesSaturate(shift4, sSatImm5);
   Rd = tmp;
 }
 
@@ -5463,7 +5463,7 @@ armEndianNess: "BE" is c0031=0xf1010200 { export 1:1; }
   tmpl = SignedSaturate(tmpl, sSatImm4);
   local tmpu = Rm >> 16;
   tmpu = SignedSaturate(tmpu, sSatImm4);
-  Q = SignedDoesSaturate(tmpl,sSatImm4) | SignedDoesSaturate(tmpu,sSatImm4);
+  Q = Q | SignedDoesSaturate(tmpl,sSatImm4) | SignedDoesSaturate(tmpu,sSatImm4);
   Rd = ((tmpu & 0xffff) << 16) | (tmpl & 0xffff);
 }
 
@@ -5728,7 +5728,7 @@ armEndianNess: "BE" is c0031=0xf1010200 { export 1:1; }
   goto [pc];
 }
 
-:sub^COND^SBIT_CZNO pc,rn,shift1 	is $(AMODE) & pc & ARMcond=1 & COND & c2124=2 & SBIT_CZNO & rn & Rd=15 & Rn=14 & I25=1 & immed=0 & rotate=0 & c2627=0 & shift1
+:sub^COND^SBIT_CZNO pc,rn,shift1 	is $(AMODE) & pc & ARMcond=1 & COND & c2124=2 & SBIT_CZNO & rn & Rd=15 & Rn=14 & I25=1 & S20=0 & immed=0 & rotate=0 & c2627=0 & shift1
 {
   build COND;
   build rn;
@@ -5739,6 +5739,22 @@ armEndianNess: "BE" is c0031=0xf1010200 { export 1:1; }
   build SBIT_CZNO;
   cpsr = spsr;
   ALUWritePC(dest);
+  return [pc];
+}
+
+# SUBS PC, LR, #<const> is the exception return (copies SPSR to CPSR)
+:sub^COND^SBIT_CZNO pc,rn,shift1 	is $(AMODE) & pc & ARMcond=1 & COND & c2124=2 & SBIT_CZNO & rn & Rd=15 & Rn=14 & I25=1 & S20=1 & c2627=0 & shift1
+{
+  build COND;
+  build rn;
+  build shift1;
+  subflags(rn,shift1);
+  dest:4 = rn-shift1;
+  resultflags(dest);
+  build SBIT_CZNO;
+  cpsr = spsr;
+  SetThumbMode( ((cpsr >> 5) & 1) != 0 );
+  pc = dest;
   return [pc];
 }
 
@@ -6309,44 +6325,32 @@ armEndianNess: "BE" is c0031=0xf1010200 { export 1:1; }
   Rd = (zext(sum4) << 24) | (zext(sum3) << 16) | (zext(sum2) << 8) | zext(sum1);
 }
 
-:usad8^COND Rd, Rm, Rs  is $(AMODE) & ARMcond=1 & COND & c2027=0x78 & c1215=15 & c0407=1 & Rd & Rm & Rs
+:usad8^COND smRd, smRn, smRm  is $(AMODE) & ARMcond=1 & COND & c2027=0x78 & c1215=15 & c0407=1 & smRd & smRn & smRm
 {
   build COND;
-  local tmpRs = Rs;
-  local tmpRm = Rm;
-  tmp1Rs:1 = tmpRs:1;
-  tmp1Rm:1 = tmpRm:1;
-  sum1:1 = Absolute(tmp1Rs - tmp1Rm);
-  tmp1Rs = tmpRs(1);
-  tmp1Rm = tmpRm(1);
-  sum2:1 = Absolute(tmp1Rs - tmp1Rm);
-  tmp1Rs = tmpRs(2);
-  tmp1Rm = tmpRm(2);
-  sum3:1 = Absolute(tmp1Rs - tmp1Rm);
-  tmp1Rs = tmpRs(3);
-  tmp1Rm = tmpRm(3);
-  sum4:1 = Absolute(tmp1Rs - tmp1Rm);
-  Rd = (zext(sum4) << 24) | (zext(sum3) << 16) | (zext(sum2) << 8) | zext(sum1);
+  diff1:4 = zext(smRn[ 0,8]) - zext(smRm[ 0,8]);
+  diff2:4 = zext(smRn[ 8,8]) - zext(smRm[ 8,8]);
+  diff3:4 = zext(smRn[16,8]) - zext(smRm[16,8]);
+  diff4:4 = zext(smRn[24,8]) - zext(smRm[24,8]);
+  absdiff1:4 = Absolute(diff1);
+  absdiff2:4 = Absolute(diff2);
+  absdiff3:4 = Absolute(diff3);
+  absdiff4:4 = Absolute(diff4);
+  smRd = absdiff1 + absdiff2 + absdiff3 + absdiff4;
 }
 
-:usada8^COND Rd, Rm, Rs, Rn  is $(AMODE) & ARMcond=1 & COND & c2027=0x78 & c0407=1 & Rd & Rn& Rm & Rs
+:usada8^COND smRd, smRn, smRm, smRa  is $(AMODE) & ARMcond=1 & COND & c2027=0x78 & c0407=1 & smRd & smRn & smRm & smRa
 {
   build COND;
-  local tmpRs = Rs;
-  local tmpRm = Rm;
-  tmp1Rs:1 = tmpRs:1;
-  tmp1Rm:1 = tmpRm:1;
-  sum1:1 = Absolute(tmp1Rs - tmp1Rm);
-  tmp1Rs = tmpRs(1);
-  tmp1Rm = tmpRm(1);
-  sum2:1 = Absolute(tmp1Rs - tmp1Rm);
-  tmp1Rs = tmpRs(2);
-  tmp1Rm = tmpRm(2);
-  sum3:1 = Absolute(tmp1Rs - tmp1Rm);
-  tmp1Rs = tmpRs(3);
-  tmp1Rm = tmpRm(3);
-  sum4:1 = Absolute(tmp1Rs - tmp1Rm);
-  Rd = Rn + ((zext(sum4) << 24) | (zext(sum3) << 16) | (zext(sum2) << 8) | zext(sum1));
+  diff1:4 = zext(smRn[ 0,8]) - zext(smRm[ 0,8]);
+  diff2:4 = zext(smRn[ 8,8]) - zext(smRm[ 8,8]);
+  diff3:4 = zext(smRn[16,8]) - zext(smRm[16,8]);
+  diff4:4 = zext(smRn[24,8]) - zext(smRm[24,8]);
+  absdiff1:4 = Absolute(diff1);
+  absdiff2:4 = Absolute(diff2);
+  absdiff3:4 = Absolute(diff3);
+  absdiff4:4 = Absolute(diff4);
+  smRd = smRa + absdiff1 + absdiff2 + absdiff3 + absdiff4;
 }
 
 :usat^COND   Rd, uSatImm5, shift4    is $(AMODE) & ARMcond=1 & COND & c2127=0x37 & c0405=0x1 & uSatImm5 & Rd & shift4
@@ -6355,7 +6359,7 @@ armEndianNess: "BE" is c0031=0xf1010200 { export 1:1; }
   build uSatImm5;
   build shift4;
   tmp:4 = UnsignedSaturate(shift4, uSatImm5);
-  Q = UnsignedDoesSaturate(shift4, uSatImm5);
+  Q = Q | UnsignedDoesSaturate(shift4, uSatImm5);
   Rd = tmp;
 }
 
@@ -6367,7 +6371,7 @@ armEndianNess: "BE" is c0031=0xf1010200 { export 1:1; }
   tmpl = UnsignedSaturate(tmpl, uSatImm4);
   local tmpu = Rm >> 16;
   tmpu = UnsignedSaturate(tmpu, uSatImm4);
-  Q = UnsignedDoesSaturate(tmpl,uSatImm4) | UnsignedDoesSaturate(tmpu,uSatImm4);
+  Q = Q | UnsignedDoesSaturate(tmpl,uSatImm4) | UnsignedDoesSaturate(tmpu,uSatImm4);
   Rd = ((tmpu & 0xffff) << 16) | (tmpl & 0xffff);
 }
 
