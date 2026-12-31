@@ -1136,15 +1136,19 @@ public class FunctionManagerDB implements FunctionManager {
 
 	public void replaceDataTypes(Map<Long, Long> dataTypeReplacementMap) {
 		try (Closeable _ = lock.write()) {
+			var recordUsage =
+				program.getDataTypeManager()
+						.recordDataTypeUsage(FunctionAdapter.FUNCTIONS_TABLE_NAME);
 			RecordIterator it = adapter.iterateFunctionRecords();
 			while (it.hasNext()) {
 				DBRecord rec = it.next();
+				long id = rec.getLongValue(FunctionAdapter.RETURN_DATA_TYPE_ID_COL);
+				recordUsage.accept(id);
 
 				if (thunkAdapter.getThunkRecord(rec.getKey()) != null) {
 					continue; // skip thunks
 				}
 
-				long id = rec.getLongValue(FunctionAdapter.RETURN_DATA_TYPE_ID_COL);
 				Long replacementId = dataTypeReplacementMap.get(id);
 				if (replacementId != null) {
 					rec.setLongValue(FunctionAdapter.RETURN_DATA_TYPE_ID_COL, replacementId);

@@ -3142,10 +3142,12 @@ public class CodeManager implements ErrorHandler, ProgramDBModule {
 
 	public void replaceDataTypes(Map<Long, Long> dataTypeReplacementMap) {
 		try (Closeable _ = lock.write()) {
+			var recordUsage = dataManager.recordDataTypeUsage(DataDBAdapter.DATA_TABLE_NAME);
 			RecordIterator it = dataAdapter.getRecords();
 			while (it.hasNext()) {
 				DBRecord rec = it.next();
 				long id = rec.getLongValue(DataDBAdapter.DATA_TYPE_ID_COL);
+				recordUsage.accept(id);
 				Long replacementId = dataTypeReplacementMap.get(id);
 				if (replacementId != null) {
 					rec.setLongValue(DataDBAdapter.DATA_TYPE_ID_COL, replacementId);
