@@ -268,7 +268,9 @@ class PrototypeManager {
 			protoHt.put(prototype, protoID);
 
 			byte[] b = new byte[prototype.getLength()];
-			if (memBuf.getBytes(b, 0) != b.length) {
+			MemBuffer fetch = prototype.getLanguage().getInstructionAddressing()
+					.getInstructionBuffer(memBuf);
+			if (fetch.getBytes(b, 0) != b.length) {
 				throw new AssertException("Insufficient bytes for prototype");
 			}
 			Address address = memBuf.getAddress();

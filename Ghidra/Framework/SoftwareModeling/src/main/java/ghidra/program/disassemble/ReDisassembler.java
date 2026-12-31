@@ -72,7 +72,9 @@ public class ReDisassembler {
 
 		static Flow fallThrough(Instruction instruction) throws AddressOverflowException {
 			return new Flow(instruction.getAddress(),
-				instruction.getAddress().add(instruction.getLength()), FlowType.FALLTHROUGH);
+				instruction.getPrototype().getLanguage().getInstructionAddressing()
+						.advance(instruction.getAddress(), instruction.getLength()),
+				FlowType.FALLTHROUGH);
 		}
 
 		static Flow branch(Instruction instruction, Address to) {
@@ -295,6 +297,13 @@ public class ReDisassembler {
 				flow = Flow.fallThrough(instruction);
 				block.addInstruction(instruction);
 				processInstruction(instruction);
+				if (flow.to.compareTo(instruction.getAddress()) <= 0) {
+					if (hasFallthrough) {
+						recordContext(flow.to);
+						state.addFlow(flow);
+					}
+					return null;
+				}
 				disassemblerContext.flowToAddress(flow.to);
 				int remainingBytes = instruction.getPrototype().getDelaySlotByteCount();
 				while (remainingBytes > 0) {
@@ -317,7 +326,7 @@ public class ReDisassembler {
 		}
 
 		protected void processInstruction(Instruction instruction) {
-			state.visited.add(instruction.getMinAddress(), instruction.getMaxAddress());
+			state.visited.add(instruction.getInstructionAddresses());
 			for (Address to : instruction.getFlows()) {
 				recordContext(to);
 				state.addFlow(Flow.branch(instruction, to));

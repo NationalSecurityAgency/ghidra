@@ -60,6 +60,11 @@ public class InstructionSet implements Iterable<InstructionBlock> {
 		addressSet.addRange(block.getStartAddress(), block.getMaxAddress());
 		instructionCount += block.getInstructionCount();
 		blockRangeMap.setObject(block.getStartAddress(), block.getMaxAddress(), block);
+		AddressRange wrapped = block.getWrappedRange();
+		if (wrapped != null) {
+			addressSet.add(wrapped);
+			blockRangeMap.setObject(wrapped.getMinAddress(), wrapped.getMaxAddress(), block);
+		}
 	}
 
 	/**
@@ -78,29 +83,14 @@ public class InstructionSet implements Iterable<InstructionBlock> {
 
 	/**
 	 * Find the first block within this InstructionSet which intersects the specified range.
-	 * This method should be used sparingly since it uses a brute-force search.
 	 * @param min the minimum intersection address
 	 * @param max the maximum intersection address
 	 * @return block within this InstructionSet which intersects the specified range or null
 	 * if not found 
 	 */
 	public InstructionBlock findFirstIntersectingBlock(Address min, Address max) {
-		InstructionBlock intersectBlock = null;
-		for (InstructionBlock block : blockMap.values()) {
-			Address blockMin = block.getStartAddress();
-			if (blockMin.compareTo(max) > 0) {
-				continue;
-			}
-			Address blockMax = block.getMaxAddress();
-			if (blockMax.compareTo(min) < 0) {
-				continue;
-			}
-			if (intersectBlock != null && intersectBlock.getStartAddress().compareTo(blockMin) < 0) {
-				continue;
-			}
-			intersectBlock = block;
-		}
-		return intersectBlock;
+		Address first = addressSet.getAddresses(min, true).next();
+		return first != null && first.compareTo(max) <= 0 ? blockRangeMap.getObject(first) : null;
 	}
 
 	/**

@@ -433,4 +433,8 @@ public interface Language {
 	 */
 	public OptionalInt getMaximumInstructionLength();
 
+	default InstructionAddressing getInstructionAddressing() {
+		return InstructionAddressing.LINEAR;
+	}
+
 }

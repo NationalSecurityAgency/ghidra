@@ -71,6 +71,7 @@ public class SleighLanguage implements Language {
 	private int numSections = 0;					// Number of named sections for this language
 	private int alignment = 1;
 	private int defaultPointerWordSize = 1;		// Default wordsize to send down with pointer data-types
+	private InstructionAddressing instructionAddressing = InstructionAddressing.LINEAR;
 	private OptionalInt maxInstructionLength = OptionalInt.empty();
 	private final SleighLanguageDescription description;
 	private ParallelInstructionLanguageHelper parallelHelper;
@@ -199,6 +200,9 @@ public class SleighLanguage implements Language {
 		if (maxLength > 0) {
 			maxInstructionLength = OptionalInt.of(maxLength);
 		}
+		int bankBits = getPropertyAsInt(GhidraLanguagePropertyKeys.INSTRUCTION_BANK_BITS, 0);
+		instructionAddressing = bankBits == 0 ? InstructionAddressing.LINEAR
+				: new InstructionAddressing(getDefaultSpace(), bankBits, maxLength);
 
 		long initElapsed = System.currentTimeMillis() - startTS;
 		Msg.debug(this, "Initialize Language %dms (%dms in lock): %s"
@@ -398,6 +402,19 @@ public class SleighLanguage implements Language {
 				newProto.cacheInfo(buf, context, true);
 				return newProto;
 			});
+
+			if (instructionAddressing.isBanked(buf.getAddress())) {
+				int length = res.getLength();
+				if (res.hasDelaySlots() || length > maxInstructionLength.getAsInt()) {
+					throw new UnknownInstructionException("Unsupported banked instruction");
+				}
+				if (instructionAddressing.contiguousLength(buf.getAddress(), length) < length) {
+					MemBuffer fetch = instructionAddressing.getInstructionBuffer(buf);
+					if (fetch.getBytes(new byte[length], 0) != length) {
+						throw new InsufficientBytesException("Missing wrapped instruction bytes");
+					}
+				}
+			}
 
 			if (inDelaySlot && res.hasDelaySlots()) {
 				throw new NestedDelaySlotException();
@@ -1143,6 +1160,11 @@ public class SleighLanguage implements Language {
 		catch (CompilerSpecNotFoundException e) {
 			throw new IllegalStateException(e);
 		}
+	}
+
+	@Override
+	public InstructionAddressing getInstructionAddressing() {
+		return instructionAddressing;
 	}
 
 	@Override

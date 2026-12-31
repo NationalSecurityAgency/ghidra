@@ -18,8 +18,7 @@ package ghidra.program.database.code;
 import java.util.*;
 
 import db.DBRecord;
-import ghidra.program.model.address.Address;
-import ghidra.program.model.address.AddressOverflowException;
+import ghidra.program.model.address.*;
 import ghidra.program.model.lang.*;
 import ghidra.program.model.listing.*;
 import ghidra.program.model.mem.MemBuffer;
@@ -85,6 +84,20 @@ public class InstructionDB extends CodeUnitDB implements Instruction, Instructio
 		parserContext = null;
 		mnemonicString = null;
 		return super.refresh(record);
+	}
+
+	@Override
+	protected InstructionAddressing getAddressing() {
+		return program.getLanguage().getInstructionAddressing();
+	}
+
+	@Override
+	public boolean contains(Address testAddr) {
+		if (super.contains(testAddr)) {
+			return true;
+		}
+		AddressRange wrapped = getWrappedRange();
+		return wrapped != null && wrapped.contains(testAddr);
 	}
 
 	@Override
@@ -219,7 +232,7 @@ public class InstructionDB extends CodeUnitDB implements Instruction, Instructio
 				try {
 					instr = program.getListing()
 							.getInstructionContaining(
-								instr.getMinAddress().subtractNoWrap(alignment));
+								getAddressing().advance(instr.getMinAddress(), -alignment));
 				}
 				catch (AddressOverflowException e) {
 					return null;
@@ -784,6 +797,9 @@ public class InstructionDB extends CodeUnitDB implements Instruction, Instructio
 
 		int protoLength = proto.getLength();
 		len = checkLengthOverride(len, proto);
+		if (len != 0 && getAddressing().getWrappedRange(address, protoLength) != null) {
+			throw new CodeUnitInsertionException("Wrapped instructions cannot be shortened");
+		}
 		if (len == lengthOverride) {
 			return false; // no change
 		}
@@ -843,7 +859,7 @@ public class InstructionDB extends CodeUnitDB implements Instruction, Instructio
 		FlowType myFlowType = getFlowType(); // getFlowType will validate
 		if (myFlowType.hasFallthrough()) {
 			try {
-				return address.addNoWrap(getDefaultFallThroughOffset());
+				return getAddressing().advance(address, getDefaultFallThroughOffset());
 			}
 			catch (AddressOverflowException e) {
 				// ignore
