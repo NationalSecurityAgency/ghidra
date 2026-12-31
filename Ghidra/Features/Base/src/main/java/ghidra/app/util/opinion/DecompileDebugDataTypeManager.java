@@ -21,13 +21,13 @@ package ghidra.app.util.opinion;
 import static ghidra.program.model.pcode.AttributeId.*;
 
 import java.math.BigInteger;
-import java.util.Map;
-import java.util.TreeMap;
+import java.util.*;
 
 import ghidra.program.model.data.*;
 import ghidra.program.model.data.Enum;
 import ghidra.program.model.listing.Program;
 import ghidra.program.model.pcode.AttributeId;
+import ghidra.util.exception.InvalidInputException;
 import ghidra.util.task.TaskMonitor;
 import ghidra.util.xml.SpecXmlUtils;
 import ghidra.xml.*;
@@ -71,7 +71,7 @@ public class DecompileDebugDataTypeManager {
 	 * 
 	 * @param parser XmlPullParser
 	 * @param log XmlMessageLog
-	 * @return retrieved DataType 
+	 * @return retrieved DataType, or {@link DataType#DEFAULT} if it didn't resolve
 	 */
 	public DataType parseDataTypeTag(XmlPullParser parser, XmlMessageLog log) {
 
@@ -96,7 +96,7 @@ public class DecompileDebugDataTypeManager {
 					" tag not currently supported: " + tagName);
 				parser.discardSubTree();
 		}
-		return retrieved;
+		return retrieved != null ? retrieved : DataType.DEFAULT;
 	}
 
 	/**
@@ -132,6 +132,9 @@ public class DecompileDebugDataTypeManager {
 			case "enum_int":
 			case "enum_uint":
 				retrieved = parseEnum(parser, log);
+				break;
+			case "code":
+				retrieved = parseCode(parser, log);
 				break;
 			default:
 				retrieved = retreiveBaseType(parser, log);
@@ -432,8 +435,22 @@ public class DecompileDebugDataTypeManager {
 	 */
 	private DataType retreiveBaseType(XmlPullParser parser, XmlMessageLog log) {
 		XmlElement typeElement = parser.start("type");
+		DataType retrieved = retreiveBaseType(new DataTypeKey(typeElement), log);
+		parser.end(typeElement);
+		return retrieved;
+	}
+
+	/**
+	 * Retrieve the base data type for the provided key, see
+	 * {@link #retreiveBaseType(XmlPullParser, XmlMessageLog)}.
+	 * 
+	 * @param key DataTypeKey of the {@code <type>} tag
+	 * @param log XmlMessageLog
+	 * 
+	 * @return Retrieved DataType, or null if there is no matching data type
+	 */
+	private DataType retreiveBaseType(DataTypeKey key, XmlMessageLog log) {
 		DataType retrieved = null;
-		DataTypeKey key = new DataTypeKey(typeElement);
 		// We need to be able to reference the current ID when building composite DTs
 		idHolder = key.id();
 
@@ -449,8 +466,100 @@ public class DecompileDebugDataTypeManager {
 				log.appendMsg("Type tag " + key.name() + " didn't resolve");
 			}
 		}
-		parser.end(typeElement);
 		return retrieved;
+	}
+
+	/**
+	 * Parse a {@code <type>} tag with the "code" metatype. A function definition describes its
+	 * signature in a {@code <prototype>} subtree, the generic "code" type doesn't have one.
+	 * 
+	 * @param parser XmlPullParser
+	 * @param log XmlMessageLog
+	 * 
+	 * @return resolved function definition, or null if the generic type didn't resolve
+	 */
+	private DataType parseCode(XmlPullParser parser, XmlMessageLog log) {
+		XmlElement codeElement = parser.start("type");
+		DataTypeKey key = new DataTypeKey(codeElement);
+		DataType retrieved = null;
+		if (parser.peek().isStart("prototype")) {
+			FunctionDefinitionDataType functionDef =
+				new FunctionDefinitionDataType(key.name(), programDataManager);
+			parsePrototype(parser, functionDef, log);
+			retrieved = resolveAndMapDataType(key, functionDef);
+		}
+		else {
+			retrieved = retreiveBaseType(key, log);
+		}
+		parser.end(codeElement);
+		return retrieved;
+	}
+
+	/**
+	 * Parse the {@code <prototype>} subtree of a function definition.
+	 * 
+	 * @param parser XmlPullParser
+	 * @param functionDef function definition to apply the prototype to
+	 * @param log XmlMessageLog
+	 */
+	private void parsePrototype(XmlPullParser parser, FunctionDefinitionDataType functionDef,
+			XmlMessageLog log) {
+		XmlElement prototypeElement = parser.start("prototype");
+		try {
+			functionDef.setCallingConvention(prototypeElement.getAttribute(ATTRIB_MODEL.name()));
+		}
+		catch (InvalidInputException e) {
+			log.appendException(e); // e.g. defined by a specification extension
+		}
+		// Signatures without parameters are always written as varargs, see FunctionPrototype
+		functionDef.setVarArgs(
+			SpecXmlUtils.decodeBoolean(prototypeElement.getAttribute(ATTRIB_DOTDOTDOT.name())) &&
+				!SpecXmlUtils.decodeBoolean(prototypeElement.getAttribute(ATTRIB_VOIDLOCK.name())));
+		functionDef.setNoReturn(
+			SpecXmlUtils.decodeBoolean(prototypeElement.getAttribute(ATTRIB_NORETURN.name())));
+
+		while (parser.peek().isStart()) {
+			String tagName = parser.peek().getName();
+			switch (tagName) {
+				case "returnsym":
+					XmlElement returnElement = parser.start("returnsym");
+					functionDef.setReturnType(parsePrototypeDataType(parser, log));
+					parser.end(returnElement);
+					break;
+				case "internallist":
+					XmlElement listElement = parser.start("internallist");
+					List<ParameterDefinition> params = new ArrayList<>();
+					while (parser.peek().isStart("param")) {
+						XmlElement paramElement = parser.start("param");
+						params.add(
+							new ParameterDefinitionImpl(paramElement.getAttribute(ATTRIB_NAME.name()),
+								parsePrototypeDataType(parser, log), null));
+						parser.end(paramElement);
+					}
+					functionDef.setArguments(params.toArray(ParameterDefinition[]::new));
+					parser.end(listElement);
+					break;
+				default:
+					log.appendMsg(parser.getLineNumber(), "Level " + parser.getCurrentLevel() +
+						" tag not currently supported: " + tagName);
+					parser.discardSubTree();
+			}
+		}
+		parser.end(prototypeElement);
+	}
+
+	/**
+	 * Parse the storage and data type of a return value or parameter. A function definition has
+	 * no storage, so the {@code <addr>} tag is skipped.
+	 * 
+	 * @param parser XmlPullParser
+	 * @param log XmlMessageLog
+	 * 
+	 * @return parsed DataType
+	 */
+	private DataType parsePrototypeDataType(XmlPullParser parser, XmlMessageLog log) {
+		parser.discardSubTree("addr");
+		return parseDataTypeTag(parser, log);
 	}
 
 	/**

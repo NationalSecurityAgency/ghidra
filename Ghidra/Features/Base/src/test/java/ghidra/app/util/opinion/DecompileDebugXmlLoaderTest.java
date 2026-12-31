@@ -139,6 +139,32 @@ public class DecompileDebugXmlLoaderTest extends AbstractGhidraHeadedIntegration
 	}
 
 	@Test
+	public void testVerifyLoadedProgramFunctionDefinitions() throws Exception {
+		try (LoadResults<Program> loadResults = programLoader.load()) {
+			Program program = loadResults.getPrimaryDomainObject(this);
+			try {
+				DataTypeManager dtm = program.getDataTypeManager();
+				FunctionDefinition die = (FunctionDefinition) dtm.getDataType("/die");
+				assertEquals("noreturn void die(char * fmt, ...)", die.getPrototypeString(true));
+				Pointer diePtr = (Pointer) dtm.getDataType("/die *64");
+				assertEquals("Pointer should reference the definition", die, diePtr.getDataType());
+
+				// The dump marks every signature without parameters as varargs
+				FunctionDefinition noArgs = (FunctionDefinition) dtm.getDataType("/noArgs");
+				assertEquals("int noArgs(void)", noArgs.getPrototypeString(true));
+
+				// The dump references GUID without defining it
+				FunctionDefinition query = (FunctionDefinition) dtm.getDataType("/query");
+				assertEquals("int __stdcall query(undefined * riid)",
+					query.getPrototypeString(true));
+			}
+			finally {
+				program.release(this);
+			}
+		}
+	}
+
+	@Test
 	public void verifyLoadedProgramFunctions() throws Exception {
 		try (LoadResults<Program> loadResults = programLoader.load()) {
 			Program program = loadResults.getPrimaryDomainObject(this);
@@ -151,6 +177,28 @@ public class DecompileDebugXmlLoaderTest extends AbstractGhidraHeadedIntegration
 				Function function = functions.next(); // this is the function the dump was made for; the others are references
 				assertEquals("Function name needs to match.", "__scrt_acquire_startup_lock",
 					function.getName());
+			}
+			finally {
+				program.release(this);
+			}
+		}
+	}
+
+	@Test
+	public void testVerifyLoadedProgramLocalVariables() throws Exception {
+		try (LoadResults<Program> loadResults = programLoader.load()) {
+			Program program = loadResults.getPrimaryDomainObject(this);
+			try {
+				Function function = program.getFunctionManager()
+						.getFunctionAt(getAddr(program, new BigInteger("140022834", 16)));
+				assertEquals(1, function.getParameterCount());
+				assertEquals("param_1", function.getParameter(0).getName());
+
+				// The equate, the union facet and the dynamic variable before local_18 are skipped
+				Variable[] locals = function.getLocalVariables();
+				assertEquals(1, locals.length);
+				assertEquals("local_18", locals[0].getName());
+				assertEquals(-0x18, locals[0].getStackOffset());
 			}
 			finally {
 				program.release(this);

@@ -248,11 +248,19 @@ public class DecompileDebugFunctionManager {
 		try {
 			while (parser.peek().isStart()) {
 				XmlElement mapsymElement = parser.start("mapsym");
+				if (!parser.peek().getName().equals("symbol")) {
+					skipMapsym(parser, mapsymElement, log); // equate or union facet, not a variable
+					continue;
+				}
 				XmlElement symbolElement = parser.start("symbol");
 				boolean isParam = SpecXmlUtils.decodeInt(symbolElement.getAttribute("cat")) == 0;
 				String varName = symbolElement.getAttribute(ATTRIB_NAME.name());
 				DataType varType = dataTypeManager.parseDataTypeTag(parser, log);
 				parser.end(symbolElement);
+				if (!parser.peek().getName().equals("addr")) {
+					skipMapsym(parser, mapsymElement, log); // located by a hash, has no storage address
+					continue;
+				}
 				XmlElement addrElement = parser.start("addr");
 
 				if (isParam) {
@@ -286,6 +294,19 @@ public class DecompileDebugFunctionManager {
 				| DuplicateNameException | XmlParseException e) {
 			log.appendException(e);
 		}
+	}
+
+	/**
+	 * Skip the rest of a mapsym tag whose next subtag is not supported.
+	 * 
+	 * @param parser XmlPullParser
+	 * @param mapsymElement XmlElement started mapsym tag
+	 * @param log XmlMessageLog
+	 */
+	private void skipMapsym(XmlPullParser parser, XmlElement mapsymElement, XmlMessageLog log) {
+		log.appendMsg(parser.getLineNumber(), "Level " + parser.getCurrentLevel() +
+			" tag not currently supported: " + parser.peek().getName());
+		parser.discardSubTree(mapsymElement);
 	}
 
 	/**
