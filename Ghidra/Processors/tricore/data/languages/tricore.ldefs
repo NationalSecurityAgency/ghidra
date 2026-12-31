@@ -57,4 +57,82 @@
     <external_name tool="IDA-PRO" name="tricore"/>
     <external_name tool="DWARF.register.mapping.file" name="tricore.dwarf"/>
   </language>
+  <language processor="tricore"
+            endian="little"
+            size="32"
+            variant="TC1766B"
+            version="1.0"
+            slafile="tricore.sla"
+            processorspec="tc1766b.pspec"
+            manualindexfile="../manuals/tricore.idx"
+            id="tricore:LE:32:tc1766b">
+    <description>Infineon TC1766B device map (TriCore 1.3; shared decoder)</description>
+    <compiler name="default" spec="tricore.cspec" id="default"/>
+    <external_name tool="DWARF.register.mapping.file" name="tricore.dwarf"/>
+  </language>
+  <language processor="tricore"
+            endian="little"
+            size="32"
+            variant="TC1767"
+            version="1.0"
+            slafile="tricore.sla"
+            processorspec="tc1767.pspec"
+            manualindexfile="../manuals/tricore.idx"
+            id="tricore:LE:32:tc1767">
+    <description>Infineon TC1767 device map (TriCore 1.3.1; shared decoder)</description>
+    <compiler name="default" spec="tricore.cspec" id="default"/>
+    <external_name tool="DWARF.register.mapping.file" name="tricore.dwarf"/>
+  </language>
+  <language processor="tricore"
+            endian="little"
+            size="32"
+            variant="TC1782F"
+            version="1.0"
+            slafile="tricore.sla"
+            processorspec="tc1782f.pspec"
+            manualindexfile="../manuals/tricore.idx"
+            id="tricore:LE:32:tc1782f">
+    <description>Infineon TC1782F device map (TriCore 1.3.1; shared decoder)</description>
+    <compiler name="default" spec="tricore.cspec" id="default"/>
+    <external_name tool="DWARF.register.mapping.file" name="tricore.dwarf"/>
+  </language>
+  <language processor="tricore"
+            endian="little"
+            size="32"
+            variant="TC1793"
+            version="1.0"
+            slafile="tricore.sla"
+            processorspec="tc1793.pspec"
+            manualindexfile="../manuals/tricore2.idx"
+            id="tricore:LE:32:tc1793">
+    <description>Infineon TC1793 device map (TriCore 1.6; shared decoder)</description>
+    <compiler name="default" spec="tricore.cspec" id="default"/>
+    <external_name tool="DWARF.register.mapping.file" name="tricore.dwarf"/>
+  </language>
+  <language processor="tricore"
+            endian="little"
+            size="32"
+            variant="TC1796B"
+            version="1.0"
+            slafile="tricore.sla"
+            processorspec="tc1796b.pspec"
+            manualindexfile="../manuals/tricore.idx"
+            id="tricore:LE:32:tc1796b">
+    <description>Infineon TC1796B device map (TriCore 1.3; shared decoder)</description>
+    <compiler name="default" spec="tricore.cspec" id="default"/>
+    <external_name tool="DWARF.register.mapping.file" name="tricore.dwarf"/>
+  </language>
+  <language processor="tricore"
+            endian="little"
+            size="32"
+            variant="TC1797"
+            version="1.0"
+            slafile="tricore.sla"
+            processorspec="tc1797.pspec"
+            manualindexfile="../manuals/tricore.idx"
+            id="tricore:LE:32:tc1797">
+    <description>Infineon TC1797 device map (TriCore 1.3.1; shared decoder)</description>
+    <compiler name="default" spec="tricore.cspec" id="default"/>
+    <external_name tool="DWARF.register.mapping.file" name="tricore.dwarf"/>
+  </language>
 </language_definitions>

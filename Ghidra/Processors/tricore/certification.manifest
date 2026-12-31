@@ -3,7 +3,13 @@ Module.manifest||GHIDRA||||END|
 README.md||GHIDRA||||END|
 data/build.xml||GHIDRA||||END|
 data/languages/tc172x.pspec||GHIDRA||||END|
+data/languages/tc1766b.pspec||GHIDRA||||END|
+data/languages/tc1767.pspec||GHIDRA||||END|
 data/languages/tc176x.pspec||GHIDRA||||END|
+data/languages/tc1782f.pspec||GHIDRA||||END|
+data/languages/tc1793.pspec||GHIDRA||||END|
+data/languages/tc1796b.pspec||GHIDRA||||END|
+data/languages/tc1797.pspec||GHIDRA||||END|
 data/languages/tc29x.pspec||GHIDRA||||END|
 data/languages/tricore.cspec||GHIDRA||||END|
 data/languages/tricore.dwarf||GHIDRA||||END|

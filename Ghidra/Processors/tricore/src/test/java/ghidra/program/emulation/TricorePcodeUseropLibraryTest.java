@@ -75,6 +75,24 @@ public class TricorePcodeUseropLibraryTest extends AbstractEmulationEquivalenceT
 	}
 
 	@Test
+	public void testCallForDeviceAndExistingVariants() throws Exception {
+		for (String variant : new String[] { "tc172x", "tc176x", "tc29x", "tc1766b", "tc1767",
+			"tc1782f", "tc1793", "tc1796b", "tc1797" }) {
+			SleighLanguage language = (SleighLanguage) DefaultLanguageService.getLanguageService()
+					.getLanguage(new LanguageID("tricore:LE:32:" + variant));
+			PcodeUseropLibrary<byte[]> lib = PcodeUseropLibraryFactory.createUseropLibraryForLanguage(
+				language, BytesPcodeArithmetic.forLanguage(language));
+			assertNotNull(variant, lib.getUserops().get("saveCallerState"));
+			assertNotNull(variant, lib.getUserops().get("restoreCallerState"));
+			doTestEquiv(language,
+				Map.of("FCX", "00020000", "PCXI", "00000000", "PSW", "00000000"),
+				buf -> buf.assemble("call 0x00401234"), 1,
+				Map.of("PCXI", "20000", "FCX", "20001", "PSW", "0", "a11", "400004",
+					"PC", "401234"));
+		}
+	}
+
+	@Test
 	public void testCallRet() throws Exception {
 		doTestEquiv(TRICORE,
 			Map.ofEntries(
