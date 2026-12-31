@@ -46,6 +46,7 @@ import ghidra.framework.options.*;
 import ghidra.framework.plugintool.NavigatableComponentProviderAdapter;
 import ghidra.framework.plugintool.util.ServiceListener;
 import ghidra.program.model.address.*;
+import ghidra.program.model.lang.DecompilerLanguage;
 import ghidra.program.model.listing.Function;
 import ghidra.program.model.listing.Program;
 import ghidra.program.model.symbol.*;
@@ -327,27 +328,22 @@ public class DecompilerProvider extends NavigatableComponentProviderAdapter
 			return;
 		}
 
-		ToolOptions fieldOptions = tool.getOptions(GhidraOptions.CATEGORY_BROWSER_FIELDS);
-		ToolOptions opt = tool.getOptions(DecompilePlugin.OPTIONS_TITLE);
-
-		// Current values of toggle buttons
-		boolean decompilerEliminatesUnreachable = decompilerOptions.isEliminateUnreachable();
-		boolean decompilerRespectsReadOnlyFlags = decompilerOptions.isRespectReadOnly();
-
-		decompilerOptions.grabFromToolAndProgram(fieldOptions, opt, program);
-
-		// If the tool options were not changed
-		if (!optionsChanged) {
-			// Keep these analysis options the same
-			decompilerOptions.setEliminateUnreachable(decompilerEliminatesUnreachable);
-			decompilerOptions.setRespectReadOnly(decompilerRespectsReadOnlyFlags);
+		if (optionsChanged) {
+			ToolOptions fieldOptions = tool.getOptions(GhidraOptions.CATEGORY_BROWSER_FIELDS);
+			ToolOptions opt = tool.getOptions(DecompilePlugin.OPTIONS_TITLE);
+			decompilerOptions.grabFromToolAndProgram(fieldOptions, opt, program);
+			refreshToggleButtons();
+			controller.setOptions(decompilerOptions);
 		}
 		else {
-			// Otherwise, keep the new analysis options and update the state of the toggle buttons
-			refreshToggleButtons();
+			String prevProtoEval = decompilerOptions.getProtoEvalModel();
+			DecompilerLanguage prevLanguage = decompilerOptions.getDisplayLanguage();
+			decompilerOptions.grabFromProgram(program);
+			if (!Objects.equals(prevProtoEval, decompilerOptions.getProtoEvalModel()) ||
+				prevLanguage != decompilerOptions.getDisplayLanguage()) {
+				controller.setOptions(decompilerOptions);
+			}
 		}
-
-		controller.setOptions(decompilerOptions);
 
 		if (currentLocation != null) {
 			if (lockDisplay) {
