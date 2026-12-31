@@ -264,18 +264,20 @@ public class JitAllocationModel {
 	 * @param name a prefix to name each JVM local
 	 * @param types a p-code type that describes what each local stores
 	 * @param desc the (whole) variable's descriptor
-	 * @return the allocated JVM locals from most to least significant
+	 * @return the allocated JVM locals in increasing address order
 	 */
 	private <T extends BPrim<?>, JT extends SimpleJitType<T, JT>> List<JvmLocal<T, JT>>
-			declareLocals(Scope scope, List<JT> types, String name, VarDesc desc) {
+			declareLocals(Scope scope, List<? extends JT> types, String name, VarDesc desc) {
 		@SuppressWarnings("unchecked")
 		JvmLocal<T, JT>[] result = new JvmLocal[types.size()];
-		// assert types.stream().mapToInt(t -> t.size()).sum() == desc.size;
+		// The type voting system extends to fill all legs, so this assertion is no longer valid
+		// assert types.stream().mapToInt(JitType::size).sum() == desc.size;
 		long offset = desc.offset;
 		for (int i = 0; i < types.size(); i++) {
 			JT t = types.get(i);
 			VarDesc d = new VarDesc(desc.spaceId, offset, t.size(), t, language);
-			result[i] = declareLocal(scope, t, name + "_" + i, d);
+			String n = "%s_%d_%x".formatted(name, i, offset);
+			result[i] = declareLocal(scope, t, n, d);
 			offset += t.size();
 		}
 		return List.of(result);
@@ -494,8 +496,7 @@ public class JitAllocationModel {
 				.stream()
 				.sorted(Comparator.comparing(e -> e.getKey().getAddress()))
 				.toList()) {
-			VarDesc desc =
-				VarDesc.fromVarnode(entry.getKey(), entry.getValue().winner(), language);
+			VarDesc desc = VarDesc.fromVarnode(entry.getKey(), entry.getValue().winner(), language);
 			switch (desc.type()) {
 				case @SuppressWarnings("rawtypes") SimpleJitType t -> {
 					@SuppressWarnings("unchecked")
@@ -503,7 +504,7 @@ public class JitAllocationModel {
 					locals.put(entry.getKey().getAddress(), local);
 				}
 				case MpIntJitType t -> {
-					for (JvmLocal<?, ?> leg : declareLocals(scope, t.legTypesBE(), desc.name(),
+					for (JvmLocal<?, ?> leg : declareLocals(scope, t.legTypes(endian), desc.name(),
 						desc)) {
 						locals.put(leg.vn().getAddress(), leg);
 					}

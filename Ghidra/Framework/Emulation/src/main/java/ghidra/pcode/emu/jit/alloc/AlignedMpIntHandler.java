@@ -101,11 +101,11 @@ public record AlignedMpIntHandler(List<JvmLocal<TInt, IntJitType>> legs, MpIntJi
 			Emitter<Ent<N, TT>>
 			genLoadToStack(Emitter<N> em, JitCodeGenerator<?> gen, TJT to, Ext ext) {
 		return switch (to) {
-			case IntJitType t -> em
+			case IntJitType _ -> em
 					.emit(legs.get(0)::genLoadToStack, gen, to, ext);
-			case LongJitType t when legs.size() == 1 -> em
+			case LongJitType _ when legs.size() == 1 -> em
 					.emit(legs.get(0)::genLoadToStack, gen, to, ext);
-			case LongJitType t -> em
+			case LongJitType _ -> em
 					.emit(legs.get(0)::genLoadToStack, gen, LongJitType.I8, Ext.ZERO)
 					.emit(legs.get(1)::genLoadToStack, gen, LongJitType.I8, Ext.ZERO)
 					.emit(Op::ldc__i, Integer.SIZE)
@@ -330,7 +330,7 @@ public record AlignedMpIntHandler(List<JvmLocal<TInt, IntJitType>> legs, MpIntJi
 						.emit(this::doGenStoreIntAndSign, gen, t, legs.get(0), scope)
 						.emit(this::doGenSignFill, gen, legs.subList(1, legs.size()), scope);
 			};
-			case LongJitType t when legs.size() == 1 -> em
+			case LongJitType _ when legs.size() == 1 -> em
 					.emit(legs.get(0)::genStoreFromStack, gen, from, ext, scope);
 			case LongJitType t when legs.size() == 2 -> em
 					.emit(Opnd::castStack1, from, t)

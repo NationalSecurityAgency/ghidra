@@ -41,11 +41,9 @@ import ghidra.program.model.lang.Endian;
 
 /**
  * The generator for a {@link JitLoadOp load}.
- * 
  * <p>
  * These ops are currently presumed to be indirect memory accesses. <b>TODO</b>: If we fold
  * constants, we could convert some of these to direct.
- * 
  * <p>
  * We request a field to pre-fetch the {@link JitBytesPcodeExecutorStateSpace space} and emit code
  * to load it onto the stack. We then emit code to load the offset onto the stack and convert it to
@@ -185,15 +183,15 @@ public enum LoadOpGen implements OpGen<JitLoadOp> {
 
 		List<SimpleOpnd<TInt, IntJitType>> legs = new ArrayList<>();
 		List<IntJitType> legTypes = type.legTypesLE();
-		int off = 0;
+		int off = type.size();
 		for (IntJitType lt : legTypes) {
+			off -= lt.size();
 			var leg = emStored
 					.emit(Op::aload, arr)
 					.emit(this::genRunConvMpIntLeg, IntAccessGen.BE, off, lt)
 					.emit(Opnd::createInt, lt, "%s_off%d".formatted(name, off), scope);
 			emStored = leg.em();
 			legs.add(leg.opnd());
-			off += lt.size();
 		}
 		return new OpndEm<>(MpIntLocalOpnd.of(type, name, legs), emStored);
 	}
@@ -219,15 +217,15 @@ public enum LoadOpGen implements OpGen<JitLoadOp> {
 
 		List<SimpleOpnd<TInt, IntJitType>> legs = new ArrayList<>();
 		List<IntJitType> legTypes = type.legTypesLE();
-		int off = type.size();
+		int off = 0;
 		for (IntJitType lt : legTypes) {
-			off -= lt.size();
 			var leg = emStored
 					.emit(Op::aload, arr)
 					.emit(this::genRunConvMpIntLeg, IntAccessGen.LE, off, lt)
 					.emit(Opnd::createInt, lt, "%s_off%d".formatted(name, off), scope);
 			emStored = leg.em();
 			legs.add(leg.opnd());
+			off += lt.size();
 		}
 		return new OpndEm<>(MpIntLocalOpnd.of(type, name, legs), emStored);
 	}

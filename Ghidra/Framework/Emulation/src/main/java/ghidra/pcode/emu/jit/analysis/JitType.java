@@ -23,6 +23,7 @@ import ghidra.pcode.emu.jit.gen.opnd.Opnd;
 import ghidra.pcode.emu.jit.gen.opnd.SimpleOpnd;
 import ghidra.pcode.emu.jit.gen.util.Types;
 import ghidra.pcode.emu.jit.gen.util.Types.*;
+import ghidra.program.model.lang.Endian;
 
 /**
  * The p-code type of an operand.
@@ -116,6 +117,13 @@ public interface JitType {
 
 		@Override
 		List<? extends LT> legTypesBE();
+
+		@Override
+		List<? extends LT> legTypesLE();
+
+		default List<? extends LT> legTypes(Endian endian) {
+			return endian == Endian.BIG ? legTypesBE() : legTypesLE();
+		}
 
 		/**
 		 * Cast the given operand's legs as having this type's leg type.
