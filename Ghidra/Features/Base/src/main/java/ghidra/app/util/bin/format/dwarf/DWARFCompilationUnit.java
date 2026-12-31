@@ -18,11 +18,10 @@ package ghidra.app.util.bin.format.dwarf;
 import static ghidra.app.util.bin.format.dwarf.attribs.DWARFAttributeId.*;
 
 import java.io.IOException;
-import java.util.HashMap;
-import java.util.Map;
+import java.util.*;
 
 import ghidra.app.util.bin.BinaryReader;
-import ghidra.app.util.bin.format.dwarf.line.DWARFLine;
+import ghidra.app.util.bin.format.dwarf.line.*;
 import ghidra.app.util.bin.format.dwarf.macro.DWARFMacroHeader;
 
 /**
@@ -140,6 +139,7 @@ public class DWARFCompilationUnit extends DWARFUnitHeader {
 	protected DIEAggregate diea;
 
 	private DWARFLine line;
+	private NavigableSet<Long> prologueEnds;
 
 	private DWARFCompilationUnit(DWARFUnitHeader partial, byte pointerSize, long firstDIEOffset,
 			Map<Integer, DWARFAbbreviation> abbrMap) {
@@ -217,6 +217,29 @@ public class DWARFCompilationUnit extends DWARFUnitHeader {
 
 	public DWARFLine getLine() {
 		return line;
+	}
+
+	/**
+	 * Returns the addresses this comp unit's line program marks as the end of a function prologue.
+	 *
+	 * @return prologue end addresses in unsigned order, empty if there is no line info
+	 * @throws IOException if error reading the line program
+	 */
+	NavigableSet<Long> getPrologueEnds() throws IOException {
+		if (prologueEnds == null) {
+			NavigableSet<Long> ends = new TreeSet<>(Long::compareUnsigned);
+			if (line != null) {
+				try (DWARFLineProgramExecutor lpe = line.getLineProgramExecutor(this)) {
+					for (DWARFLineProgramState row : lpe.allRows()) {
+						if (row.prologueEnd && !row.isEndSequence && !row.tombstone) {
+							ends.add(row.address);
+						}
+					}
+				}
+			}
+			prologueEnds = ends;
+		}
+		return prologueEnds;
 	}
 
 	public DWARFMacroHeader getMacros() {
