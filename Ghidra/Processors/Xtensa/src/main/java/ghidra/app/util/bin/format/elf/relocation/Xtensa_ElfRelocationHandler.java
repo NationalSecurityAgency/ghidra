@@ -22,6 +22,7 @@ import ghidra.program.model.mem.Memory;
 import ghidra.program.model.mem.MemoryAccessException;
 import ghidra.program.model.reloc.Relocation.Status;
 import ghidra.program.model.reloc.RelocationResult;
+import ghidra.util.DataConverter;
 
 public class Xtensa_ElfRelocationHandler
 		extends AbstractElfRelocationHandler<Xtensa_ElfRelocationType, ElfRelocationContext<?>> {
@@ -29,6 +30,10 @@ public class Xtensa_ElfRelocationHandler
 	/* Xtensa processor ELF architecture-magic number */
 	// EM_XTENSA is already definded
 	public static final int EM_XTENSA_OLD = 0xABC7;
+
+	/* Major opcodes (op0) of instructions modified by R_XTENSA_SLOT0_OP */
+	private static final int OP0_L32R = 1;
+	private static final int OP0_CALLN = 5;
 
 	/**
 	 * Constructor
@@ -67,6 +72,11 @@ public class Xtensa_ElfRelocationHandler
 				byteLength = 4;
 				return new RelocationResult(Status.APPLIED, byteLength);
 
+			case R_XTENSA_ASM_EXPAND:
+			case R_XTENSA_ASM_SIMPLIFY:
+				// Linker relaxation hints which do not modify memory
+				return RelocationResult.SKIPPED;
+
 			default:
 				break;
 		}
@@ -100,8 +110,6 @@ public class Xtensa_ElfRelocationHandler
 //			case R_XTENSA_OP0:
 //			case R_XTENSA_OP1:
 //			case R_XTENSA_OP2:
-//			case R_XTENSA_ASM_EXPAND:
-//			case R_XTENSA_ASM_SIMPLIFY:
 //			case R_XTENSA_GNU_VTINHERIT:
 //			case R_XTENSA_GNU_VTENTRY:
 
@@ -118,7 +126,10 @@ public class Xtensa_ElfRelocationHandler
 				byteLength = 4;
 				break;
 
-//			case R_XTENSA_SLOT0_OP:
+			case R_XTENSA_SLOT0_OP:
+				return relocateSlot0Op(elfRelocationContext, relocation, type, relocationAddress,
+					symbolValue + addend, symbolName);
+
 //			case R_XTENSA_SLOT1_OP:
 //			case R_XTENSA_SLOT2_OP:
 //			case R_XTENSA_SLOT3_OP:
@@ -199,6 +210,70 @@ public class Xtensa_ElfRelocationHandler
 			return RelocationResult.UNSUPPORTED;
 		}
 		return new RelocationResult(Status.APPLIED, byteLength);
+	}
+
+	/**
+	 * Update the PC-relative operand of a CALLn or L32R instruction.  The operands of all other
+	 * instructions refer to a location within the same section and have already been filled-in by
+	 * the assembler.
+	 * 
+	 * @param elfRelocationContext relocation context
+	 * @param relocation ELF relocation
+	 * @param type ELF relocation type
+	 * @param relocationAddress instruction address
+	 * @param target address offset the instruction must refer to
+	 * @param symbolName relocation symbol name
+	 * @return relocation result
+	 * @throws MemoryAccessException memory access failure
+	 */
+	private RelocationResult relocateSlot0Op(ElfRelocationContext<?> elfRelocationContext,
+			ElfRelocation relocation, Xtensa_ElfRelocationType type, Address relocationAddress,
+			long target, String symbolName) throws MemoryAccessException {
+
+		Program program = elfRelocationContext.getProgram();
+		Memory memory = program.getMemory();
+		boolean isBigEndian = memory.isBigEndian();
+
+		// The fields of a 24-bit instruction are mirrored for big-endian: op0 is always within the
+		// first byte and the immediate extends to the last byte
+		int op0 = memory.getByte(relocationAddress) & 0xff;
+		op0 = isBigEndian ? (op0 >> 4) : (op0 & 0xf);
+
+		long pc = relocationAddress.getOffset();
+		int immediateBits;
+		long offset;
+		boolean isValid;
+		if (op0 == OP0_CALLN) {
+			immediateBits = 18;
+			offset = (int) (target - ((pc & ~3) + 4));
+			isValid = offset >= -0x80000 && offset < 0x80000;
+		}
+		else if (op0 == OP0_L32R) {
+			immediateBits = 16;
+			offset = (int) (target - ((pc + 3) & ~3));
+			isValid = offset >= -0x40000 && offset < 0; // immediate is one-extended
+		}
+		else {
+			return RelocationResult.SKIPPED;
+		}
+
+		if (!isValid || (offset & 3) != 0) {
+			markAsError(program, relocationAddress, type, symbolName, relocation.getSymbolIndex(),
+				"Relocation target is misaligned or out of range",
+				elfRelocationContext.getLog());
+			return RelocationResult.FAILURE;
+		}
+
+		byte[] bytes = new byte[3];
+		memory.getBytes(relocationAddress, bytes);
+		DataConverter converter = DataConverter.getInstance(isBigEndian);
+		int instruction = (int) converter.getValue(bytes, 0, 3);
+		int shift = isBigEndian ? 0 : 24 - immediateBits;
+		int mask = ((1 << immediateBits) - 1) << shift;
+		instruction = (instruction & ~mask) | (((int) (offset >> 2) << shift) & mask);
+		converter.putValue(instruction, 3, bytes, 0);
+		memory.setBytes(relocationAddress, bytes);
+		return new RelocationResult(Status.APPLIED, 3);
 	}
 
 }
