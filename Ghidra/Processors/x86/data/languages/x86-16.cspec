@@ -137,6 +137,11 @@
       <register name="DF"/>
     </unaffected>
   </prototype>
+  <resolveprototype name="__stdcall16">
+    <model name="__stdcall16near"/>
+    <model name="__stdcall16far"/>
+  </resolveprototype>
+
   <prototype name="__regcall" extrapop="2" stackshift="2">
     <input>
       <pentry minsize="1" maxsize="2">
