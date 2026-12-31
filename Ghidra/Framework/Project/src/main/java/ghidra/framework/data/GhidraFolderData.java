@@ -263,6 +263,7 @@ class GhidraFolderData {
 			parent.checkFolderLinkConflict(newName);
 
 			String oldName = name;
+			String oldPath = getPathname();
 			String parentPath = parent.getPathname();
 
 			if (folderExists) {
@@ -285,6 +286,7 @@ class GhidraFolderData {
 
 			name = newName;
 			parent.folderDataCache.put(newName, this);
+			projectData.updateFolderPath(oldPath, getPathname());
 
 			GhidraFolder newFolder = getDomainFolder();
 
@@ -1236,6 +1238,7 @@ class GhidraFolderData {
 				}
 
 				DomainFolder oldParent = parent.getDomainFolder();
+				String oldPath = getPathname();
 
 				if (parent.visited) {
 					parent.folderList.remove(name);
@@ -1248,6 +1251,7 @@ class GhidraFolderData {
 				newParent.folderDataCache.put(name, this);
 
 				parent = newParent;
+				projectData.updateFolderPath(oldPath, getPathname());
 				GhidraFolder newFolder = getDomainFolder();
 
 				if (parent.visited || newParent.visited) {

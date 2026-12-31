@@ -1402,6 +1402,10 @@ public class DefaultProjectData implements ProjectData {
 		fileIndex.updateFileEntry(fileData);
 	}
 
+	void updateFolderPath(String oldPath, String newPath) {
+		fileIndex.updateFolderPath(oldPath, newPath);
+	}
+
 	/**
 	 * Remove specified fileID from index.
 	 * @param fileID the file ID

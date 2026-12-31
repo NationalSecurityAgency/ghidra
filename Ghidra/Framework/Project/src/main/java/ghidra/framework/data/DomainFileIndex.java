@@ -16,6 +16,7 @@
 package ghidra.framework.data;
 
 import ghidra.framework.model.*;
+import ghidra.framework.store.FileSystem;
 import ghidra.framework.store.FolderItem;
 import ghidra.util.Msg;
 import ghidra.util.task.TaskMonitor;
@@ -45,6 +46,12 @@ class DomainFileIndex implements DomainFolderChangeListener {
 
 	void updateFileEntry(GhidraFileData dfd) {
 		updateFileEntry(dfd.getDomainFile(), dfd.getFileID(), dfd.getPathname());
+	}
+
+	void updateFolderPath(String oldPath, String newPath) {
+		String prefix = oldPath + FileSystem.SEPARATOR;
+		fileIdToPathIndex.replaceAll((id, path) ->
+			path.startsWith(prefix) ? newPath + path.substring(oldPath.length()) : path);
 	}
 
 	void removeFileEntry(String fileID) {
