@@ -5,6 +5,7 @@
   	Assumes Procedure Call Standard for the ARM Architecture (AAPCS) Applies.
   -->
   <data_organization>  <!-- These tags were generated with gcc 4.2.4 -->
+     <char_type signed="false" />
      <absolute_max_alignment value="0" />
      <machine_alignment value="2" />
      <default_alignment value="1" />
