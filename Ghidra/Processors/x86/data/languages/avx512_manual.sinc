@@ -295,7 +295,7 @@
 # KSHIFTLW/KSHIFTLB/KSHIFTLQ/KSHIFTLD 3-505 PAGE 1075 LINE 56487
 :KSHIFTLD KReg_reg, KReg_rm, imm8 is $(VEX_NONE) & $(VEX_L128) & $(VEX_PRE_66) & $(VEX_0F3A) & $(VEX_W0); byte=0x33; KReg_reg & KReg_rm; imm8
 {
-	local tmp:4 = KReg_reg[0,32] << imm8:1;
+	local tmp:4 = KReg_rm[0,32] << imm8:1;
 	KReg_reg = zext(tmp);
 }
 
