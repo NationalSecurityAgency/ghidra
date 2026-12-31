@@ -43,18 +43,20 @@ public abstract class NSObject implements StructConverter {
 		if ( size < 0xf ) {
 			structure.add( BYTE, "objectDescriptor", null );
 		}
-		else if ( size < 0xff ) {
+		else if ( size <= 0xff ) {
 			structure.add( BYTE, "objectDescriptor", null );
 			structure.add( BYTE, "indicator", null );
 			structure.add( BYTE, "length", null );
 		}
-		else if ( size < 0xffff ) {
+		else if ( size <= 0xffff ) {
 			structure.add( BYTE, "objectDescriptor", null );
 			structure.add( BYTE, "indicator", null );
 			structure.add( WORD, "length", null );
 		}
 		else {
-			throw new RuntimeException( "unexpected size in " + getClass( ).getName( ) );
+			structure.add( BYTE, "objectDescriptor", null );
+			structure.add( BYTE, "indicator", null );
+			structure.add( DWORD, "length", null );
 		}
 	}
 
