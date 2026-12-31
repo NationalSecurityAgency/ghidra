@@ -47,6 +47,7 @@ public class GoPcHeader {
 	private static final String RUNTIME_PCLNTAB_SYMBOLNAME = "runtime.pclntab";
 	private static final String GOPCLNTAB_SECTION_NAME = "gopclntab";
 
+	private static final int MIN_HEADER_SIZE = 16;
 	private static final int GO_1_2_MAGIC = 0xfffffffb;
 	private static final int GO_1_16_MAGIC = 0xfffffffa;
 	private static final int GO_1_18_MAGIC = 0xfffffff0;
@@ -80,16 +81,52 @@ public class GoPcHeader {
 	 */
 	public static GoVerRange getPcHeaderVersionRange(Program program, Address addr) {
 		if (addr != null) {
-			try (ByteProvider provider = new MemoryByteProvider(program.getMemory(), addr)) {
+			try (ByteProvider provider = new MemoryByteProvider(program.getMemory(), addr, true)) {
 				if (isPcHeader(provider)) {
 					return readMagic(provider).range;
 				}
+				return getLayoutVersionRange(program, provider);
 			}
 			catch (IOException e) {
 				// fall thru
 			}
 		}
 		return GoVerRange.EMPTY;
+	}
+
+	private static GoVerRange getLayoutVersionRange(Program program, ByteProvider provider)
+			throws IOException {
+		int ptrSize = program.getDefaultPointerSize();
+		if (!hasValidHeader(provider) || provider.readByte(7) != ptrSize) {
+			return GoVerRange.EMPTY;
+		}
+
+		BinaryReader reader = new BinaryReader(provider, !program.getMemory().isBigEndian());
+		if (hasValidOffsets(reader, ptrSize, 8 + 3 * ptrSize)) {
+			return new GoVerRange(GO_1_18_MAGIC_RANGE.start(), GO_1_20_MAGIC_RANGE.end());
+		}
+		return hasValidOffsets(reader, ptrSize, 8 + 2 * ptrSize)
+				? GO_1_16_MAGIC_RANGE
+				: GoVerRange.EMPTY;
+	}
+
+	private static boolean hasValidOffsets(BinaryReader reader, int ptrSize, int start)
+			throws IOException {
+		int end = start + 5 * ptrSize;
+		if (reader.length() < end) {
+			return false;
+		}
+		long previous = end - 1;
+		for (int pos = start; pos < end; pos += ptrSize) {
+			long offset = reader.readUnsignedValue(pos, ptrSize);
+			if (offset <= previous || offset >= reader.length()) {
+				return false;
+			}
+			previous = offset;
+		}
+		long nfunc = reader.readUnsignedValue(8, ptrSize);
+		long tableSize = reader.length() - previous;
+		return nfunc > 0 && nfunc <= tableSize / (2 * Integer.BYTES);
 	}
 
 	/**
@@ -104,35 +141,30 @@ public class GoPcHeader {
 	 */
 	public static Address findPcHeaderAddress(Program program, AddressRange range,
 			TaskMonitor monitor) throws IOException {
-		if (range == null) {
+		if (range == null || range.getLength() < MIN_HEADER_SIZE) {
 			return null;
 		}
-		// search for magic signature + padding + wildcard_minLc + ptrSize
-		byte[] searchBytes = new byte[] { // 4 + 2 + 1 + 1
-			(byte) 0xff, (byte) 0xff, (byte) 0xff, (byte) 0xff, // magic signature
-			0, 0,	// padding
-			0,	// unknown minLc, masked
-			(byte) program.getDefaultPointerSize()	// ptrSize
-		};
-		byte[] searchMask = new byte[] { // also 4 + 2 + 1 + 1
-			(byte) 0xf0, (byte) 0xff, (byte) 0xff, (byte) 0xf0, // magic, first byte nibble and last byte nibble is wildcard to handle either endian matching
-			(byte) 0xff, (byte) 0xff,	// padding 
-			0,	// unknown minLc - wildcarded
-			(byte) 0xff // ptrSize 
-		};
+		byte[] searchBytes = { 0, 0, 0, 0, 0, 0, 0, (byte) program.getDefaultPointerSize() };
+		byte[] searchMask = { 0, 0, 0, 0, -1, -1, (byte) 0xf8, -1 };
 		Memory memory = program.getMemory();
+		Address fallback = null;
+		Address start = range.getMinAddress();
+		Address last = range.getMaxAddress().subtract(MIN_HEADER_SIZE - 1);
 		Address pcHeaderAddr;
-		while ((pcHeaderAddr = memory.findBytes(range.getMinAddress(), range.getMaxAddress(),
-			searchBytes, searchMask, true, monitor)) != null) {
+		while ((pcHeaderAddr =
+			memory.findBytes(start, last, searchBytes, searchMask, true, monitor)) != null) {
 			try (MemoryByteProvider bp =
 				new MemoryByteProvider(memory, pcHeaderAddr, range.getMaxAddress())) {
 				if (isPcHeader(bp)) {
 					return pcHeaderAddr;
 				}
+				if (fallback == null && !getLayoutVersionRange(program, bp).isEmpty()) {
+					fallback = pcHeaderAddr;
+				}
 			}
-			range = new AddressRangeImpl(pcHeaderAddr.next(), range.getMaxAddress());
+			start = pcHeaderAddr.next();
 		}
-		return null;
+		return TaskMonitor.dummyIfNull(monitor).isCancelled() ? null : fallback;
 	}
 
 	/**
@@ -143,15 +175,17 @@ public class GoPcHeader {
 	 * @throws IOException if error reading
 	 */
 	public static boolean isPcHeader(ByteProvider provider) throws IOException {
-		byte[] header = provider.readBytes(0, 8);
-		// logic from pclntab.go parsePclnTab()
-		if (provider.length() < 16 || header[4] != 0 || header[5] != 0 || // pad bytes == 0
-			(header[6] != 1 && header[6] != 2 && header[6] != 4) || // minLc == 1,2,4
-			(header[7] != 4 && header[7] != 8) // ptrSize == 4,8
-		) {
+		return hasValidHeader(provider) && readMagic(provider) != null;
+	}
+
+	private static boolean hasValidHeader(ByteProvider provider) throws IOException {
+		if (provider.length() < MIN_HEADER_SIZE) {
 			return false;
 		}
-		return readMagic(provider) != null;
+		byte[] header = provider.readBytes(0, 8);
+		return header[4] == 0 && header[5] == 0 &&
+			(header[6] == 1 || header[6] == 2 || header[6] == 4) &&
+			(header[7] == 4 || header[7] == 8);
 	}
 
 	public static Structure createArtificialGoPcHeaderStructure(CategoryPath cp,
