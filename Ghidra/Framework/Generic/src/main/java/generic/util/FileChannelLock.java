@@ -17,10 +17,16 @@ package generic.util;
 
 import java.io.*;
 import java.nio.channels.*;
+import java.util.*;
 
 public class FileChannelLock {
 
+	// On some systems closing a second channel releases this JVM's locks on the file.
+	// Reserve the path before opening a channel and until cleanup is complete.
+	private static final Set<File> reservedFiles = Collections.synchronizedSet(new HashSet<>());
+
 	private final File lockFile;
+	private File reservedFile;
 	private FileOutputStream out;
 	private FileChannel fc;
 	private FileLock lock;
@@ -36,26 +42,51 @@ public class FileChannelLock {
 		this.lockFile = new File(lockFile.getAbsolutePath() + "~");
 	}
 
-	boolean lock() {
+	synchronized boolean lock() {
+		if (reservedFile != null) {
+			return false;
+		}
 		try {
+			File key = lockFile.getCanonicalFile();
+			if (!reservedFiles.add(key)) {
+				return false;
+			}
+			reservedFile = key;
 			out = new FileOutputStream(lockFile, true);
 			fc = out.getChannel();
 			lock = fc.tryLock();
 			isLocked = (lock != null);
 
-			if (!isLocked) {
-				release();
-			}
-
 			return isLocked;
 		}
 		catch (IOException | OverlappingFileLockException e) {
-			release();
+			return false;
 		}
-		return false;
+		finally {
+			if (!isLocked) {
+				release();
+			}
+		}
 	}
 
-	void release() {
+	synchronized void release() {
+		if (reservedFile == null) {
+			return;
+		}
+		try {
+			closeChannel();
+		}
+		finally {
+			reservedFiles.remove(reservedFile);
+			reservedFile = null;
+			isLocked = false;
+			lock = null;
+			fc = null;
+			out = null;
+		}
+	}
+
+	private void closeChannel() {
 		if (lock != null) {
 			try {
 				lock.release();
