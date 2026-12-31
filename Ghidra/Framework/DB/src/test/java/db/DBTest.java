@@ -27,6 +27,7 @@ import db.buffers.*;
 import generic.test.AbstractGenericTest;
 import ghidra.util.exception.CancelledException;
 import ghidra.util.exception.DuplicateFileException;
+import ghidra.util.task.TaskMonitor;
 import utilities.util.FileUtilities;
 
 /**
@@ -160,6 +161,55 @@ public class DBTest extends AbstractGenericTest {
 				dbh2.close();
 			}
 			bf2.close();
+		}
+	}
+
+	@Test
+	public void testCopyCommittedSnapshotPreservesSourceHistory() throws Exception {
+		saveAsAndReopen(dbName);
+
+		File copy = new File(testDir, "committed.gbf");
+		long txId = dbh.startTransaction();
+		try {
+			DBTestUtils.createLongKeyTable(dbh, "PENDING", DBTestUtils.ALL_TYPES, false, false);
+			assertThrows(IOException.class,
+				() -> dbh.copyCommittedSnapshot(copy, TaskMonitor.DUMMY));
+			assertFalse(copy.exists());
+			assertNotNull(dbh.getTable("PENDING"));
+		}
+		finally {
+			dbh.endTransaction(txId, false);
+		}
+
+		txId = dbh.startTransaction();
+		DBTestUtils.createLongKeyTable(dbh, "COMMITTED", DBTestUtils.ALL_TYPES, false, false);
+		dbh.endTransaction(txId, true);
+		txId = dbh.startTransaction();
+		DBTestUtils.createLongKeyTable(dbh, "UNDONE", DBTestUtils.ALL_TYPES, false, false);
+		dbh.endTransaction(txId, true);
+		assertTrue(dbh.undo());
+		long originalId = dbh.getDatabaseId();
+		int undoCount = dbh.getAvailableUndoCount();
+		int redoCount = dbh.getAvailableRedoCount();
+		assertTrue(undoCount > 0);
+		assertTrue(redoCount > 0);
+
+		dbh.copyCommittedSnapshot(copy, TaskMonitor.DUMMY);
+		assertThrows(DuplicateFileException.class,
+			() -> dbh.copyCommittedSnapshot(copy, TaskMonitor.DUMMY));
+
+		assertEquals(originalId, dbh.getDatabaseId());
+		assertEquals(undoCount, dbh.getAvailableUndoCount());
+		assertEquals(redoCount, dbh.getAvailableRedoCount());
+		DBHandle reopened = new DBHandle(copy);
+		try {
+			assertEquals(originalId, reopened.getDatabaseId());
+			assertNotNull(reopened.getTable("COMMITTED"));
+			assertNull(reopened.getTable("UNDONE"));
+			assertNull(reopened.getTable("PENDING"));
+		}
+		finally {
+			reopened.close();
 		}
 	}
 
