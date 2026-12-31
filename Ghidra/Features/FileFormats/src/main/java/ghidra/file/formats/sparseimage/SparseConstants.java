@@ -15,4 +15,7 @@ public final class SparseConstants {
 	
 	public final static int MAJOR_VERSION_NUMBER = 1;
 
+	public final static int SPARSE_HEADER_SIZE = 28;
+	public final static int CHUNK_HEADER_SIZE = 12;
+
 }

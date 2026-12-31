@@ -71,6 +71,15 @@ public class SparseImageDecompressor {
 			throw new IOException("Unsupported major version number.");
 		}
 
+		int fileHeaderSize = Short.toUnsignedInt(sparseHeader.getFile_hdr_sz());
+		int chunkHeaderSize = Short.toUnsignedInt(sparseHeader.getChunk_hdr_sz());
+		if (fileHeaderSize < SparseConstants.SPARSE_HEADER_SIZE ||
+			chunkHeaderSize < SparseConstants.CHUNK_HEADER_SIZE) {
+			throw new IOException("Invalid sparse image header sizes.");
+		}
+		// Headers may be longer than the fields read here; skip the rest like libsparse does.
+		reader.setPointerIndex(fileHeaderSize);
+
 		this.blockSize = sparseHeader.getBlk_sz();
 
 		int totalBlocks = 0;
@@ -82,7 +91,9 @@ public class SparseImageDecompressor {
 			monitor.setMessage(
 				"Processing chunk " + i + " of " + sparseHeader.getTotal_chunks() + "...");
 
+			long chunkStart = reader.getPointerIndex();
 			ChunkHeader chunkHeader = new ChunkHeader(reader);
+			reader.setPointerIndex(chunkStart + chunkHeaderSize);
 			short chunkType = chunkHeader.getChunk_type();
 			int chunkSize = chunkHeader.getChunk_sz();
 			if (chunkType == SparseConstants.CHUNK_TYPE_RAW) {
