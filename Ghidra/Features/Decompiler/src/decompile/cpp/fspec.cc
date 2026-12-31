@@ -2660,14 +2660,34 @@ void ProtoModel::decode(Decoder &decoder)
       }
       decoder.closeElement(subId);
     }
-    else if (subId == ELEM_PCODE) {
-      int4 injectId = glb->pcodeinjectlib->decodeInject("Protomodel : "+name, name,
-							InjectPayload::CALLMECHANISM_TYPE,decoder);
-      InjectPayload *payload = glb->pcodeinjectlib->getPayload(injectId);
-      if (payload->getName().find("uponentry") != string::npos)
-	injectUponEntry = injectId;
-      else
-	injectUponReturn = injectId;
+    else if (subId == ELEM_PCODE || subId == ELEM_INJECT) {
+      int4 injectId;
+      bool entry;
+      if (subId == ELEM_PCODE) {
+	injectId = glb->pcodeinjectlib->decodeInject("Protomodel : "+name,name,
+						    InjectPayload::CALLMECHANISM_TYPE,decoder);
+	const string &injectName = glb->pcodeinjectlib->getPayload(injectId)->getName();
+	const string suffix = "@@inject_uponentry";
+	entry = injectName.size() >= suffix.size() &&
+	  injectName.compare(injectName.size()-suffix.size(),suffix.size(),suffix) == 0;
+      }
+      else {
+	decoder.openElement(ELEM_INJECT);
+	string owner = decoder.readString(ATTRIB_NAME);
+	string phase = decoder.readString(ATTRIB_TYPE);
+	decoder.closeElement(subId);
+	entry = (phase == "uponentry");
+	if (!entry && phase != "uponreturn")
+	  throw LowlevelError("Unknown call mechanism phase: " + phase);
+	injectId = glb->pcodeinjectlib->getPayloadId(InjectPayload::CALLMECHANISM_TYPE,
+						    owner + "@@inject_" + phase);
+	if (injectId < 0)
+	  throw LowlevelError("Unknown " + phase + " call mechanism in " + owner);
+      }
+      int4 &slot = entry ? injectUponEntry : injectUponReturn;
+      if (slot >= 0)
+	throw LowlevelError("Multiple call mechanisms for the same phase in " + name);
+      slot = injectId;
     }
     else
       throw LowlevelError("Unknown element in prototype");

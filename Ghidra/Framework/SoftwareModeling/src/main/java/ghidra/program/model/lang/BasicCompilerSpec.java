@@ -1151,9 +1151,7 @@ public class BasicCompilerSpec implements CompilerSpec {
 	 */
 	protected void removeProgramMechanismPayloads(Collection<PrototypeModel> modelList) {
 		for (PrototypeModel model : modelList) {
-			if (model.hasInjection()) {
-				pcodeInject.removeMechanismPayload(model.getInjectName());
-			}
+			model.removeOwnedMechanismPayloads(pcodeInject);
 		}
 	}
 
