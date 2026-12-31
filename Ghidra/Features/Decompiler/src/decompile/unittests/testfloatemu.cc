@@ -176,7 +176,9 @@ TEST(float_decimal_precision) {
   float f3 = floatFromRawBits(0x3e800000);
   ASSERT_EQUALS(ff.printDecimal(f3, false), "0.25");
   float f4 = floatFromRawBits(0x3de3ee46);
-  ASSERT_EQUALS(ff.printDecimal(f4, false), "0.111294314")
+  ASSERT_EQUALS(ff.printDecimal(f4, false), "0.111294314");
+  float fsub = floatFromRawBits(0x1);
+  ASSERT_EQUALS(ff.printDecimal(fsub, false), "1.4013e-45");
 }
 
 TEST(double_decimal_precision) {
@@ -184,7 +186,7 @@ TEST(double_decimal_precision) {
   double f0 = doubleFromRawBits(0x3fc5555555555555);
   ASSERT_EQUALS(ff.printDecimal(f0, false), "0.16666666666666666");
   double f1 = doubleFromRawBits(0x7fefffffffffffff);
-  ASSERT_EQUALS(ff.printDecimal(f1, false), "1.79769313486232e+308");
+  ASSERT_EQUALS(ff.printDecimal(f1, false), "1.7976931348623157e+308");
   double f2 = doubleFromRawBits(0x3fd555555c7dda4b);
   ASSERT_EQUALS(ff.printDecimal(f2, false), "0.33333334");
   double f3 = doubleFromRawBits(0x3fd0000000000000);
@@ -192,7 +194,12 @@ TEST(double_decimal_precision) {
   double f4 = doubleFromRawBits(0x3fb999999999999a);
   ASSERT_EQUALS(ff.printDecimal(f4, false), "0.1");
   double f5 = doubleFromRawBits(0x3fbf7ced916872b0);
-  ASSERT_EQUALS(ff.printDecimal(f5, true), "1.23000000000000e-01");}
+  ASSERT_EQUALS(ff.printDecimal(f5, true), "1.23000000000000e-01");
+  double dsub1 = doubleFromRawBits(0x1);
+  ASSERT_EQUALS(ff.printDecimal(dsub1, false), "4.94065645841247e-324");
+  double dsub2 = doubleFromRawBits(0x000fffffffffffff);
+  ASSERT_EQUALS(ff.printDecimal(dsub2, false), "2.225073858507201e-308");
+}
 
 TEST(float_midpoint_rounding) {
     FloatFormat ff(4);

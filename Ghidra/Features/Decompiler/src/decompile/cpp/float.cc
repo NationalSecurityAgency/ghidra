@@ -463,16 +463,19 @@ string FloatFormat::printDecimal(double host,bool forcesci) const
     }
     res = s.str();
     double roundtrip = 0.0;
+    bool isSubnormal = false;
     istringstream t(res);
     if (size <= 4) {
       float tmp = 0.0;
       t >> tmp;
+      isSubnormal = (std::fpclassify(tmp) == FP_SUBNORMAL);
       roundtrip = tmp;
     }
     else {
       t >> roundtrip;
+      isSubnormal = (std::fpclassify(roundtrip) == FP_SUBNORMAL);
     }
-    if (roundtrip == host)
+    if ((!t.fail() || isSubnormal) && roundtrip == host)
       break;
   }
   return res;
