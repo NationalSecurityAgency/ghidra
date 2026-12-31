@@ -33,6 +33,8 @@ import ghidra.util.exception.DuplicateNameException;
  */
 public class DexHeader implements StructConverter {
 
+	private static final int CONTAINER_HEADER_SIZE = 0x78;
+
 	private byte[] magic;
 	private byte[] version;
 	private int checksum;
@@ -57,6 +59,8 @@ public class DexHeader implements StructConverter {
 	private int classDefsIdsOffset;
 	private int dataSize;
 	private int dataOffset;
+	private int containerSize;
+	private int headerOffset;
 
 	private MapList mapList;
 	private List<StringIDItem> strings = new ArrayList<>();
@@ -115,6 +119,13 @@ public class DexHeader implements StructConverter {
 		classDefsIdsOffset = reader.readNextInt();
 		dataSize = reader.readNextInt();
 		dataOffset = reader.readNextInt();
+		if (headerSize == CONTAINER_HEADER_SIZE) {
+			containerSize = reader.readNextInt();
+			headerOffset = reader.readNextInt();
+		}
+		else {
+			containerSize = fileSize;
+		}
 	}
 
 	public void parse(BinaryReader reader) throws IOException {
@@ -210,6 +221,10 @@ public class DexHeader implements StructConverter {
 		structure.add(DWORD, "classDefsIdsOffset", null);
 		structure.add(DWORD, "dataSize", null);
 		structure.add(DWORD, "dataOffset", null);
+		if (headerSize == CONTAINER_HEADER_SIZE) {
+			structure.add(DWORD, "containerSize", null);
+			structure.add(DWORD, "headerOffset", null);
+		}
 		structure.setCategoryPath(new CategoryPath("/dex"));
 		return structure;
 	}
@@ -241,11 +256,25 @@ public class DexHeader implements StructConverter {
 	}
 
 	/**
-	 * Size of the entire file (including the header), in bytes 
+	 * Size of this logical DEX file, including its header, in bytes.
 	 * @return the file size in bytes
 	 */
 	public int getFileSize() {
 		return fileSize;
+	}
+
+	/**
+	 * {@return the size of the entire container in bytes, or the file size before DEX 041}
+	 */
+	public int getContainerSize() {
+		return containerSize;
+	}
+
+	/**
+	 * {@return the offset of this header within the container, or zero before DEX 041}
+	 */
+	public int getHeaderOffset() {
+		return headerOffset;
 	}
 
 	/**
