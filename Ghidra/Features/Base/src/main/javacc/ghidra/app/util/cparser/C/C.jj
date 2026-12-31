@@ -633,6 +633,26 @@ public class CParser {
     }
 
   /**
+   * Check if a declarator in parentheses has already defined the function it names, as in
+   * void (*signal(int, void (*)(int)))(int).
+   *
+   * @param dec Declaration from the declarator in the parentheses
+   * @return true if the data type of dec is, or points to, the function defined for its name
+   */
+    private boolean isDefinedFunction(Declaration dec) {
+        DataType dt = dec.getDataType();
+        while (dt instanceof Pointer || dt instanceof Array) {
+            if (dt instanceof Pointer) {
+                dt = ((Pointer) dt).getDataType();
+            }
+            else {
+                dt = ((Array) dt).getDataType();
+            }
+        }
+        return dt instanceof FunctionDefinition && dt == functions.get(dec.getName());
+    }
+
+  /**
    * Add a definition to the correct category for funcDT, and replace any use of funcDT in Declaration
    * 
    * @param dec Declaration data type change to replace any use of funcDT with new addDef
@@ -2369,16 +2389,19 @@ Declaration DirectDeclarator(Declaration dt, DataType container) : {
     FunctionDefinitionDataType funcDT= null;
     Object obj = null;
     ArrayList list = new ArrayList();
+    boolean named = false;
+    boolean innerFunction = false;
 }
 {
     [ PragmaSpec() ]
     (
         (
-            t= <IDENTIFIER>        { dec= new Declaration(dt, t.image); }
+            t= <IDENTIFIER>        { dec= new Declaration(dt, t.image); named = true; }
             |
             "(" dec= Declarator(new Declaration(funcDT=newAnonymousFunction(funcDT)), null) ")" 
             {
                 // System.out.println(" ( func dec ) " + dec.getName() + "   " + dec.getDataType());
+                innerFunction = isDefinedFunction(dec);
             }
         )
         { lastDataType = dec.getDataType(); }
@@ -2425,6 +2448,22 @@ Declaration DirectDeclarator(Declaration dt, DataType container) : {
         )*
     )
     {
+        if (funcDec != null && innerFunction) {
+            // The declarator in the parentheses is a function that returns a pointer to funcDT.
+            // Finish funcDT, which was added with that function before its parameters were known.
+            DataType retDT = dt.getDataType();
+            checkReturnDataType(retDT);
+            funcDT.setReturnType(retDT);
+            applyFunctionQualifiers(dt, funcDT);
+            if (storeNewDT) {
+                try {
+                    dtMgr.addDataType(funcDT, DataTypeConflictHandler.REPLACE_HANDLER);
+                } catch (Exception e) {
+                    addNearParseMessage("Problem adding DataType " + funcDT.getDisplayName() + "\u005cn" + "    " + e.getMessage());
+                }
+            }
+            return dec;
+        }
         if (funcDec != null) {
             try {
               // functions in containers stay anonymous
@@ -2432,7 +2471,8 @@ Declaration DirectDeclarator(Declaration dt, DataType container) : {
                 funcDT.setName(dec.getName());
               }
                 funcDec.setName(dec.getName());
-                if (dec.getDataType() != null) {
+                // after a name, dec has the return type, which is not the type of the function
+                if (!named && dec.getDataType() != null) {
                     funcDec.setDataType(dec.getDataType());
                 }
             } catch (InvalidNameException e) {
