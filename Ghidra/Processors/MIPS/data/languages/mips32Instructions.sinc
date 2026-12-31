@@ -723,7 +723,7 @@ define pcodeop SYNC;
 
 # 0000 00ss ssst tttt cccc cccc cc11 0000
 :tge RSsrc, RTsrc               is $(AMODE) & prime=0 & fct=0x30 & RSsrc & RTsrc & code {
-    if (RSsrc < RTsrc) goto <done>; 
+    if (RSsrc s< RTsrc) goto <done>; 
     tmp:2=code; 
     trap(tmp);
     <done>

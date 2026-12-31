@@ -1548,13 +1548,13 @@ STORE_TOP16: STORE_SREG^ra,EXT_CODE4E(sp) is mic_listr6 & REL6=1 & STORE_SREG & 
 }
 
 :tge mic_rs32_0, mic_rt32_5   				is ISA_MODE=1 & RELP=0 & mic_op=0b000000 & mic_rt32_5 & mic_rs32_0 ; micb_poolax=0b111100 & micb_trap=0b001000 {
-	if (mic_rt32_5 s< mic_rs32_0) goto <done>;
+	if (mic_rs32_0 s< mic_rt32_5) goto <done>;
 	trap();
 	<done>
 }
 
 :tgeu mic_rs32_0, mic_rt32_5   				is ISA_MODE=1 & RELP=0 & mic_op=0b000000 & mic_rt32_5 & mic_rs32_0 ; micb_poolax=0b111100 & micb_trap=0b010000 {
-	if (mic_rt32_5 < mic_rs32_0) goto <done>;
+	if (mic_rs32_0 < mic_rt32_5) goto <done>;
 	trap();
 	<done>
 }
@@ -1584,13 +1584,13 @@ STORE_TOP16: STORE_SREG^ra,EXT_CODE4E(sp) is mic_listr6 & REL6=1 & STORE_SREG & 
 }
 
 :tlt mic_rs32_0, mic_rt32_5   				is ISA_MODE=1 & RELP=0 & mic_op=0b000000 & mic_rt32_5 & mic_rs32_0 ; micb_poolax=0b111100 & micb_trap=0b100000 {
-	if (mic_rt32_5 s>= mic_rs32_0) goto <done>;
+	if (mic_rs32_0 s>= mic_rt32_5) goto <done>;
 	trap();
 	<done>
 }
 
 :tltu mic_rs32_0, mic_rt32_5   				is ISA_MODE=1 & RELP=0 & mic_op=0b000000 & mic_rt32_5 & mic_rs32_0 ; micb_poolax=0b111100 & micb_trap=0b101000 {
-	if (mic_rt32_5 >= mic_rs32_0) goto <done>;
+	if (mic_rs32_0 >= mic_rt32_5) goto <done>;
 	trap();
 	<done>
 }
@@ -2962,28 +2962,28 @@ STORE_TOP16: STORE_SREG^ra,EXT_CODE4E(sp) is mic_listr6 & REL6=1 & STORE_SREG & 
 
 :tgei mic_rs32_0, EXT_MS16				is ISA_MODE=1 & RELP=0 & mic_op=0b010000 & REL6=0 & mic_funci=0b01001 & mic_rs32_0 ; EXT_MS16 {
 	tmp:$(REGSIZE) = sext(EXT_MS16);
-	if (tmp s< mic_rs32_0) goto <done>;
+	if (mic_rs32_0 s< tmp) goto <done>;
 	trap();
 	<done>
 }
 
 :tgeiu mic_rs32_0, EXT_MS16				is ISA_MODE=1 & RELP=0 & mic_op=0b010000 & REL6=0 & mic_funci=0b01011 & mic_rs32_0 ; EXT_MS16 {
 	tmp:$(REGSIZE) = sext(EXT_MS16);
-	if (tmp < mic_rs32_0) goto <done>;
+	if (mic_rs32_0 < tmp) goto <done>;
 	trap();
 	<done>
 }
 
 :tlti mic_rs32_0, EXT_MS16				is ISA_MODE=1 & RELP=0 & mic_op=0b010000 & REL6=0 & mic_funci=0b01000 & mic_rs32_0 ; EXT_MS16 {
 	tmp:$(REGSIZE) = sext(EXT_MS16);
-	if (tmp s>= mic_rs32_0) goto <done>;
+	if (mic_rs32_0 s>= tmp) goto <done>;
 	trap();
 	<done>
 }
 
 :tltiu mic_rs32_0, EXT_MS16				is ISA_MODE=1 & RELP=0 & mic_op=0b010000 & REL6=0 & mic_funci=0b01010 & mic_rs32_0 ; EXT_MS16 {
 	tmp:$(REGSIZE) = sext(EXT_MS16);
-	if (tmp >= mic_rs32_0) goto <done>;
+	if (mic_rs32_0 >= tmp) goto <done>;
 	trap();
 	<done>
 }
