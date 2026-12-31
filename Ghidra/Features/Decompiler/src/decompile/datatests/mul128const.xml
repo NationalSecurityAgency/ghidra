@@ -1,0 +1,19 @@
+<decompilertest>
+  <!--
+     Verify 128-bit constant-pair addition/subtraction (mul rsi; add rax,-1; adc rdx,-1)
+     keeps SplitVarnode::isConstant() true (lo == 0, hi == 0) when sz > sizeof(uintb)
+     so exceedsConstPrecision() declines folding without throwing LowlevelError.
+  -->
+<binaryimage arch="x86:LE:64:default:gcc">
+<bytechunk space="ram" offset="0x401000" readonly="true">
+4889f848f7e64883c0ff4883d2ff48890148895108c3
+</bytechunk>
+<symbol space="ram" offset="0x401000" name="mul128_dec"/>
+</binaryimage>
+<script>
+  <com>lo fu mul128_dec</com>
+  <com>dec</com>
+  <com>print C</com>
+</script>
+<stringmatch name="mul128_dec decompiles cleanly" min="1" max="1">mul128_dec\(</stringmatch>
+</decompilertest>
