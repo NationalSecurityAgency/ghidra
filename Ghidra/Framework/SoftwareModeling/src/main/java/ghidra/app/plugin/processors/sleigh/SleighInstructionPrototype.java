@@ -471,13 +471,11 @@ public class SleighInstructionPrototype implements InstructionPrototype {
 			return 1;
 		}
 		try {
-			ReadOnlyProcessorContext roContext =
-				new ReadOnlyProcessorContext(context.getProcessorContext());
 			while (byteCnt < delaySlotByteCnt) {
-				MemBuffer delaymem = new WrappedMemBuffer(context.getMemBuffer(), offset);
-				SleighInstructionPrototype proto =
-					(SleighInstructionPrototype) language.parse(delaymem, roContext, true);
-				int len = proto.getLength();
+				Address addr = context.getAddress().add(offset);
+				SleighParserContext delay =
+					(SleighParserContext) context.getParserContext(addr);
+				int len = delay.getPrototype().getLength();
 				offset += len;
 				byteCnt += len;
 				++delayInstrCnt;
@@ -579,13 +577,11 @@ public class SleighInstructionPrototype implements InstructionPrototype {
 		try {
 			int offset = getLength();
 			int bytecount = 0;
-			ReadOnlyProcessorContext roContext =
-				new ReadOnlyProcessorContext(context.getProcessorContext());
 			do {
-				MemBuffer delaymem = new WrappedMemBuffer(context.getMemBuffer(), offset);
-				SleighInstructionPrototype proto =
-					(SleighInstructionPrototype) language.parse(delaymem, roContext, true);
-				int len = proto.getLength();
+				Address addr = context.getAddress().add(offset);
+				SleighParserContext delay =
+					(SleighParserContext) context.getParserContext(addr);
+				int len = delay.getPrototype().getLength();
 				offset += len;
 				bytecount += len;
 			}
