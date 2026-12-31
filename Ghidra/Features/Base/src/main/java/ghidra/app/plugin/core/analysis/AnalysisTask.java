@@ -15,6 +15,7 @@
  */
 package ghidra.app.plugin.core.analysis;
 
+import ghidra.app.util.importer.AnalysisProgressMonitor;
 import ghidra.app.util.importer.MessageLog;
 import ghidra.framework.cmd.BackgroundCommand;
 import ghidra.program.model.listing.Program;
@@ -22,6 +23,7 @@ import ghidra.util.exception.CancelledException;
 import ghidra.util.task.TaskMonitor;
 
 public class AnalysisTask extends BackgroundCommand<Program> {
+
 	AnalysisScheduler scheduler;
 	private MessageLog log;
 
@@ -34,7 +36,18 @@ public class AnalysisTask extends BackgroundCommand<Program> {
 	@Override
 	public boolean applyTo(Program program, TaskMonitor monitor) {
 		try {
-			return scheduler.runAnalyzer(program, monitor, log);
+			if (!Boolean.getBoolean("ghidra.analysis.trace")) {
+				return scheduler.runAnalyzer(program, monitor, log);
+			}
+			long start = System.nanoTime();
+			ghidra.util.Msg.info(this, "Starting " + scheduler.getName() + " on " + program.getName());
+			try (var phase = new AnalysisProgressMonitor(scheduler.getName(), monitor)) {
+				return scheduler.runAnalyzer(program, phase, log);
+			}
+			finally {
+				ghidra.util.Msg.info(this, "Leaving %s after %.3fs".formatted(
+					scheduler.getName(), (System.nanoTime() - start) * 1e-9));
+			}
 		}
 		catch (CancelledException e) {
 			return false;

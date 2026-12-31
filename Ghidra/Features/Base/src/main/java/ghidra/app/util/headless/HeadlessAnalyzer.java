@@ -1056,17 +1056,32 @@ public class HeadlessAnalyzer {
 		try {
 			if (options.analyze) {
 				Msg.info(this, "ANALYZING all memory and code: " + fileAbsolutePath);
+				if (Boolean.getBoolean("ghidra.analysis.trace")) {
+					var memory = program.getMemory();
+					Msg.info(this, "Preflight: language=%s mappedAddresses=%d blocks=%d knownFunctions=%d"
+							.formatted(program.getLanguageID(), memory.getNumAddresses(),
+								memory.getBlocks().length, program.getFunctionManager().getFunctionCount()));
+					for (var block : memory.getBlocks()) {
+						Msg.info(this, "Block %s %s..%s size=%d executable=%s".formatted(
+							block.getName(), block.getStart(), block.getEnd(), block.getSize(),
+							block.isExecute()));
+					}
+				}
 				mgr.initializeOptions();
 
 				// Note: Want to analyze regardless of whether we have already analyzed or not
 				// (user could have changed options).
 				mgr.reAnalyzeAll(null);
+				long analysisStart = System.nanoTime();
+				var timingFile = previousTiming(program);
+
 
 				if (options.perFileTimeout == -1) {
 					mgr.startAnalysis(TaskMonitor.DUMMY); // kick start
 
 					Msg.info(this, "REPORT: Analysis succeeded for file: " + fileAbsolutePath);
 					GhidraProgramUtilities.markProgramAnalyzed(program);
+					recordTiming(timingFile, analysisStart);
 				}
 				else {
 					HeadlessTimedTaskMonitor timerMonitor =
@@ -1091,6 +1106,7 @@ public class HeadlessAnalyzer {
 
 						Msg.info(this, "REPORT: Analysis succeeded for file: " + fileAbsolutePath);
 						GhidraProgramUtilities.markProgramAnalyzed(program);
+					recordTiming(timingFile, analysisStart);
 					}
 				}
 			}
@@ -1149,6 +1165,74 @@ public class HeadlessAnalyzer {
 
 		mgr.dispose();
 		return !deleteProgram;
+	}
+
+	// The user selects the history directory for this build. REA may supply a temporary user.home.
+	private java.nio.file.Path previousTiming(Program program) {
+		String directory = System.getProperty("ghidra.analysis.timingDir");
+		if (directory == null || !Boolean.getBoolean("ghidra.analysis.trace")) {
+			return null;
+		}
+		try {
+			String hash = program.getExecutableSHA256();
+			if (hash == null || !hash.matches("[0-9a-fA-F]{64}")) {
+				return null;
+			}
+			var digest = java.security.MessageDigest.getInstance("SHA-256");
+			var settings = program.getOptions(Program.ANALYSIS_PROPERTIES);
+			var profile = new java.util.ArrayList<String>();
+			profile.add(hash);
+			profile.add(program.getLanguageID().toString());
+			profile.add(program.getCompilerSpec().getCompilerSpecID().toString());
+			profile.add(program.getImageBase().toString());
+			profile.add(Long.toString(program.getMemory().getNumAddresses()));
+			profile.add(Integer.toString(program.getFunctionManager().getFunctionCount()));
+			for (String key : new java.util.TreeSet<>(settings.getOptionNames())) {
+				profile.add(key);
+				profile.add(String.valueOf(settings.getValueAsString(key)));
+			}
+			for (String field : profile) {
+				digest.update(field.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+				digest.update((byte) 0);
+			}
+			var path = java.nio.file.Path.of(directory,
+				java.util.HexFormat.of().formatHex(digest.digest()) + ".millis");
+			if (java.nio.file.Files.isRegularFile(path)) {
+				long millis = Long.parseLong(java.nio.file.Files.readString(path).trim());
+				Msg.info(this, "Auto-analysis ETA from previous matching run: %.1fs, estimated finish %s"
+						.formatted(millis / 1000.0, java.time.Instant.now().plusMillis(millis)));
+			}
+			else {
+				Msg.info(this, "Auto-analysis ETA unknown: first observed run for this input and profile");
+			}
+			return path;
+		}
+		catch (Exception e) {
+			Msg.warn(this, "Timing history unavailable: " + e.getMessage());
+			return null;
+		}
+	}
+
+	private void recordTiming(java.nio.file.Path path, long start) {
+		if (path == null) {
+			return;
+		}
+		try {
+			long millis = (System.nanoTime() - start) / 1_000_000;
+			java.nio.file.Files.createDirectories(path.getParent());
+			var temp = java.nio.file.Files.createTempFile(path.getParent(), "analysis-", ".tmp");
+			try {
+				java.nio.file.Files.writeString(temp, Long.toString(millis));
+				java.nio.file.Files.move(temp, path, java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+					java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+			}
+			finally {
+				java.nio.file.Files.deleteIfExists(temp);
+			}
+		}
+		catch (Exception e) {
+			Msg.warn(this, "Could not record analysis duration: " + e.getMessage());
+		}
 	}
 
 	private void processFileNoImport(DomainFile domFile) throws IOException {
@@ -1566,7 +1650,11 @@ public class HeadlessAnalyzer {
 		// Note that loading 1 file may result in more than 1 thing getting loaded.
 		LoadResults<? extends DomainObject> loadResults = null;
 		try {
-			loadResults = ProgramLoader.builder()
+			try (var phase = Boolean.getBoolean("ghidra.analysis.trace")
+					? new ghidra.app.util.importer.AnalysisProgressMonitor("Import " + fsrl, TaskMonitor.DUMMY)
+					: null) {
+				loadResults = ProgramLoader.builder()
+					.monitor(phase == null ? TaskMonitor.DUMMY : phase)
 					.source(fsrl)
 					.project(project)
 					.projectFolderPath(folderPath)
@@ -1576,6 +1664,7 @@ public class HeadlessAnalyzer {
 					.loaders(options.loaderClass)
 					.loaderArgs(options.loaderArgs)
 					.loadAll();
+			}
 
 			Msg.info(this, "IMPORTING: Loaded " + (loadResults.size() - 1) + " additional files");
 
