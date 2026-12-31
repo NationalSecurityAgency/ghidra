@@ -75,8 +75,8 @@ public class OpenDeclarations {
 
 			index.acquireReadLock();
 
-			IIndexBinding[] bindings = index.findBindings(Pattern.compile(symbolName), false,
-				IndexFilter.ALL, new NullProgressMonitor());
+			IIndexBinding[] bindings = index.findBindings(Pattern.compile(Pattern.quote(symbolName)),
+				false, IndexFilter.ALL, new NullProgressMonitor());
 			EclipseMessageUtils.info("Found \"" + bindings.length + "\" bindings for symbol");
 			for (IIndexBinding binding : bindings) {
 				IIndexName[] names = index.findNames(binding, IIndex.FIND_DEFINITIONS);
