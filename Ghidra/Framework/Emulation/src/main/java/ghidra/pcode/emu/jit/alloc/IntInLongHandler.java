@@ -58,6 +58,7 @@ public record IntInLongHandler(JvmLocal<TLong, LongJitType> local, IntJitType ty
 				.emit(Op::ldc__i, bitShift())
 				.emit(Op::lushr)
 				.emit(Op::l2i)
+				.emit(Opnd::convertIntToInt, IntJitType.I4, this.type, ext)
 				.emit(Opnd::convert, this.type, type, ext);
 	}
 

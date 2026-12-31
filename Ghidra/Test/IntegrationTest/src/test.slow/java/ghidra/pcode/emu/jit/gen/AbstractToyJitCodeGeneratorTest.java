@@ -109,6 +109,19 @@ public abstract class AbstractToyJitCodeGeneratorTest extends AbstractJitCodeGen
 	}
 
 	@Test
+	public void testByteInIntLoadExtended() throws Exception {
+		// Copying all of r1l makes it one wide local, so that r1l[8,8] is a part of it
+		Translation tr = translateSleigh(getLanguageID(), """
+				r3l = r1l;
+				r0 = zext(r1l[8,8]);
+				r2 = sext(r1l[8,8]);
+				""");
+		runEquivalenceTest(tr, List.of(
+			new Case("only", "r1l = 0x11228844;",
+				List.of(ev("r0", "0x88"), ev("r2", "0xffffffffffffff88")))));
+	}
+
+	@Test
 	public void testByteInIntStore() throws Exception {
 		Translation tr = translateSleigh(getLanguageID(), """
 				r0l = 0xffffffff;
@@ -127,6 +140,57 @@ public abstract class AbstractToyJitCodeGeneratorTest extends AbstractJitCodeGen
 		runEquivalenceTest(tr, List.of(
 			new Case("only", "r1l = 0x1122334455667788;", List.of(ev("r0", "0x89")))));
 		// NOTE: Would be nice to assert about positioning and masking
+	}
+
+	@Test
+	public void testByteInLongLoadExtended() throws Exception {
+		// Copying all of r1 makes it one wide local, see testByteInIntLoadExtended
+		Translation tr = translateSleigh(getLanguageID(), """
+				r3 = r1;
+				r0 = zext(r1[8,8]);
+				r2 = sext(r1[8,8]);
+				""");
+		runEquivalenceTest(tr, List.of(
+			new Case("only", "r1 = 0x1122334455668877;",
+				List.of(ev("r0", "0x88"), ev("r2", "0xffffffffffffff88")))));
+	}
+
+	@Test
+	public void testLongInLongLoadExtended() throws Exception {
+		// Copying all of r1 makes it one wide local, see testByteInIntLoadExtended
+		Translation tr = translateSleigh(getLanguageID(), """
+				r3 = r1;
+				r0 = zext(r1[8,40]);
+				r2 = sext(r1[8,40]);
+				""");
+		runEquivalenceTest(tr, List.of(
+			new Case("only", "r1 = 0x1122884455667788;",
+				List.of(ev("r0", "0x8844556677"), ev("r2", "0xffffff8844556677")))));
+	}
+
+	@Test
+	public void testByteInIntLoadComparedToConst() throws Exception {
+		// Copying all of r1l makes it one wide local, see testByteInIntLoadExtended
+		Translation tr = translateSleigh(getLanguageID(), """
+				r3l = r1l;
+				r0 = zext(r1l[8,8] == 0x88);
+				r2 = zext(r1l[8,8] s< 0xf0);
+				""");
+		runEquivalenceTest(tr, List.of(
+			new Case("only", "r1l = 0x8844;",
+				List.of(ev("r0", "0x1"), ev("r2", "0x1")))));
+	}
+
+	@Test
+	public void testLongInLongLoadDividedByConst() throws Exception {
+		// Copying all of r1 makes it one wide local, see testByteInIntLoadExtended
+		Translation tr = translateSleigh(getLanguageID(), """
+				r3 = r1;
+				r0 = sext(r1[8,40] s/ 0xfffffffffe);
+				""");
+		runEquivalenceTest(tr, List.of(
+			new Case("only", "r1 = 0x400;",
+				List.of(ev("r0", "0xfffffffffffffffe")))));
 	}
 
 	@Test
