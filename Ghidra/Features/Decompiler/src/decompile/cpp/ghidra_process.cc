@@ -153,6 +153,18 @@ int4 GhidraCommand::doit(void)
   return status;
 }
 
+// Bump this for incompatible changes to the wire protocol and update DecompileProcess.java.
+static const char * const DECOMPILER_PROTOCOL_VERSION = "1";
+
+/// Report the wire protocol version before any program is registered.
+class GetProtocolVersion : public GhidraCommand {
+  void loadParameters(void) override {}
+  void rawAction(void) override {}
+  void sendResult(const string &errorMsg) override {
+    ArchitectureGhidra::writeStringStream(sout,DECOMPILER_PROTOCOL_VERSION);
+  }
+};
+
 void RegisterProgram::loadParameters(void)
 
 {
@@ -489,6 +501,7 @@ void GhidraCapability::shutDown(void)
 void GhidraDecompCapability::initialize(void)
 
 {
+  commandmap["getProtocolVersion"] = new GetProtocolVersion();
   commandmap["registerProgram"] = new RegisterProgram();
   commandmap["deregisterProgram"] = new DeregisterProgram();
   commandmap["flushNative"] = new FlushNative();
