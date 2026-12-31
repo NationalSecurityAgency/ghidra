@@ -4,9 +4,9 @@
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
- * 
+ *
  *      http://www.apache.org/licenses/LICENSE-2.0
- * 
+ *
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
@@ -93,24 +93,6 @@ public class CramFsFileSystem extends GFileSystemBase {
 		}
 	}
 
-	/**
-	 * Small utility to search childList for specific cramFsInode by name.
-	 * @param targetName the name of the cramFsInode we are searching for.
-	 * @return the target cramFs Inode.
-	 */
-	private CramFsInode getChildInodeByName(String targetName) {
-		CramFsInode target = null;
-		List<CramFsInode> childList = cramFsSuper.getChildList();
-
-		for (CramFsInode cramFsInode : childList) {
-			if (cramFsInode.getName().contentEquals(targetName)) {
-				target = cramFsInode;
-				break;
-			}
-		}
-		return target;
-	}
-
 	@Override
 	public List<GFile> getListing(GFile directory) throws IOException {
 
@@ -124,7 +106,7 @@ public class CramFsFileSystem extends GFileSystemBase {
 			return directoryToChildMap.get(directory);
 		}
 
-		CramFsInode parentInode = getChildInodeByName(directory.getName());
+		CramFsInode parentInode = fileToInodeMap.get(directory);
 		//Store current inode and size info in a counter.
 		int directoryLength = parentInode.getSize();
 
