@@ -1001,7 +1001,7 @@ macro PushEntireState()
 
 :BLT REL    is op=0x2D; REL
 {
-        local tmp = $(C) ^ $(Z);
+        local tmp = $(N) ^ $(V);
         if (tmp) goto REL;
 }
 
@@ -1340,7 +1340,7 @@ macro PushEntireState()
 
 :LBLT REL2    is PAGE2; op=0x2D; REL2
 {
-        local tmp = $(C) ^ $(Z);
+        local tmp = $(N) ^ $(V);
         if (tmp) goto REL2;
 }
 
