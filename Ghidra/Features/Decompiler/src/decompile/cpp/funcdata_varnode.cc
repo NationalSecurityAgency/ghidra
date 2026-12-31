@@ -505,11 +505,12 @@ Varnode *Funcdata::newExtendedConstant(int4 s,uint8 *val,PcodeOp *op)
 /// an exception is thrown.
 /// \param addr is the starting address of the range
 /// \param sz is the number of bytes in the range
-void Funcdata::adjustInputVarnodes(const Address &addr,int4 sz)
+bool Funcdata::adjustInputVarnodes(const Address &addr,int4 sz)
 
 {
   Address endaddr = addr + (sz-1);
   vector<Varnode *> inlist;
+  Varnode *existing = (Varnode *)0;
   VarnodeDefSet::const_iterator iter,enditer;
   iter = vbank.beginDef(Varnode::input,addr);
   enditer = vbank.endDef(Varnode::input,endaddr);
@@ -518,8 +519,14 @@ void Funcdata::adjustInputVarnodes(const Address &addr,int4 sz)
     ++iter;
     if (vn->getOffset() + (vn->getSize()-1) > endaddr.getOffset())
       throw LowlevelError("Cannot properly adjust input varnodes");
+    if ((vn->getAddr() == addr) && (vn->getSize() == sz)) {
+      existing = vn;
+      continue;
+    }
     inlist.push_back(vn);
   }
+  if (inlist.empty() && (existing != (Varnode *)0))
+    return false;
 
   for(uint4 i=0;i<inlist.size();++i) {
     Varnode *vn = inlist[i];
@@ -536,16 +543,20 @@ void Funcdata::adjustInputVarnodes(const Address &addr,int4 sz)
     deleteVarnode(vn); // Get rid of old input before creating new input
     inlist[i] = newvn;
   }
-  // Now that all the intersecting inputs have been pulled out, we can create the new input
-  Varnode *invn = newVarnode(sz,addr);
-  invn = setInputVarnode(invn);
-  // Treat full range as if it has already been heritaged
-  heritage.markRangeHeritaged(invn->getAddr(), invn->getSize());
+  // Now that all the intersecting inputs have been pulled out, reuse existing or create new input
+  Varnode *invn = existing;
+  if (invn == (Varnode *)0) {
+    invn = newVarnode(sz,addr);
+    invn = setInputVarnode(invn);
+    // Treat full range as if it has already been heritaged
+    heritage.markRangeHeritaged(invn->getAddr(), invn->getSize());
+  }
   // Now change all old inputs to be created as SUBPIECE from the new input
   for(uint4 i=0;i<inlist.size();++i) {
     PcodeOp *op = inlist[i]->getDef();
     opSetInput(op,invn,0);
   }
+  return true;
 }
 
 /// If the Varnode has descendants or is address forced, this method does nothing.

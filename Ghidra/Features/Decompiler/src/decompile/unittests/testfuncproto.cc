@@ -16,6 +16,7 @@
 #include "architecture.hh"
 #include "grammar.hh"
 #include "test.hh"
+#include "funcdata.hh"
 #include <iostream>
 
 namespace ghidra {
@@ -675,6 +676,32 @@ TEST(funcproto_recovermixedmeta)
   ASSERT(paramActive.getTrial(4).isUnref());
   ASSERT(!paramActive.getTrial(4).isUsed());
   ASSERT(register_used(paramActive.getTrial(5),"r10"))
+}
+
+
+TEST(adjust_input_varnodes_reuses_existing_container) {
+  FuncProtoTestEnvironment::build();
+  AddrSpace *ram = glb->getDefaultCodeSpace();
+  AddrSpace *reg = glb->getSpaceByName("register");
+  Address addr0(ram, 0x2000);
+  Funcdata fd("testfn", "testfn", glb->symboltab->getGlobalScope(), addr0, (FunctionSymbol *)0);
+  fd.setHighLevel();
+  BlockBasic *bb = const_cast<BlockGraph &>(fd.getBasicBlocks()).newBlockBasic(&fd);
+  Address reg0(reg, 0x0);
+  Address reg0_hi(reg, 0x4);
+  Varnode *part = fd.setInputVarnode(fd.newVarnode(4, reg0_hi));
+  PcodeOp *ret = fd.newOp(2, addr0);
+  fd.opSetOpcode(ret, CPUI_RETURN);
+  fd.opSetInput(ret, fd.newConstant(4, 0), 0);
+  fd.opSetInput(ret, part, 1);
+  fd.opInsertEnd(ret, bb);
+  ASSERT(fd.adjustInputVarnodes(reg0, 8));
+  ASSERT(ret->getIn(1)->getDef() != (PcodeOp *)0);
+  ASSERT(ret->getIn(1)->getDef()->code() == CPUI_SUBPIECE);
+  ASSERT(ret->getIn(1)->getDef()->getIn(0)->isInput());
+  ASSERT(ret->getIn(1)->getDef()->getIn(0)->getAddr() == reg0);
+  ASSERT(ret->getIn(1)->getDef()->getIn(0)->getSize() == 8);
+  ASSERT(!fd.adjustInputVarnodes(reg0, 8));
 }
 
 } // End namespace ghidra
