@@ -1032,6 +1032,7 @@ void Translate::setDefaultFloatFormats(void)
 
 {
   if (floatformats.empty()) {	// Default IEEE 754 float formats
+    floatformats.push_back(FloatFormat(2));
     floatformats.push_back(FloatFormat(4));
     floatformats.push_back(FloatFormat(8));
   }

@@ -1,0 +1,17 @@
+<decompilertest>
+<binaryimage arch="AARCH64:LE:64:v8A:default">
+<!-- Regression test for RuleLoadVarnode / RuleStoreVarnode guarding non-wrapping address space bounds -->
+  <bytechunk space="ram" offset="0x100000" readonly="true">
+    60008092010000f9000040f9c0035fd6
+  </bytechunk>
+  <symbol space="ram" offset="0x100000" name="ram_wrap_load_store"/>
+</binaryimage>
+<script>
+  <com>lo fu ram_wrap_load_store</com>
+  <com>decompile</com>
+  <com>print C</com>
+  <com>quit</com>
+</script>
+<stringmatch name="RamWrapLoadStore #1" min="1" max="1">ram_wrap_load_store</stringmatch>
+<stringmatch name="RamWrapLoadStore #2" min="0" max="0">Trying to construct memory range beyond end of address space</stringmatch>
+</decompilertest>

@@ -3858,7 +3858,13 @@ int4 RuleCollapseConstants::applyOp(PcodeOp *op,Funcdata &data)
   if (!op->isCollapsible()) return 0; // Expression must be collapsible
 
   bool markedInput = false;
-  Address newval = data.getArch()->getConstant(op->collapse(markedInput));
+  uintb resval;
+  try {
+    resval = op->collapse(markedInput);
+  } catch (LowlevelError &) {
+    return 0;
+  }
+  Address newval = data.getArch()->getConstant(resval);
 
   vn = data.newVarnode(op->getOut()->getSize(),newval); // Create new collapsed constant
   if (markedInput) {
@@ -4285,6 +4291,9 @@ int4 RuleLoadVarnode::applyOp(PcodeOp *op,Funcdata &data)
 
   size = op->getOut()->getSize();
   offoff = AddrSpace::addressToByte(offoff,baseoff->getWordSize());
+  offoff = baseoff->wrapOffset(offoff);
+  if (!Address(baseoff,offoff).isValidRange(size) && baseoff->isHeritaged() && !baseoff->allowsWrappedRange())
+    return 0;
   newvn = data.newVarnode(size,baseoff,offoff);
   data.opSetInput(op,newvn,0);
   data.opRemoveInput(op,1);
@@ -4326,7 +4335,10 @@ int4 RuleStoreVarnode::applyOp(PcodeOp *op,Funcdata &data)
 
   size = op->getIn(2)->getSize();
   offoff = AddrSpace::addressToByte(offoff,baseoff->getWordSize());
+  offoff = baseoff->wrapOffset(offoff);
   Address addr(baseoff,offoff);
+  if (!addr.isValidRange(size) && baseoff->isHeritaged() && !baseoff->allowsWrappedRange())
+    return 0;
   data.newVarnodeOut(size, addr,op);
   op->getOut()->setStackStore();	// Mark as originally coming from CPUI_STORE
   data.opRemoveInput(op,1);

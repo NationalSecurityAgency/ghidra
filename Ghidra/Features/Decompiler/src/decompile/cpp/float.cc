@@ -38,7 +38,16 @@ FloatFormat::FloatFormat(int4 sz)
 {
   size = sz;
 
-  if (size == 4) {
+  if (size == 2) {
+    signbit_pos = 15;
+    exp_pos = 10;
+    exp_size = 5;
+    frac_pos = 0;
+    frac_size = 10;
+    bias = 15;
+    jbitimplied = true;
+  }
+  else if (size == 4) {
     signbit_pos = 31;
     exp_pos = 23;
     exp_size = 8;
