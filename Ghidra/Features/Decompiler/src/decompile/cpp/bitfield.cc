@@ -1074,7 +1074,7 @@ bool BitFieldPullTransform::PullRecord::operator<(const PullRecord &op2) const
       return (readOp->getSeqNum() < op2.readOp->getSeqNum());
   }
   else if (readOp == (PcodeOp *)0)
-    return true;
+    return (op2.readOp != (PcodeOp *)0);
   else if (op2.readOp == (PcodeOp *)0)
     return false;
   return false;

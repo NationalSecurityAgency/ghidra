@@ -718,7 +718,7 @@ string FlowBlock::typeToName(FlowBlock::block_type bt)
 bool FlowBlock::compareFinalOrder(const FlowBlock *bl1,const FlowBlock *bl2)
 
 {
-  if (bl1->getIndex() == 0) return true; // Make sure the entry point comes first
+  if (bl1->getIndex() == 0) return (bl2->getIndex() != 0); // Make sure the entry point comes first
   if (bl2->getIndex() == 0) return false;
   PcodeOp *op1 = bl1->lastOp();
   PcodeOp *op2 = bl2->lastOp();
