@@ -32,40 +32,28 @@
 #la-fp-d.txt fmax.d mask=0x01090000	
 #0x01090000	0xffff8000	f0:5, f5:5, f10:5	['freg0_5_s0', 'freg5_5_s0', 'freg10_5_s0']
 :fmax.d  drD, drJ, drK          is op15_31=0x212 & drD & drJ & drK {
-	local jval = drJ;
-	local kval = drK;
-	local test = jval f>= kval;
-	drD = (zext(test) * jval) + (zext(!test) * kval);
+	drD = fmaxnum(drJ, drK);
 }
 
 
 #la-fp-d.txt fmin.d mask=0x010b0000	
 #0x010b0000	0xffff8000	f0:5, f5:5, f10:5	['freg0_5_s0', 'freg5_5_s0', 'freg10_5_s0']
 :fmin.d  drD, drJ, drK          is op15_31=0x216 & drD & drJ & drK {
-	local jval = drJ;
-	local kval = drK;
-	local test = jval f<= kval;
-	drD = (zext(test) * jval) + (zext(!test) * kval);
+	drD = fminnum(drJ, drK);
 }
 
 
 #la-fp-d.txt fmaxa.d mask=0x010d0000	
 #0x010d0000	0xffff8000	f0:5, f5:5, f10:5	['freg0_5_s0', 'freg5_5_s0', 'freg10_5_s0']
 :fmaxa.d  drD, drJ, drK         is op15_31=0x21a & drD & drJ & drK {
-	local jval = drJ;
-	local kval = drK;
-	local test = (abs(jval) f>= abs(kval));
-	drD = (zext(test) * jval) + (zext(!test) * kval);
+	drD = fmaxnummag(drJ, drK);
 }
 
 
 #la-fp-d.txt fmina.d mask=0x010f0000	
 #0x010f0000	0xffff8000	f0:5, f5:5, f10:5	['freg0_5_s0', 'freg5_5_s0', 'freg10_5_s0']
 :fmina.d  drD, drJ, drK         is op15_31=0x21e & drD & drJ & drK {
-	local jval = drJ;
-	local kval = drK;
-	local test = (abs(jval) f<= abs(kval));
-	drD = (zext(test) * jval) + (zext(!test) * kval);
+	drD = fminnummag(drJ, drK);
 }
 
 
@@ -295,9 +283,9 @@ dcond: dSNaN^"un"   is ccf=0x4 & dSNaN { DCMPR = nan(DCMP1) || nan(DCMP2); }
 dcond: dSNaN^"ult"  is ccf=0x5 & dSNaN { DCMPR = (nan(DCMP1) || nan(DCMP2)) || (DCMP1 f< DCMP2); }
 dcond: dSNaN^"ueq"  is ccf=0x6 & dSNaN { DCMPR = (nan(DCMP1) || nan(DCMP2)) || (DCMP1 f== DCMP2); }
 dcond: dSNaN^"ule"  is ccf=0x7 & dSNaN { DCMPR = (nan(DCMP1) || nan(DCMP2)) || (DCMP1 f<= DCMP2); }
-dcond: dSNaN^"ne"   is ccf=0x8 & dSNaN { DCMPR = DCMP1 f!= DCMP2; }
+dcond: dSNaN^"ne"   is ccf=0x8 & dSNaN { DCMPR = (DCMP1 f< DCMP2) || (DCMP1 f> DCMP2); }
 dcond: dSNaN^"or"   is ccf=0xa & dSNaN { DCMPR = !(nan(DCMP1) || nan(DCMP2)); }
-dcond: dSNaN^"une"  is ccf=0xc & dSNaN { DCMPR = (nan(DCMP1) || nan(DCMP2)) || (DCMP1 f!= DCMP2); }
+dcond: dSNaN^"une"  is ccf=0xc & dSNaN { DCMPR = DCMP1 f!= DCMP2; }
 
 #la-fp-d.txt fcmp.caf.d mask=0x0c200000	
 #0x0c200000	0xffff8018	c0:3, f5:5, f10:5	['fcc0_3_s0', 'freg5_5_s0', 'freg10_5_s0']

@@ -161,42 +161,34 @@ define pcodeop uncertain_fcsr;
 	frD = f- ((frJ f* frK) f- frA);
 }
 
+define pcodeop fmaxnum;
+define pcodeop fminnum;
+define pcodeop fmaxnummag;
+define pcodeop fminnummag;
 
 #la-fp-s.txt fmax.s mask=0x01088000	
 #0x01088000	0xffff8000	f0:5, f5:5, f10:5	['freg0_5_s0', 'freg5_5_s0', 'freg10_5_s0']
 :fmax.s  frD, frJ, frK               is op15_31=0x211 & frD & frJ & frK {
-	local jval = frJ;
-	local kval = frK;
-	local test = (jval f>= kval);
-	frD = (zext(test) * jval) + (zext(!test) * kval);
+	frD = fmaxnum(frJ, frK);
 }
 
 #la-fp-s.txt fmin.s mask=0x010a8000	
 #0x010a8000	0xffff8000	f0:5, f5:5, f10:5	['freg0_5_s0', 'freg5_5_s0', 'freg10_5_s0']
 :fmin.s  frD, frJ, frK               is op15_31=0x215 & frD & frJ & frK {
-	local jval = frJ;
-	local kval = frK;
-	local test = (jval f<= kval);
-	frD = (zext(test) * jval) + (zext(!test) * kval);
+	frD = fminnum(frJ, frK);
 }
 
 
 #la-fp-s.txt fmaxa.s mask=0x010c8000	
 #0x010c8000	0xffff8000	f0:5, f5:5, f10:5	['freg0_5_s0', 'freg5_5_s0', 'freg10_5_s0']
 :fmaxa.s  frD, frJ, frK              is op15_31=0x219 & frD & frJ & frK {
-	local jval = frJ;
-	local kval = frK;
-	local test = (abs(jval) f>= abs(kval));
-	frD = (zext(test) * jval) + (zext(!test) * kval);
+	frD = fmaxnummag(frJ, frK);
 }
 
 #la-fp-s.txt fmina.s mask=0x010e8000	
 #0x010e8000	0xffff8000	f0:5, f5:5, f10:5	['freg0_5_s0', 'freg5_5_s0', 'freg10_5_s0']
 :fmina.s  frD, frJ, frK              is op15_31=0x21d & frD & frJ & frK {
-	local jval = frJ;
-	local kval = frK;
-	local test = (abs(jval) f<= abs(kval));
-	frD = (zext(test) * jval) + (zext(!test) * kval);
+	frD = fminnummag(frJ, frK);
 }
 
 
@@ -425,9 +417,9 @@ fcond: SNaN^"un"   is ccf=0x4 & SNaN { FCMPR = nan(FCMP1) || nan(FCMP2); }
 fcond: SNaN^"ult"  is ccf=0x5 & SNaN { FCMPR = (nan(FCMP1) || nan(FCMP2)) || (FCMP1 f< FCMP2); }
 fcond: SNaN^"ueq"  is ccf=0x6 & SNaN { FCMPR = (nan(FCMP1) || nan(FCMP2)) || (FCMP1 f== FCMP2); }
 fcond: SNaN^"ule"  is ccf=0x7 & SNaN { FCMPR = (nan(FCMP1) || nan(FCMP2)) || (FCMP1 f<= FCMP2); }
-fcond: SNaN^"ne"   is ccf=0x8 & SNaN { FCMPR = FCMP1 f!= FCMP2; }
+fcond: SNaN^"ne"   is ccf=0x8 & SNaN { FCMPR = (FCMP1 f< FCMP2) || (FCMP1 f> FCMP2); }
 fcond: SNaN^"or"   is ccf=0xa & SNaN { FCMPR = !(nan(FCMP1) || nan(FCMP2)); }
-fcond: SNaN^"une"  is ccf=0xc & SNaN { FCMPR = (nan(FCMP1) || nan(FCMP2)) || (FCMP1 f!= FCMP2); }
+fcond: SNaN^"une"  is ccf=0xc & SNaN { FCMPR = FCMP1 f!= FCMP2; }
 
 #la-fp-s.txt fcmp.caf.s mask=0x0c100000	
 #0x0c100000	0xffff8018	c0:3, f5:5, f10:5	['fcc0_3_s0', 'freg5_5_s0', 'freg10_5_s0']
