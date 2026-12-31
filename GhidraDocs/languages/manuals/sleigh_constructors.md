@@ -139,6 +139,17 @@ situations, where the first part of the mnemonic, rather than perhaps a later pa
 considered as an operand. An initial ‘^’ character can also facilitate certain recursive
 constructions.
 
+```
+:^instruction is               ...
+```
+
+In the example above, the ‘^’ character is prepended to the reserved *instruction* identifier to
+create a “pure recursive” constructor. Constructors of this form are often employed to perform
+generic actions for multiple instructions (such as handling instruction prefixes). These
+constructors must be designed with care, as infinite recursion is possible with improper
+constraints (see [Section 7.4.1, “Constraints”](#741-constraints) and [Section 6.4, “Context
+Variables”](sleigh_tokens.md#64-context-variables)).
+
 ## 7.4. The Bit Pattern Section
 
 Syntactically, this section comes between the keyword **is** and the delimiter for the following
