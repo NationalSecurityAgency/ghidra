@@ -123,6 +123,10 @@ public class LinkedByteBuffer {
 		 * @throws DecoderException is the end of stream is reached
 		 */
 		public String getNextString(int numBytes) throws DecoderException {
+			if (numBytes > maxCount) {
+				throw new DecoderException("Encoded string length (" + numBytes +
+					") exceeds maximum buffer size of " + maxCount + " bytes");
+			}
 			int curLen = length - current;
 			if (curLen >= numBytes) {
 				String res = new String(array, current, numBytes, StandardCharsets.UTF_8);
