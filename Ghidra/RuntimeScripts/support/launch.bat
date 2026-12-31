@@ -62,8 +62,8 @@ if not "%SUPPORT_DIR:!=%"=="%SUPPORT_DIR%" (
 	goto exit1
 )
 
-:: Delay the expansion of our loop items below since the value is being updated as the loop works
-setlocal enabledelayedexpansion
+:: Preserve literal exclamation marks in arguments.
+setlocal disabledelayedexpansion
 
 set VMARGS_FROM_CALLER=
 set VMARGS_FROM_LAUNCH_BAT=
@@ -75,26 +75,31 @@ set VMARGS_FROM_LAUNCH_PROPS=
 set ARGS=
 set /A INDEX=0
 :shift_loop
-SET ARG=%1
-IF DEFINED ARG (
-    set /A INDEX+=1
-    if "!INDEX!"=="1" ( set MODE=%~1
-    ) else if "!INDEX!"=="2" ( if "%~1" == "jre" (set JAVA_TYPE_ARG=-java_home) else (set JAVA_TYPE_ARG=-jdk_home)
-    ) else if "!INDEX!"=="3" ( set APPNAME=%~1
-    ) else if "!INDEX!"=="4" ( set MAXMEM=%~1
-    ) else if "!INDEX!"=="5" ( if not "%~1"=="" set VMARGS_FROM_CALLER=%~1
-    ) else if "!INDEX!"=="6" ( set CLASSNAME=%~1
-    ) else set ARGS=!ARGS! "%~1"
-    
-    SHIFT
-    GOTO shift_loop
-)
+set "ARG=%~1"
+if defined ARG goto parse_arg
+:: Only check the raw token when it is empty or missing; "" still counts as an argument.
+if [%1]==[] goto args_done
 
+:parse_arg
+set /A INDEX+=1
+if "%INDEX%" == "1" set "MODE=%ARG%"
+if "%INDEX%" == "2" if "%ARG%" == "jre" (set JAVA_TYPE_ARG=-java_home) else (set JAVA_TYPE_ARG=-jdk_home)
+if "%INDEX%" == "3" set "APPNAME=%ARG%"
+if "%INDEX%" == "4" set "MAXMEM=%ARG%"
+if "%INDEX%" == "5" set "VMARGS_FROM_CALLER=%ARG%"
+if "%INDEX%" == "6" set "CLASSNAME=%ARG%"
+if %INDEX% gtr 6 set ARGS=%ARGS% "%ARG%"
+shift
+goto shift_loop
+
+:args_done
 if not "%CLASSNAME%" == "" (goto continue1)
 echo ERROR: Incorrect launch usage - missing argument^(s^)
 goto showUsage
 
 :continue1
+
+setlocal enabledelayedexpansion
 
 ::
 :: Production Environment
@@ -226,11 +231,11 @@ exit /B 1
 
 :continue4
 
-set CMD_ARGS=%FORCE_JAVA_VERSION% %JAVA_USER_HOME_DIR_OVERRIDE% %VMARGS_FROM_LAUNCH_PROPS% %VMARGS_FROM_LAUNCH_BAT% %VMARGS_FROM_CALLER% -cp "%CPATH%" ghidra.Ghidra %CLASSNAME% %ARGS%
+set CMD_ARGS=%FORCE_JAVA_VERSION% %JAVA_USER_HOME_DIR_OVERRIDE% %VMARGS_FROM_LAUNCH_PROPS% %VMARGS_FROM_LAUNCH_BAT% !VMARGS_FROM_CALLER! -cp "%CPATH%" ghidra.Ghidra !CLASSNAME! !ARGS!
 
 if "%BACKGROUND%"=="y" (
 	set JAVA_CMD=!JAVA_CMD!w
-	start "%APPNAME%" /B "!JAVA_CMD!" %CMD_ARGS%
+	start "!APPNAME!" /B "!JAVA_CMD!" !CMD_ARGS!
 	
 	REM If our process dies immediately, output something so the user knows to run in debug mode.
 	REM Otherwise they'll never see any error output from background mode.
@@ -243,7 +248,7 @@ if "%BACKGROUND%"=="y" (
 		echo Exited with error.  Run in foreground ^(fg^) mode for more details.
 	)
 ) else (
-	"%JAVA_CMD%" %CMD_ARGS%
+	"%JAVA_CMD%" !CMD_ARGS!
 )
 
 :exit1
