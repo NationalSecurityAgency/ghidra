@@ -127,6 +127,15 @@ public class UnixAoutLoader extends AbstractProgramWrapperLoader {
 				}
 			}
 		}
+		else {
+			try {
+				Language language = loadSpec.getLanguageCompilerSpec().getLanguage();
+				baseAddr = language.getDefaultSpace().getAddress(0);
+			}
+			catch (LanguageNotFoundException e) {
+				// leave it unset, validateOptions() will reject it
+			}
+		}
 
 		List<Option> list = new ArrayList<Option>();
 		list.add(Option.newAddress(OPTION_NAME_BASE_ADDR)
