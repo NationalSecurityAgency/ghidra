@@ -199,7 +199,16 @@ public abstract class LookAndFeelManager {
 
 	protected void updateComponentUis() {
 		for (Window window : Window.getWindows()) {
-			SwingUtilities.updateComponentTreeUI(window);
+			try {
+				SwingUtilities.updateComponentTreeUI(window);
+			}
+			catch (RuntimeException e) {
+				// Don't let one window stop the theme change. The Help window, even when closed,
+				// can fail here while its page is loading in the background.
+				// Swing then throws various unchecked exceptions (e.g., NullPointerException,
+				// ArrayIndexOutOfBoundsException), so catch their common base type.
+				Msg.error(this, "Error updating the UI of window: " + window.getName(), e);
+			}
 		}
 	}
 
