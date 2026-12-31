@@ -57,6 +57,7 @@ public record IntInIntHandler(JvmLocal<TInt, IntJitType> local, IntJitType type,
 				.emit(Op::iload, local.local())
 				.emit(Op::ldc__i, bitShift())
 				.emit(Op::iushr)
+				.emit(Opnd::convertIntToInt, IntJitType.I4, this.type, ext)
 				.emit(Opnd::convert, this.type, type, ext);
 	}
 

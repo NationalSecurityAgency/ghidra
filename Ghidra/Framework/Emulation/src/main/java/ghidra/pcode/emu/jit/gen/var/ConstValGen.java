@@ -55,9 +55,11 @@ public enum ConstValGen implements ValGen<JitConstVal> {
 		return switch (type) {
 			case IntJitType t -> em
 					.emit(Op::ldc__i, v.value().intValue())
+					.emit(Opnd::convertIntToInt, IntJitType.I4, t, ext)
 					.emit(ValGen::castBack, type, t);
 			case LongJitType t -> em
 					.emit(Op::ldc__l, v.value().longValue())
+					.emit(Opnd::convert, LongJitType.I8, t, ext)
 					.emit(ValGen::castBack, type, t);
 			case FloatJitType t -> em
 					.emit(Op::ldc__f, Float.intBitsToFloat(v.value().intValue()))
