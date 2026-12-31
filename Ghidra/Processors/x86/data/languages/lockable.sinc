@@ -8,8 +8,10 @@
 { 
     build lockx; 
     build m8;
-    addCarryFlags(m8, imm8:1); 
-    resultflags(m8);
+    local temp:1 = m8;
+    addCarryFlags(temp, imm8:1); 
+    m8 = temp;
+    resultflags(temp);
     build unlock;
 }
 
@@ -17,8 +19,10 @@
 {    
     build lockx;
     build m16;
-    addCarryFlags(m16, imm16:2);
-    resultflags(m16);
+    local temp:2 = m16;
+    addCarryFlags(temp, imm16:2);
+    m16 = temp;
+    resultflags(temp);
     build unlock; 
 }
 
@@ -26,8 +30,10 @@
 {    
     build lockx;
     build m32;
-    addCarryFlags(m32, imm32:4);
-    resultflags(m32);
+    local temp:4 = m32;
+    addCarryFlags(temp, imm32:4);
+    m32 = temp;
+    resultflags(temp);
     build unlock; 
 }
 
@@ -36,8 +42,10 @@
 {    
     build lockx;
     build m64;
-    addCarryFlags(m64,simm32);
-    resultflags(m64);
+    local temp:8 = m64;
+    addCarryFlags(temp,simm32);
+    m64 = temp;
+    resultflags(temp);
     build unlock; 
 }
 @endif
@@ -46,8 +54,10 @@
 {
     build lockx; 
     build m16;
-    addCarryFlags(m16,simm8_16);
-    resultflags(m16);
+    local temp:2 = m16;
+    addCarryFlags(temp,simm8_16);
+    m16 = temp;
+    resultflags(temp);
     build unlock; 
 }
 
@@ -55,8 +65,10 @@
 {
     build lockx;
     build m32;
-    addCarryFlags(m32,simm8_32);
-    resultflags(m32);
+    local temp:4 = m32;
+    addCarryFlags(temp,simm8_32);
+    m32 = temp;
+    resultflags(temp);
     build unlock; 
 }
 
@@ -65,8 +77,10 @@
 {
     build lockx;
     build m64;
-    addCarryFlags(m64,simm8_64);
-    resultflags(m64);
+    local temp:8 = m64;
+    addCarryFlags(temp,simm8_64);
+    m64 = temp;
+    resultflags(temp);
     build unlock; 
 }
 @endif
@@ -75,8 +89,10 @@
 {
     build lockx;
     build m8;
-    addCarryFlags(m8, Reg8);
-    resultflags(m8);
+    local temp:1 = m8;
+    addCarryFlags(temp, Reg8);
+    m8 = temp;
+    resultflags(temp);
     build unlock;
 }
 
@@ -84,8 +100,10 @@
 {
     build lockx;
     build m16;
-    addCarryFlags(m16, Reg16);
-    resultflags(m16);
+    local temp:2 = m16;
+    addCarryFlags(temp, Reg16);
+    m16 = temp;
+    resultflags(temp);
     build unlock;
 }
 
@@ -93,8 +111,10 @@
 {
     build lockx;
     build m32;
-    addCarryFlags(m32, Reg32);
-    resultflags(m32);
+    local temp:4 = m32;
+    addCarryFlags(temp, Reg32);
+    m32 = temp;
+    resultflags(temp);
     build unlock;
 }
 
@@ -103,8 +123,10 @@
 {
     build lockx;
     build m64;
-    addCarryFlags(m64, Reg64);
-    resultflags(m64);
+    local temp:8 = m64;
+    addCarryFlags(temp, Reg64);
+    m64 = temp;
+    resultflags(temp);
     build unlock;
 }
 @endif
@@ -113,9 +135,11 @@
 {
     build lockx;
     build m8;
-    addflags(m8,imm8);
-    m8 = m8 + imm8;
-    resultflags(m8);
+    local temp:1 = m8;
+    addflags(temp,imm8);
+    temp = temp + imm8;
+    m8 = temp;
+    resultflags(temp);
     build unlock;
 }
 
@@ -123,9 +147,11 @@
 {
     build lockx;
     build m16;
-    addflags(m16,imm16);
-    m16 = m16 + imm16;
-    resultflags(m16);
+    local temp:2 = m16;
+    addflags(temp,imm16);
+    temp = temp + imm16;
+    m16 = temp;
+    resultflags(temp);
     build unlock;
 }
 
@@ -133,9 +159,11 @@
 {
     build lockx;
     build m32;
-    addflags(m32,imm32);
-    m32 = m32 + imm32;
-    resultflags(m32);
+    local temp:4 = m32;
+    addflags(temp,imm32);
+    temp = temp + imm32;
+    m32 = temp;
+    resultflags(temp);
     build unlock;
 }
 
@@ -144,9 +172,11 @@
 {
     build lockx;
     build m64;
-    addflags(m64,simm32);
-    m64 = m64 + simm32;
-    resultflags(m64);
+    local temp:8 = m64;
+    addflags(temp,simm32);
+    temp = temp + simm32;
+    m64 = temp;
+    resultflags(temp);
     build unlock;
 }
 @endif
@@ -155,9 +185,11 @@
 {
     build lockx;
     build m16;
-    addflags(m16,simm8_16);
-    m16 =  m16 + simm8_16;
-    resultflags(m16);
+    local temp:2 = m16;
+    addflags(temp,simm8_16);
+    temp =  temp + simm8_16;
+    m16 = temp;
+    resultflags(temp);
     build unlock;
 }
 
@@ -165,9 +197,11 @@
 {
     build lockx;
     build m32;
-    addflags(m32,simm8_32);
-    m32 = m32 + simm8_32;
-    resultflags(m32);
+    local temp:4 = m32;
+    addflags(temp,simm8_32);
+    temp = temp + simm8_32;
+    m32 = temp;
+    resultflags(temp);
     build unlock;
 }
 
@@ -176,9 +210,11 @@
 {
     build lockx;
     build m64;
-    addflags(m64,simm8_64);
-    m64 = m64 + simm8_64;
-    resultflags(m64);
+    local temp:8 = m64;
+    addflags(temp,simm8_64);
+    temp = temp + simm8_64;
+    m64 = temp;
+    resultflags(temp);
     build unlock;
 }
 @endif
@@ -187,9 +223,11 @@
 {
     build lockx;
     build m8;
-    addflags(m8,Reg8);
-    m8 = m8 + Reg8;
-    resultflags(m8);
+    local temp:1 = m8;
+    addflags(temp,Reg8);
+    temp = temp + Reg8;
+    m8 = temp;
+    resultflags(temp);
     build unlock;
 }
 
@@ -197,9 +235,11 @@
 {
     build lockx;
     build m16;
-    addflags(m16,Reg16);
-    m16 =  m16 + Reg16;
-    resultflags(m16);
+    local temp:2 = m16;
+    addflags(temp,Reg16);
+    temp =  temp + Reg16;
+    m16 = temp;
+    resultflags(temp);
     build unlock;
 }
 
@@ -207,9 +247,11 @@
 {
     build lockx;
     build m32;
-    addflags(m32,Reg32);
-    m32 =  m32 + Reg32;
-    resultflags(m32);
+    local temp:4 = m32;
+    addflags(temp,Reg32);
+    temp =  temp + Reg32;
+    m32 = temp;
+    resultflags(temp);
     build unlock;
 }
 
@@ -218,9 +260,11 @@
 {
     build lockx;
     build m64;
-    addflags(m64,Reg64);
-    m64 =  m64 + Reg64;
-    resultflags(m64);
+    local temp:8 = m64;
+    addflags(temp,Reg64);
+    temp =  temp + Reg64;
+    m64 = temp;
+    resultflags(temp);
     build unlock;
 }
 @endif
@@ -229,9 +273,11 @@
 {
     build lockx;
     build m8;
+    local temp:1 = m8;
     logicalflags();
-    m8 = m8 & imm8;
-    resultflags(m8);
+    temp = temp & imm8;
+    m8 = temp;
+    resultflags(temp);
     build unlock;
 }
 
@@ -239,9 +285,11 @@
 {
     build lockx;
     build m16;
+    local temp:2 = m16;
     logicalflags();
-    m16 =  m16 & imm16;
-    resultflags(m16);
+    temp =  temp & imm16;
+    m16 = temp;
+    resultflags(temp);
     build unlock;
 }
 
@@ -249,9 +297,11 @@
 {
     build lockx;
     build m32;
+    local temp:4 = m32;
     logicalflags();
-    m32 =  m32 & imm32;
-    resultflags(m32);
+    temp =  temp & imm32;
+    m32 = temp;
+    resultflags(temp);
     build unlock;
 }
 
@@ -260,9 +310,11 @@
 {
     build lockx;
     build m64;
+    local temp:8 = m64;
     logicalflags();
-    m64 =  m64 & simm32;
-    resultflags(m64);
+    temp =  temp & simm32;
+    m64 = temp;
+    resultflags(temp);
     build unlock;
 }
 @endif
@@ -271,9 +323,11 @@
 {
     build lockx;
     build m16;
+    local temp:2 = m16;
     logicalflags();
-    m16 =  m16 & usimm8_16;
-    resultflags(m16);
+    temp =  temp & usimm8_16;
+    m16 = temp;
+    resultflags(temp);
     build unlock;
 }
 
@@ -281,9 +335,11 @@
 {
     build lockx;
     build m32;
+    local temp:4 = m32;
     logicalflags();
-    m32 =  m32 & usimm8_32;
-    resultflags(m32);
+    temp =  temp & usimm8_32;
+    m32 = temp;
+    resultflags(temp);
     build unlock; 
 }
 
@@ -292,9 +348,11 @@
 {
     build lockx;
     build m64;
+    local temp:8 = m64;
     logicalflags();
-    m64 =  m64 & usimm8_64;
-    resultflags(m64);
+    temp =  temp & usimm8_64;
+    m64 = temp;
+    resultflags(temp);
     build unlock; 
 }
 @endif
@@ -303,9 +361,11 @@
 {
     build lockx;
     build m8;
+    local temp:1 = m8;
     logicalflags();
-    m8 = m8 & Reg8;
-    resultflags(m8);
+    temp = temp & Reg8;
+    m8 = temp;
+    resultflags(temp);
     build unlock; 
 }
 
@@ -313,9 +373,11 @@
 {
     build lockx;
     build m16;
+    local temp:2 = m16;
     logicalflags();
-    m16 =  m16 & Reg16;
-    resultflags(m16);
+    temp =  temp & Reg16;
+    m16 = temp;
+    resultflags(temp);
     build unlock; 
 }
 
@@ -323,9 +385,11 @@
 {
     build lockx;
     build m32;
+    local temp:4 = m32;
     logicalflags();
-    m32 =  m32 & Reg32;
-    resultflags(m32);
+    temp =  temp & Reg32;
+    m32 = temp;
+    resultflags(temp);
     build unlock; 
 }
 
@@ -334,9 +398,11 @@
 {
     build lockx;
     build m64;
+    local temp:8 = m64;
     logicalflags();
-    m64 =  m64 & Reg64;
-    resultflags(m64);
+    temp =  temp & Reg64;
+    m64 = temp;
+    resultflags(temp);
     build unlock; 
 }
 @endif
@@ -347,8 +413,9 @@
     build Mem;
     local ptr = Mem + (sext(Reg16) s>> 3);
     local bit=Reg16&7;
-    local val = (*:1 ptr >> bit) & 1;
-    *:1 ptr= *:1 ptr ^(1<<bit);
+    local temp:1 = *:1 ptr;
+    local val = (temp >> bit) & 1;
+    *:1 ptr = temp ^(1<<bit);
     CF=(val!=0);
     build unlock; 
 }
@@ -363,8 +430,9 @@
     local ptr = Mem + (Reg32 s>> 3);
 @endif
     local bit=Reg32&7;
-    local val = (*:1 ptr >> bit) & 1;
-    *:1 ptr = *:1 ptr ^ (1<<bit);
+    local temp:1 = *:1 ptr;
+    local val = (temp >> bit) & 1;
+    *:1 ptr = temp ^ (1<<bit);
     CF = (val != 0);
     build unlock;
 }
@@ -376,8 +444,9 @@
     build Mem;
     local ptr = Mem + (Reg64 s>> 3);
     local bit=Reg64&7;
-    local val = (*:1 ptr >> bit) & 1;
-    *:1 ptr = *:1 ptr ^ (1<<bit);
+    local temp:1 = *:1 ptr;
+    local val = (temp >> bit) & 1;
+    *:1 ptr = temp ^ (1<<bit);
     CF = (val != 0);
     build unlock; 
 }
@@ -387,9 +456,10 @@
 {
     build lockx;
     build m16;
+    local temp:2 = m16;
     local bit=imm8&0xf;
-    local val=(m16>>bit)&1;
-    m16=m16^(1<<bit);
+    local val=(temp>>bit)&1;
+    m16=temp^(1<<bit);
     CF=(val!=0);
     build unlock; 
 }
@@ -398,10 +468,11 @@
 {
     build lockx;
     build m32;
+    local temp:4 = m32;
     local bit=imm8&0x1f;
-    local val=(m32>>bit)&1;
+    local val=(temp>>bit)&1;
     CF=(val!=0);
-    m32=m32^(1<<bit);
+    m32=temp^(1<<bit);
     build unlock; 
 }
 
@@ -410,9 +481,10 @@
 {
     build lockx;
     build m64;
+    local temp:8 = m64;
     local bit=imm8&0x3f;
-    local val=(m64>>bit)&1;
-    m64=m64^(1<<bit);
+    local val=(temp>>bit)&1;
+    m64=temp^(1<<bit);
     CF=(val!=0);
     build unlock; 
 }
@@ -424,8 +496,9 @@
     build Mem;
     local ptr = Mem + (sext(Reg16) s>> 3);
     local bit=Reg16&7;
-    local val=(*:1 ptr >> bit) & 1;
-    *:1 ptr = *:1 ptr & ~(1<<bit);
+    local temp:1 = *:1 ptr;
+    local val=(temp >> bit) & 1;
+    *:1 ptr = temp & ~(1<<bit);
     CF = (val!=0);
     build unlock; 
 }
@@ -440,8 +513,9 @@
     local ptr = Mem + (Reg32 s>> 3);
 @endif
     local bit = Reg32 & 7;
-    local val = (*:1 ptr >> bit) & 1;
-    *:1 ptr = *:1 ptr & ~(1<<bit);
+    local temp:1 = *:1 ptr;
+    local val = (temp >> bit) & 1;
+    *:1 ptr = temp & ~(1<<bit);
     CF = (val!=0);
     build unlock;
 }
@@ -453,8 +527,9 @@
     build Mem;
     local ptr = Mem + (Reg64 s>> 3);
     local bit = Reg64 & 7;
-    local val = (*:1 ptr >> bit) & 1;
-    *:1 ptr = *:1 ptr & ~(1<<bit);
+    local temp:1 = *:1 ptr;
+    local val = (temp >> bit) & 1;
+    *:1 ptr = temp & ~(1<<bit);
     CF = (val!=0);
     build unlock; 
 }
@@ -464,9 +539,10 @@
 {
     build lockx;
     build m16;
+    local temp:2 = m16;
     local bit=imm8&0xf;
-    local val=(m16>>bit)&1;
-    m16=m16 & ~(1<<bit);
+    local val=(temp>>bit)&1;
+    m16=temp & ~(1<<bit);
     CF=(val!=0);
     build unlock; 
 }
@@ -475,10 +551,11 @@
 {
     build lockx;
     build m32;
+    local temp:4 = m32;
     local bit=imm8&0x1f;
-    local val=(m32>>bit)&1;
+    local val=(temp>>bit)&1;
     CF=(val!=0);
-    m32=m32 & ~(1<<bit);
+    m32=temp & ~(1<<bit);
     build unlock; 
 }
 
@@ -487,9 +564,10 @@
 {
     build lockx;
     build m64;
+    local temp:8 = m64;
     local bit=imm8&0x3f;
-    local val=(m64>>bit)&1;
-    m64=m64 & ~(1<<bit);
+    local val=(temp>>bit)&1;
+    m64=temp & ~(1<<bit);
     CF=(val!=0);
     build unlock; 
 }
@@ -501,8 +579,9 @@
     build Mem;
     local ptr = Mem + (sext(Reg16) s>> 3);
     local bit = Reg16&7;
-    local val = (*:1 ptr >> bit) & 1;
-    *:1 ptr = *:1 ptr | (1<<bit);
+    local temp:1 = *:1 ptr;
+    local val = (temp >> bit) & 1;
+    *:1 ptr = temp | (1<<bit);
     CF = (val != 0);
     build unlock; 
 }
@@ -517,8 +596,9 @@
     local ptr = Mem + (Reg32 s>>3);
 @endif
     local bit = Reg32 & 7;
-    local val = (*:1 ptr >> bit) & 1;
-    *:1 ptr = *:1 ptr | (1<<bit);
+    local temp:1 = *:1 ptr;
+    local val = (temp >> bit) & 1;
+    *:1 ptr = temp | (1<<bit);
     CF = (val != 0);
     build unlock;
 }
@@ -530,8 +610,9 @@
     build Mem;
     local ptr = Mem + (Reg64 s>>3);
     local bit = Reg64 & 7;
-    local val = (*:1 ptr >> bit) & 1;
-    *:1 ptr = *:1 ptr | (1<<bit);
+    local temp:1 = *:1 ptr;
+    local val = (temp >> bit) & 1;
+    *:1 ptr = temp | (1<<bit);
     CF = (val != 0);
     build unlock; 
 }
@@ -541,9 +622,10 @@
 {
     build lockx;
     build m16;
+    local temp:2 = m16;
     local bit=imm8&0xf;
-    local val=(m16>>bit)&1;
-    m16=m16 | (1<<bit);
+    local val=(temp>>bit)&1;
+    m16=temp | (1<<bit);
     CF=(val!=0);
     build unlock; 
 }
@@ -552,10 +634,11 @@
 {
     build lockx;
     build m32;
+    local temp:4 = m32;
     local bit=imm8&0x1f;
-    local val=(m32>>bit)&1;
+    local val=(temp>>bit)&1;
     CF=(val!=0);
-    m32=m32 | (1<<bit);
+    m32=temp | (1<<bit);
     build unlock; 
 }
 
@@ -564,9 +647,10 @@
 {
     build lockx;
     build m64;
+    local temp:8 = m64;
     local bit=imm8&0x3f;
-    local val=(m64>>bit)&1;
-    m64=m64 | (1<<bit);
+    local val=(temp>>bit)&1;
+    m64=temp | (1<<bit);
     CF=(val!=0);
     build unlock; 
 }
@@ -680,9 +764,11 @@
 {
     build lockx;
     build m8;
-    OF = sborrow(m8,1);
-    m8 =  m8 - 1;
-    resultflags(m8);
+    local temp:1 = m8;
+    OF = sborrow(temp,1);
+    temp =  temp - 1;
+    m8 = temp;
+    resultflags(temp);
     build unlock; 
 }
 
@@ -690,9 +776,11 @@
 {
     build lockx;
     build m16;
-    OF = sborrow(m16,1);
-    m16 = m16 - 1;
-    resultflags(m16);
+    local temp:2 = m16;
+    OF = sborrow(temp,1);
+    temp = temp - 1;
+    m16 = temp;
+    resultflags(temp);
     build unlock; 
 }
 
@@ -700,9 +788,11 @@
 {
     build lockx;
     build m32;
-    OF = sborrow(m32,1);
-    m32 = m32 - 1;
-    resultflags(m32);
+    local temp:4 = m32;
+    OF = sborrow(temp,1);
+    temp = temp - 1;
+    m32 = temp;
+    resultflags(temp);
     build unlock; 
 }
 
@@ -711,9 +801,11 @@
 {
     build lockx;
     build m64;
-    OF = sborrow(m64,1);
-    m64 = m64 - 1;
-    resultflags(m64);
+    local temp:8 = m64;
+    OF = sborrow(temp,1);
+    temp = temp - 1;
+    m64 = temp;
+    resultflags(temp);
     build unlock; 
 }
 @endif
@@ -722,9 +814,11 @@
 {
     build lockx;
     build m8;
-    OF = scarry(m8,1);
-    m8 =  m8 + 1;
-    resultflags( m8);
+    local temp:1 = m8;
+    OF = scarry(temp,1);
+    temp =  temp + 1;
+    m8 = temp;
+    resultflags( temp);
     build unlock; 
 }
 
@@ -732,9 +826,11 @@
 {
     build lockx;
     build m16;
-    OF = scarry(m16,1);
-    m16 = m16 + 1;
-    resultflags(m16);
+    local temp:2 = m16;
+    OF = scarry(temp,1);
+    temp = temp + 1;
+    m16 = temp;
+    resultflags(temp);
     build unlock; 
 }
 
@@ -742,9 +838,11 @@
 {
     build lockx;
     build m32;
-    OF = scarry(m32,1);
-    m32 = m32 + 1;
-    resultflags(m32);
+    local temp:4 = m32;
+    OF = scarry(temp,1);
+    temp = temp + 1;
+    m32 = temp;
+    resultflags(temp);
     build unlock; 
 }
 
@@ -753,9 +851,11 @@
 {
     build lockx;
     build m64;
-    OF = scarry(m64,1);
-    m64 = m64 + 1;
-    resultflags(m64);
+    local temp:8 = m64;
+    OF = scarry(temp,1);
+    temp = temp + 1;
+    m64 = temp;
+    resultflags(temp);
     build unlock; 
 }
 @endif
@@ -764,9 +864,11 @@
 {
     build lockx;
     build m8;
-    negflags(m8);
-    m8 =  -m8;
-    resultflags(m8);
+    local temp:1 = m8;
+    negflags(temp);
+    temp =  -temp;
+    m8 = temp;
+    resultflags(temp);
     build unlock; 
 }
 
@@ -774,9 +876,11 @@
 {
     build lockx;
     build m16;
-    negflags(m16);
-    m16 = -m16;
-    resultflags(m16);
+    local temp:2 = m16;
+    negflags(temp);
+    temp = -temp;
+    m16 = temp;
+    resultflags(temp);
     build unlock; 
 }
 
@@ -784,9 +888,11 @@
 {
     build lockx;
     build m32;
-    negflags(m32);
-    m32 = -m32;
-    resultflags(m32);
+    local temp:4 = m32;
+    negflags(temp);
+    temp = -temp;
+    m32 = temp;
+    resultflags(temp);
     build unlock; 
 }
 
@@ -795,9 +901,11 @@
 {
     build lockx;
     build m64;
-    negflags(m64);
-    m64 = -m64;
-    resultflags(m64);
+    local temp:8 = m64;
+    negflags(temp);
+    temp = -temp;
+    m64 = temp;
+    resultflags(temp);
     build unlock; 
 }
 @endif
@@ -840,9 +948,11 @@
 {
     build lockx;
     build m8;
+    local temp:1 = m8;
     logicalflags();
-    m8 = m8 | imm8;
-    resultflags(m8);
+    temp = temp | imm8;
+    m8 = temp;
+    resultflags(temp);
     build unlock; 
 }
 
@@ -850,9 +960,11 @@
 {
     build lockx;
     build m16;
+    local temp:2 = m16;
     logicalflags();
-    m16 = m16 | imm16;
-    resultflags(m16);
+    temp = temp | imm16;
+    m16 = temp;
+    resultflags(temp);
     build unlock; 
 }
 
@@ -860,9 +972,11 @@
 {
     build lockx;
     build m32;
+    local temp:4 = m32;
     logicalflags();
-    m32 = m32 | imm32;
-    resultflags(m32);
+    temp = temp | imm32;
+    m32 = temp;
+    resultflags(temp);
     build unlock; 
 }
 
@@ -871,10 +985,11 @@
 {
     build lockx;
     build m64;
+    local temp:8 = m64;
     logicalflags();
-    tmp:8 = m64;
-    m64 = tmp | simm32;
-    resultflags(m64);
+    temp = temp | simm32;
+    m64 = temp;
+    resultflags(temp);
     build unlock; 
 }
 @endif
@@ -883,9 +998,11 @@
 {
     build lockx;
     build m16;
+    local temp:2 = m16;
     logicalflags();
-    m16 = m16 | usimm8_16;
-    resultflags(m16);
+    temp = temp | usimm8_16;
+    m16 = temp;
+    resultflags(temp);
     build unlock; 
 }
 
@@ -893,9 +1010,11 @@
 {
     build lockx;
     build m32;
+    local temp:4 = m32;
     logicalflags();
-    m32 = m32 | usimm8_32;
-    resultflags(m32);
+    temp = temp | usimm8_32;
+    m32 = temp;
+    resultflags(temp);
     build unlock; 
 }
 
@@ -904,9 +1023,11 @@
 {
     build lockx;
     build m64;
+    local temp:8 = m64;
     logicalflags();
-    m64 = m64 | usimm8_64;
-    resultflags(m64);
+    temp = temp | usimm8_64;
+    m64 = temp;
+    resultflags(temp);
     build unlock; 
 }
 @endif
@@ -915,9 +1036,11 @@
 {
     build lockx;
     build m8;
+    local temp:1 = m8;
     logicalflags();
-    m8 = m8 | Reg8;
-    resultflags(m8);
+    temp = temp | Reg8;
+    m8 = temp;
+    resultflags(temp);
     build unlock; 
 }
 
@@ -925,9 +1048,11 @@
 {
     build lockx;
     build m16;
+    local temp:2 = m16;
     logicalflags();
-    m16 =  m16 | Reg16;
-    resultflags(m16);
+    temp =  temp | Reg16;
+    m16 = temp;
+    resultflags(temp);
     build unlock; 
 }
 
@@ -935,9 +1060,11 @@
 {
     build lockx;
     build m32;
+    local temp:4 = m32;
     logicalflags();
-    m32 =  m32 | Reg32;
-    resultflags(m32);
+    temp =  temp | Reg32;
+    m32 = temp;
+    resultflags(temp);
     build unlock; 
 }
 
@@ -946,9 +1073,11 @@
 {
     build lockx;
     build m64;
+    local temp:8 = m64;
     logicalflags();
-    m64 =  m64 | Reg64;
-    resultflags(m64);
+    temp =  temp | Reg64;
+    m64 = temp;
+    resultflags(temp);
     build unlock; 
 }
 @endif
@@ -957,8 +1086,10 @@
 {
     build lockx;
     build m8;
-    subCarryFlags(m8, imm8);
-    resultflags(m8);
+    local temp:1 = m8;
+    subCarryFlags(temp, imm8);
+    m8 = temp;
+    resultflags(temp);
     build unlock; 
 }
 
@@ -966,8 +1097,10 @@
 {
     build lockx;
     build m16;
-    subCarryFlags(m16, imm16);
-    resultflags(m16);
+    local temp:2 = m16;
+    subCarryFlags(temp, imm16);
+    m16 = temp;
+    resultflags(temp);
     build unlock; 
 }
 
@@ -975,8 +1108,10 @@
 {
     build lockx;
     build m32;
-    subCarryFlags(m32, imm32);
-    resultflags(m32);
+    local temp:4 = m32;
+    subCarryFlags(temp, imm32);
+    m32 = temp;
+    resultflags(temp);
     build unlock; 
 }
 
@@ -985,8 +1120,10 @@
 {
     build lockx;
     build m64;
-    subCarryFlags(m64, simm32);
-    resultflags(m64);
+    local temp:8 = m64;
+    subCarryFlags(temp, simm32);
+    m64 = temp;
+    resultflags(temp);
     build unlock; 
 }
 @endif
@@ -995,8 +1132,10 @@
 {
     build lockx;
     build m16;
-    subCarryFlags(m16, simm8_16);
-    resultflags(m16);
+    local temp:2 = m16;
+    subCarryFlags(temp, simm8_16);
+    m16 = temp;
+    resultflags(temp);
     build unlock; 
 }
 
@@ -1004,8 +1143,10 @@
 {
     build lockx;
     build m32;
-    subCarryFlags(m32, simm8_32);
-    resultflags(m32);
+    local temp:4 = m32;
+    subCarryFlags(temp, simm8_32);
+    m32 = temp;
+    resultflags(temp);
     build unlock; 
 }
 
@@ -1014,8 +1155,10 @@
 {
     build lockx;
     build m64;
-    subCarryFlags(m64, simm8_64);
-    resultflags(m64);
+    local temp:8 = m64;
+    subCarryFlags(temp, simm8_64);
+    m64 = temp;
+    resultflags(temp);
     build unlock; 
 }
 @endif
@@ -1024,8 +1167,10 @@
 {
     build lockx;
     build m8;
-    subCarryFlags(m8, Reg8);
-    resultflags(m8);
+    local temp:1 = m8;
+    subCarryFlags(temp, Reg8);
+    m8 = temp;
+    resultflags(temp);
     build unlock; 
 }
 
@@ -1033,8 +1178,10 @@
 {
     build lockx;
     build m16;
-    subCarryFlags(m16, Reg16);
-    resultflags(m16);
+    local temp:2 = m16;
+    subCarryFlags(temp, Reg16);
+    m16 = temp;
+    resultflags(temp);
     build unlock; 
 }
 
@@ -1042,8 +1189,10 @@
 {
     build lockx;
     build m32;
-    subCarryFlags(m32, Reg32);
-    resultflags(m32);
+    local temp:4 = m32;
+    subCarryFlags(temp, Reg32);
+    m32 = temp;
+    resultflags(temp);
     build unlock; 
 }
 
@@ -1052,8 +1201,10 @@
 {
     build lockx;
     build m64;
-    subCarryFlags(m64, Reg64);
-    resultflags(m64);
+    local temp:8 = m64;
+    subCarryFlags(temp, Reg64);
+    m64 = temp;
+    resultflags(temp);
     build unlock; 
 }
 @endif
@@ -1062,9 +1213,11 @@
 {
     build lockx;
     build m8;
-    subflags(m8,imm8);
-    m8 = m8 - imm8;
-    resultflags(m8);
+    local temp:1 = m8;
+    subflags(temp,imm8);
+    temp = temp - imm8;
+    m8 = temp;
+    resultflags(temp);
     build unlock; 
 }
 
@@ -1072,9 +1225,11 @@
 {
     build lockx;
     build m16;
-    subflags(m16,imm16);
-    m16 = m16 - imm16;
-    resultflags(m16);
+    local temp:2 = m16;
+    subflags(temp,imm16);
+    temp = temp - imm16;
+    m16 = temp;
+    resultflags(temp);
     build unlock; 
 }
 
@@ -1082,9 +1237,11 @@
 {
     build lockx;
     build m32;
-    subflags(m32,imm32);
-    m32 = m32 - imm32;
-    resultflags(m32);
+    local temp:4 = m32;
+    subflags(temp,imm32);
+    temp = temp - imm32;
+    m32 = temp;
+    resultflags(temp);
     build unlock; 
 }
 
@@ -1093,9 +1250,11 @@
 {
     build lockx;
     build m64;
-    subflags(m64,simm32);
-    m64 = m64 - simm32;
-    resultflags(m64);
+    local temp:8 = m64;
+    subflags(temp,simm32);
+    temp = temp - simm32;
+    m64 = temp;
+    resultflags(temp);
     build unlock; 
 }
 @endif
@@ -1104,9 +1263,11 @@
 {
     build lockx;
     build m16;
-    subflags(m16,simm8_16);
-    m16 = m16 - simm8_16;
-    resultflags(m16);
+    local temp:2 = m16;
+    subflags(temp,simm8_16);
+    temp = temp - simm8_16;
+    m16 = temp;
+    resultflags(temp);
     build unlock; 
 }
 
@@ -1114,9 +1275,11 @@
 {
     build lockx;
     build m32;
-    subflags(m32,simm8_32);
-    m32 = m32 - simm8_32;
-    resultflags(m32);
+    local temp:4 = m32;
+    subflags(temp,simm8_32);
+    temp = temp - simm8_32;
+    m32 = temp;
+    resultflags(temp);
     build unlock; 
 }
 
@@ -1125,9 +1288,11 @@
 {
     build lockx;
     build m64;
-    subflags(m64,simm8_64);
-    m64 = m64 - simm8_64;
-    resultflags(m64);
+    local temp:8 = m64;
+    subflags(temp,simm8_64);
+    temp = temp - simm8_64;
+    m64 = temp;
+    resultflags(temp);
     build unlock; 
 }
 @endif
@@ -1136,9 +1301,11 @@
 {
     build lockx;
     build m8;
-    subflags(m8,Reg8);
-    m8 = m8 - Reg8;
-    resultflags(m8);
+    local temp:1 = m8;
+    subflags(temp,Reg8);
+    temp = temp - Reg8;
+    m8 = temp;
+    resultflags(temp);
     build unlock; 
 }
 
@@ -1146,9 +1313,11 @@
 {
     build lockx;
     build m16;
-    subflags(m16,Reg16);
-    m16 =  m16 - Reg16;
-    resultflags(m16);
+    local temp:2 = m16;
+    subflags(temp,Reg16);
+    temp =  temp - Reg16;
+    m16 = temp;
+    resultflags(temp);
     build unlock; 
 }
 
@@ -1156,9 +1325,11 @@
 {
     build lockx;
     build m32;
-    subflags(m32,Reg32);
-    m32 =  m32 - Reg32;
-    resultflags(m32);
+    local temp:4 = m32;
+    subflags(temp,Reg32);
+    temp =  temp - Reg32;
+    m32 = temp;
+    resultflags(temp);
     build unlock; 
 }
 
@@ -1167,9 +1338,11 @@
 {
     build lockx;
     build m64;
-    subflags(m64,Reg64);
-    m64 =  m64 - Reg64;
-    resultflags(m64);
+    local temp:8 = m64;
+    subflags(temp,Reg64);
+    temp =  temp - Reg64;
+    m64 = temp;
+    resultflags(temp);
     build unlock; 
 }
 @endif
@@ -1178,9 +1351,10 @@
 {
     build lockx;
     build m8;
-    addflags( m8,Reg8);
-    local tmp =  m8 +  Reg8;
-    Reg8 = m8;
+    local temp:1 = m8;
+    addflags( temp,Reg8);
+    local tmp =  temp +  Reg8;
+    Reg8 = temp;
     m8 = tmp;
     resultflags(tmp);
     build unlock; 
@@ -1190,9 +1364,10 @@
 {
     build lockx;
     build m16;
-    addflags(m16,Reg16);
-    local tmp = m16 + Reg16;
-    Reg16 = m16;
+    local temp:2 = m16;
+    addflags(temp,Reg16);
+    local tmp = temp + Reg16;
+    Reg16 = temp;
     m16 = tmp;
     resultflags(tmp);
     build unlock; 
@@ -1202,9 +1377,10 @@
 {
     build lockx;
     build m32;
-    addflags(m32,Reg32);
-    local tmp = m32 + Reg32;
-    Reg32 = m32;
+    local temp:4 = m32;
+    addflags(temp,Reg32);
+    local tmp = temp + Reg32;
+    Reg32 = temp;
     build check_Reg32_dest;
     m32 = tmp;
     resultflags(tmp);
@@ -1216,9 +1392,10 @@
 {
     build lockx;
     build m64;
-    addflags(m64,Reg64);
-    local tmp = m64 + Reg64;
-    Reg64 = m64;
+    local temp:8 = m64;
+    addflags(temp,Reg64);
+    local tmp = temp + Reg64;
+    Reg64 = temp;
     m64 = tmp;
     resultflags(tmp);
     build unlock; 
@@ -1276,9 +1453,11 @@
 {
     build lockx;
     build m8;
+    local temp:1 = m8;
     logicalflags();
-    m8 = m8 ^ imm8;
-    resultflags(m8);
+    temp = temp ^ imm8;
+    m8 = temp;
+    resultflags(temp);
     build unlock; 
 }
 
@@ -1286,9 +1465,11 @@
 {
     build lockx;
     build m16;
+    local temp:2 = m16;
     logicalflags();
-    m16 = m16 ^ imm16;
-    resultflags(m16);
+    temp = temp ^ imm16;
+    m16 = temp;
+    resultflags(temp);
     build unlock; 
 }
 
@@ -1296,9 +1477,11 @@
 {
     build lockx;
     build m32;
+    local temp:4 = m32;
     logicalflags();
-    m32 = m32 ^ imm32;
-    resultflags(m32);
+    temp = temp ^ imm32;
+    m32 = temp;
+    resultflags(temp);
     build unlock; 
 }
 
@@ -1307,9 +1490,11 @@
 {
     build lockx;
     build m64;
+    local temp:8 = m64;
     logicalflags();
-    m64 = m64 ^ simm32;
-    resultflags(m64);
+    temp = temp ^ simm32;
+    m64 = temp;
+    resultflags(temp);
     build unlock; 
 }
 @endif
@@ -1318,9 +1503,11 @@
 {
     build lockx;
     build m16;
+    local temp:2 = m16;
     logicalflags();
-    m16 = m16 ^ usimm8_16;
-    resultflags(m16);
+    temp = temp ^ usimm8_16;
+    m16 = temp;
+    resultflags(temp);
     build unlock; 
 }
 
@@ -1328,9 +1515,11 @@
 {
     build lockx;
     build m32;
+    local temp:4 = m32;
     logicalflags();
-    m32 = m32 ^ usimm8_32;
-    resultflags(m32);
+    temp = temp ^ usimm8_32;
+    m32 = temp;
+    resultflags(temp);
     build unlock; 
 }
 
@@ -1339,9 +1528,11 @@
 {
     build lockx;
     build m64;
+    local temp:8 = m64;
     logicalflags();
-    m64 = m64 ^ usimm8_64;
-    resultflags(m64);
+    temp = temp ^ usimm8_64;
+    m64 = temp;
+    resultflags(temp);
     build unlock; 
 }
 @endif
@@ -1350,9 +1541,11 @@
 {
     build lockx;
     build m8;
+    local temp:1 = m8;
     logicalflags();
-    m8 = m8 ^ Reg8;
-    resultflags(m8);
+    temp = temp ^ Reg8;
+    m8 = temp;
+    resultflags(temp);
     build unlock; 
 }
 
@@ -1360,9 +1553,11 @@
 {
     build lockx;
     build m16;
+    local temp:2 = m16;
     logicalflags();
-    m16 =  m16 ^ Reg16;
-    resultflags(m16);
+    temp =  temp ^ Reg16;
+    m16 = temp;
+    resultflags(temp);
     build unlock; 
 }
 
@@ -1370,9 +1565,11 @@
 {
     build lockx;
     build m32;
+    local temp:4 = m32;
     logicalflags();
-    m32 =  m32 ^ Reg32;
-    resultflags(m32);
+    temp =  temp ^ Reg32;
+    m32 = temp;
+    resultflags(temp);
     build unlock; 
 }
 
@@ -1381,9 +1578,11 @@
 {
     build lockx;
     build m64;
+    local temp:8 = m64;
     logicalflags();
-    m64 =  m64 ^ Reg64;
-    resultflags(m64);
+    temp =  temp ^ Reg64;
+    m64 = temp;
+    resultflags(temp);
     build unlock; 
 }
 @endif
