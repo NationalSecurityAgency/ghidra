@@ -117,8 +117,8 @@ public final class NSObjectParser {
 				int length = parseLength( reader, objectInfo );
 				return new NSString( reader.readNextUnicodeString( length ), NSStringTypes.TYPE_UTF16BE );
 			}
-			case 0x8: { // UID
-				int length = reader.readNextByte( ) & 0xff;
+			case 0x8: { // UID, the low nibble holds the length minus one
+				int length = objectInfo + 1;
 				return new UID( reader.readNextByteArray( length ) );
 			}
 			case 0xa: { // array
