@@ -607,7 +607,7 @@ ParamListStandard::ParamListStandard(const ParamListStandard &op2)
   resourceStart = op2.resourceStart;
   glb = op2.glb;
   for(list<ModelRule>::const_iterator iter=op2.modelRules.begin();iter!=op2.modelRules.end();++iter) {
-    modelRules.emplace_back(*iter,&op2);
+    modelRules.emplace_back(*iter,this);
   }
   populateResolver();
 }
