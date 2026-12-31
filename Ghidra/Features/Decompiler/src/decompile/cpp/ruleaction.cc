@@ -8717,6 +8717,51 @@ int4 RuleSignForm2::applyOp(PcodeOp *op,Funcdata &data)
   return 0;
 }
 
+/// \class RuleSignDivForm
+/// \brief Normalize sign extraction from an optimized division:  `(V s/ c + (V s>> 31)) s>> 31  =>  V s>> 31`
+///
+/// RuleDivOpt produces the sum when converting a signed division.  The compiler may extract the sign-bit from
+/// this partial quotient, instead of from V, when correcting the rounding of the division.  If the extraction
+/// isn't in a recognizable form at the time RuleDivOpt is applied, it is picked up by this rule later.
+/// For any c > 1, the sum is negative if and only if V is negative.
+void RuleSignDivForm::getOpList(vector<uint4> &oplist) const
+
+{
+  oplist.push_back(CPUI_INT_SRIGHT);
+}
+
+int4 RuleSignDivForm::applyOp(PcodeOp *op,Funcdata &data)
+
+{
+  Varnode *constVn = op->getIn(1);
+  if (!constVn->isConstant()) return 0;
+  Varnode *inVn = op->getIn(0);
+  int4 size = inVn->getSize();
+  if (size > sizeof(uintb)) return 0;
+  uintb sa = size*8 - 1;
+  if (constVn->getOffset() != sa) return 0;
+  if (!inVn->isWritten()) return 0;
+  PcodeOp *addOp = inVn->getDef();
+  if (addOp->code() != CPUI_INT_ADD) return 0;
+  for(int4 slot=0;slot<2;++slot) {
+    Varnode *divVn = addOp->getIn(slot);
+    Varnode *signVn = addOp->getIn(1-slot);
+    if (!divVn->isWritten() || !signVn->isWritten()) return 0;
+    PcodeOp *divOp = divVn->getDef();
+    PcodeOp *signOp = signVn->getDef();
+    if (divOp->code() != CPUI_INT_SDIV || signOp->code() != CPUI_INT_SRIGHT) continue;
+    Varnode *a = divOp->getIn(0);
+    if (a != signOp->getIn(0) || a->isFree()) return 0;
+    if (!signOp->getIn(1)->isConstant() || signOp->getIn(1)->getOffset() != sa) return 0;
+    if (!divOp->getIn(1)->isConstant()) return 0;
+    uintb divisor = divOp->getIn(1)->getOffset();
+    if (divisor <= 1 || signbit_negative(divisor, size)) return 0;
+    data.opSetInput(op, a, 0);
+    return 1;
+  }
+  return 0;
+}
+
 /// \class RuleSignNearMult
 /// \brief Simplify division form: `(V + (V s>> 0x1f)>>(32-n)) & (-1<<n)  =>  (V s/ 2^n) * 2^n`
 void RuleSignNearMult::getOpList(vector<uint4> &oplist) const

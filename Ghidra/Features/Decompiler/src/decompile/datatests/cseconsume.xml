@@ -1,0 +1,23 @@
+<decompilertest>
+<binaryimage arch="PowerPC:BE:32:default:default">
+<!--
+  The same shift is calculated twice.  The first copy is only used through a mask that
+  selects a bit that is always zero, while the second copy is fully used.  When the copies are merged as a
+  common subexpression, the result must be considered fully consumed, or it gets replaced with zero.
+-->
+<bytechunk space="ram" offset="0x100000" readonly="true">
+a06300007c650e707c660e7070a78000
+7c663a144e800020
+</bytechunk>
+<symbol space="ram" offset="0x100000" name="cseconsume"/>
+</binaryimage>
+<script>
+  <com>parse line extern int4 cseconsume(uint2 *ptr);</com>
+  <com>lo fu cseconsume</com>
+  <com>decompile</com>
+  <com>print C</com>
+  <com>quit</com>
+</script>
+<stringmatch name="CSE consume #1" min="1" max="1">return .*\*ptr &gt;&gt; 1;</stringmatch>
+<stringmatch name="CSE consume #2" min="0" max="0">return 0;</stringmatch>
+</decompilertest>

@@ -6006,6 +6006,7 @@ void ActionDatabase::universalAction(Architecture *conf)
 	actprop->addRule( new RuleDivOpt("analysis") );
 	actprop->addRule( new RuleSignForm("analysis") );
 	actprop->addRule( new RuleSignForm2("analysis") );
+	actprop->addRule( new RuleSignDivForm("analysis") );
 	actprop->addRule( new RuleSignDiv2("analysis") );
 	actprop->addRule( new RuleDivChain("analysis") );
 	actprop->addRule( new RuleSignNearMult("analysis") );
