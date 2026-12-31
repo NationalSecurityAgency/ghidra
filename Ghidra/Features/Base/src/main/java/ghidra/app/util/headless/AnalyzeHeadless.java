@@ -45,7 +45,7 @@ public class AnalyzeHeadless implements GhidraLaunchable {
 	private enum Arg {
 		//@formatter:off
 		IMPORT("-import", true, "[<directory>|<file>]+"),
-		PROCESS("-process", true, "[<project_file>]"),
+		PROCESS("-process", false, "[<project_file>]"),
 		PRE_SCRIPT("-preScript", true, "<ScriptName>"),
 		POST_SCRIPT("-postScript", true, "<ScriptName>"),
 		SCRIPT_PATH("-scriptPath", true, "\"<path1>[;<path2>...]\""),
