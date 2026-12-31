@@ -509,7 +509,7 @@ DIRECT: imm8	is imm8					{ export *:1 imm8; }
 {
 	local tmpC = C << 7;
 	C = A & 1;
-	A = A s>> 1;
+	A = A >> 1;
 	A = A | tmpC;
 	Z = (A == 0);
 	N = (A s< 0);	
@@ -518,7 +518,7 @@ DIRECT: imm8	is imm8					{ export *:1 imm8; }
 {
 	local tmpC = C << 7;
 	C = X & 1;
-	X = X s>> 1;
+	X = X >> 1;
 	X = X | tmpC;
 	Z = (X == 0);
 	N = (X s< 0);	
@@ -528,7 +528,7 @@ DIRECT: imm8	is imm8					{ export *:1 imm8; }
 	local tmpC = C << 7;
 	local tmp = OP1;
 	C = tmp & 1;
-	tmp = tmp s>> 1;
+	tmp = tmp >> 1;
 	tmp = tmp | tmpC;
 	OP1 = tmp;
 	Z = (tmp == 0);
