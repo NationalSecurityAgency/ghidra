@@ -1,0 +1,244 @@
+# Cavium Octeon Specific Instructions
+# From Appendix A of CN50XX HRM
+
+@ifdef COPR_C
+P_BBIT: p_bbit is p_bbit { export *[const]:1 p_bbit; }
+@endif
+P_POS:  p_pos  is p_pos  { export *[const]:1 p_pos; }
+LENM1:  lenm1  is lenm1  { export *[const]:1 lenm1; }
+
+# Unsigned Byte Add
+# 0111 00ss ssst tttt dddd d000 0010 1000
+:baddu RD, RSsrc, RTsrc is $(AMODE) & prime=0x1C & RSsrc & RTsrc & RD & sa=0 & fct=0x28 {
+    tmp:8 = (RSsrc + RTsrc) & 0xFF;
+    RD = tmp;
+}
+
+# Branch on bit instructions
+@ifdef COPR_C
+# 1100 10ss sssp pppp iiii iiii iiii iiii
+:bbit0 RSsrc, P_BBIT, Rel16 is $(AMODE) & prime=0x32 & RSsrc & P_BBIT & Rel16 {
+    bit:8 = 1:8 << P_BBIT;
+    delayflag:1 = ((RSsrc & bit) == 0);
+    delayslot(1);
+    if delayflag goto Rel16;
+}
+
+# 1101 10ss sssp pppp iiii iiii iiii iiii
+:bbit032 RSsrc, P_BBIT, Rel16 is $(AMODE) & prime=0x36 & RSsrc & P_BBIT & Rel16 {
+    bit:8 = 1:8 << (P_BBIT + 32);
+    delayflag:1 = ((RSsrc & bit) == 0);
+    delayslot(1);
+    if delayflag goto Rel16;
+}
+
+# 1110 10ss sssp pppp iiii iiii iiii iiii
+:bbit1 RSsrc, P_BBIT, Rel16 is $(AMODE) & prime=0x3A & RSsrc & P_BBIT & Rel16 {
+    bit:8 = 1:8 << P_BBIT;
+    delayflag:1 = ((RSsrc & bit) != 0);
+    delayslot(1);
+    if delayflag goto Rel16;
+}
+
+# 1111 10ss sssp pppp iiii iiii iiii iiii
+:bbit132 RSsrc, P_BBIT, Rel16 is $(AMODE) & prime=0x3E & RSsrc & P_BBIT & Rel16 {
+    bit:8 = 1:8 << (P_BBIT + 32);
+    delayflag:1 = ((RSsrc & bit) != 0);
+    delayslot(1);
+    if delayflag goto Rel16;
+}
+@endif
+
+# Clear and Insert Bit Field
+# 0111 00ss ssst tttt llll lppp pp11 0010
+:cins RT, RSsrc, P_POS, LENM1 is $(AMODE) & prime=0x1C & RSsrc & RT & LENM1 & P_POS & fct=0x32 {
+    cmask:8 = (1:8 << (LENM1 + 1)) - 1;
+    RT = (RSsrc & cmask) << P_POS;
+}
+
+# 0111 00ss ssst tttt llll lppp pp11 0011
+:cins32 RT, RSsrc, P_POS, LENM1 is $(AMODE) & prime=0x1C & RSsrc & RT & LENM1 & P_POS & fct=0x33 {
+    cmask:8 = (1:8 << (LENM1 + 1)) - 1;
+    shift:8 = zext(P_POS) + 32;
+    RT = (RSsrc & cmask) << shift;
+}
+
+# Doubleword Multiply to Register
+# 0111 00ss ssst tttt dddd d000 0000 0011
+:dmul RD, RSsrc, RTsrc is $(AMODE) & prime=0x1C & RSsrc & RTsrc & RD & sa=0 & fct=0x03 {
+    RD = RSsrc * RTsrc;
+}
+
+# Population Count
+# 0111 00ss sss0 0000 dddd d000 0010 1100
+:pop RD, RSsrc is $(AMODE) & prime=0x1C & RSsrc & rt=0 & RD & sa=0 & fct=0x2C {
+    val:4 = RSsrc:4;
+    cnt:1 = popcount(val);
+    RD = zext(cnt);
+}
+
+# 0111 00ss sss0 0000 dddd d000 0010 1101
+:dpop RD, RSsrc is $(AMODE) & prime=0x1C & RSsrc & rt=0 & RD & sa=0 & fct=0x2D {
+    cnt:1 = popcount(RSsrc);
+    RD = zext(cnt);
+}
+
+# Extract and Sign-Extend Bit Field
+# 0111 00ss ssst tttt llll lppp pp11 1010
+:exts RT, RSsrc, P_POS, LENM1 is $(AMODE) & prime=0x1C & RSsrc & RT & LENM1 & P_POS & fct=0x3A {
+    tmp:8 = RSsrc >> P_POS;
+    shft:8 = 63 - zext(LENM1);
+    RT = (tmp << shft) s>> shft;
+}
+
+# 0111 00ss ssst tttt llll lppp pp11 1011
+:exts32 RT, RSsrc, P_POS, LENM1 is $(AMODE) & prime=0x1C & RSsrc & RT & LENM1 & P_POS & fct=0x3B {
+    shift_p:8 = zext(P_POS) + 32;
+    tmp:8 = RSsrc >> shift_p;
+    shft:8 = 63 - zext(LENM1);
+    RT = (tmp << shft) s>> shft;
+}
+
+# Multiplier and Product Register Moves
+# 0111 00ss sss0 0000 0000 0000 0000 1000
+:mtm0 RSsrc is $(AMODE) & prime=0x1C & RSsrc & rt=0 & rd=0 & sa=0 & fct=0x08 {
+    MPL0 = RSsrc;
+    P0 = 0;
+    P1 = 0;
+    P2 = 0;
+}
+
+# 0111 00ss sss0 0000 0000 0000 0000 1100
+:mtm1 RSsrc is $(AMODE) & prime=0x1C & RSsrc & rt=0 & rd=0 & sa=0 & fct=0x0C {
+    MPL1 = RSsrc;
+    P0 = 0;
+    P1 = 0;
+    P2 = 0;
+}
+
+# 0111 00ss sss0 0000 0000 0000 0000 1101
+:mtm2 RSsrc is $(AMODE) & prime=0x1C & RSsrc & rt=0 & rd=0 & sa=0 & fct=0x0D {
+    MPL2 = RSsrc;
+    P0 = 0;
+    P1 = 0;
+    P2 = 0;
+}
+
+# 0111 00ss sss0 0000 0000 0000 0000 1001
+:mtp0 RSsrc is $(AMODE) & prime=0x1C & RSsrc & rt=0 & rd=0 & sa=0 & fct=0x09 {
+    P0 = RSsrc;
+}
+
+# 0111 00ss sss0 0000 0000 0000 0000 1010
+:mtp1 RSsrc is $(AMODE) & prime=0x1C & RSsrc & rt=0 & rd=0 & sa=0 & fct=0x0A {
+    P1 = RSsrc;
+}
+
+# 0111 00ss sss0 0000 0000 0000 0000 1011
+:mtp2 RSsrc is $(AMODE) & prime=0x1C & RSsrc & rt=0 & rd=0 & sa=0 & fct=0x0B {
+    P2 = RSsrc;
+}
+
+# Store Atomic Add
+# 0111 00bb bbbt tttt 0000 0000 0001 1000
+:saa RTsrc, "("base")" is $(AMODE) & prime=0x1C & base & RTsrc & zero10=0 & fct=0x18 {
+    addr:$(ADDRSIZE) = 0;
+    ValCast(addr, base);
+    tmp:4 = *[ram]:4 addr;
+    *[ram]:4 addr = tmp + RTsrc:4;
+}
+
+# 0111 00bb bbbt tttt 0000 0000 0001 1001
+:saad RTsrc, "("base")" is $(AMODE) & prime=0x1C & base & RTsrc & zero10=0 & fct=0x19 {
+    addr:$(ADDRSIZE) = 0;
+    ValCast(addr, base);
+    tmp:8 = *[ram]:8 addr;
+    *[ram]:8 addr = tmp + RTsrc;
+}
+
+# Set on Equal / Not Equal
+# 0111 00ss ssst tttt dddd d000 0010 1010
+:seq RD, RSsrc, RTsrc is $(AMODE) & prime=0x1C & RSsrc & RTsrc & RD & sa=0 & fct=0x2A {
+    res:1 = (RSsrc == RTsrc);
+    RD = zext(res);
+}
+
+# 0111 00ss ssst tttt iiii iiii ii10 1110
+:seqi RT, RSsrc, simmseq is $(AMODE) & prime=0x1C & RSsrc & RT & simmseq & fct=0x2E {
+    imm:8 = sext(simmseq:2);
+    res:1 = (RSsrc == imm);
+    RT = zext(res);
+}
+
+# 0111 00ss ssst tttt dddd d000 0010 1011
+:sne RD, RSsrc, RTsrc is $(AMODE) & prime=0x1C & RSsrc & RTsrc & RD & sa=0 & fct=0x2B {
+    res:1 = (RSsrc != RTsrc);
+    RD = zext(res);
+}
+
+# 0111 00ss ssst tttt iiii iiii ii10 1111
+:snei RT, RSsrc, simmseq is $(AMODE) & prime=0x1C & RSsrc & RT & simmseq & fct=0x2F {
+    imm:8 = sext(simmseq:2);
+    res:1 = (RSsrc != imm);
+    RT = zext(res);
+}
+
+# Synchronize Special Variants
+# 0000 0000 0000 0000 0000 0000 1000 1111
+:synciobdma is $(AMODE) & prime=0 & szero=0 & stype=2 & fct=0x0F {
+    SYNC(2:1);
+}
+
+# 0000 0000 0000 0000 0000 0001 1000 1111
+:syncs is $(AMODE) & prime=0 & szero=0 & stype=6 & fct=0x0F {
+    SYNC(6:1);
+}
+
+# 0000 0000 0000 0000 0000 0001 0000 1111
+:syncw is $(AMODE) & prime=0 & szero=0 & stype=4 & fct=0x0F {
+    SYNC(4:1);
+}
+
+# 0000 0000 0000 0000 0000 0001 0100 1111
+:syncws is $(AMODE) & prime=0 & szero=0 & stype=5 & fct=0x0F {
+    SYNC(5:1);
+}
+
+# Vector Multiplies
+# 0111 00ss ssst tttt dddd d000 0000 1111
+:vmulu RD, RSsrc, RTsrc is $(AMODE) & prime=0x1C & RSsrc & RTsrc & RD & sa=0 & fct=0x0F {
+    m1:16 = zext(RSsrc);
+    m2:16 = zext(MPL0);
+    prod:16 = m1 * m2;
+    sum:16 = prod + zext(P0) + zext(RTsrc);
+    RD = sum:8;
+    sum = sum >> 64;
+    P0 = sum:8;
+}
+
+# 0111 00ss ssst tttt dddd d000 0001 0000
+:vmm0 RD, RSsrc, RTsrc is $(AMODE) & prime=0x1C & RSsrc & RTsrc & RD & sa=0 & fct=0x10 {
+    prod:8 = RSsrc * MPL0;
+    sum:8 = prod + P0 + RTsrc;
+    RD = sum;
+    MPL0 = sum;
+    P0 = 0;
+    P1 = 0;
+    P2 = 0;
+}
+
+# 0111 00ss ssst tttt dddd d000 0001 0001
+:v3mulu RD, RSsrc, RTsrc is $(AMODE) & prime=0x1C & RSsrc & RTsrc & RD & sa=0 & fct=0x11 {
+    tmp0:16 = zext(RSsrc) * zext(MPL0) + zext(P0) + zext(RTsrc);
+    RD = tmp0:8;
+    tmp0 = tmp0 >> 64;
+    carry0:8 = tmp0:8;
+    tmp1:16 = zext(RSsrc) * zext(MPL1) + zext(P1) + zext(carry0);
+    P0 = tmp1:8;
+    tmp1 = tmp1 >> 64;
+    carry1:8 = tmp1:8;
+    tmp2:16 = zext(RSsrc) * zext(MPL2) + zext(P2) + zext(carry1);
+    P1 = tmp2:8;
+    tmp2 = tmp2 >> 64;
+    P2 = tmp2:8;
+}
