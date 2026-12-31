@@ -32,6 +32,7 @@ public class Declaration {
 	private String name;
 	private String comment;
 	private int bitSize = -1;
+	private int pointerSize = -1;
 
 	public Declaration() {
 		super();
@@ -40,6 +41,7 @@ public class Declaration {
 	public Declaration(Declaration dec) {
 		this();
 		this.dt = dec.getDataType();
+		this.pointerSize = dec.pointerSize;
 		if (dec.qualifierList != null) {
 			this.qualifierList = new ArrayList<Integer>(dec.qualifierList);
 		}
@@ -69,7 +71,7 @@ public class Declaration {
 			return;
 		}
 		if (subDecl.dt != null && subDecl.dt instanceof PointerDataType) {
-			this.dt = new PointerDataType(dt);
+			this.dt = ((PointerDataType) subDecl.dt).newPointer(dt);
 		}
 		this.name = subDecl.name;
 		this.comment = subDecl.comment;
@@ -132,6 +134,16 @@ public class Declaration {
 			qualifierList = new ArrayList<Integer>();
 		}
 		qualifierList.addAll(dec.qualifierList);
+	}
+
+	void setPointerSize(int size) {
+		pointerSize = size;
+	}
+
+	int takePointerSize() {
+		int size = pointerSize;
+		pointerSize = -1;
+		return size;
 	}
 
 	public void setDataType(DataType type) {
