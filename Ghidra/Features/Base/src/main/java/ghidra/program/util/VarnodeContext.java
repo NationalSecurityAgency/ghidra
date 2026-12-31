@@ -2001,34 +2001,56 @@ public class VarnodeContext implements ProcessorContext {
 	 * tracing and stored in uniqueVals.
 	 */
 	public void pushMemState(boolean saveTempUniques) {
-		Stack<HashMap<Address, Varnode>> newRegValsTrace =
-			(Stack<HashMap<Address, Varnode>>) regVals.clone();
-		regTraces.push(newRegValsTrace);
-		regVals.push(new HashMap<Address, Varnode>());
+		regTraces.push(saveValues(regVals));
 		
-		Stack<HashMap<Address, Varnode>> newUniqueValsTrace =
-				(Stack<HashMap<Address, Varnode>>) uniqueVals.clone();
+		Stack<HashMap<Address, Varnode>> newUniqueValsTrace = saveValues(uniqueVals);
 		uniqueTraces.push(newUniqueValsTrace);
-		FixedSizeHashMap<Address, Varnode> uniqueValsState = new FixedSizeHashMap<Address, Varnode>(maxUniqueBytes);
 		// if pushing state for internal branching, must save unique state for restored path
 		// For now, only put temp unique values if internally branching.
 		// Note: saved tempUniqueVals are stored at the top of the trace stack, this is different than
 		//       than other trace stacks, as those trace stacks, the top of the stack is the current
 		//       state and the older stack entries are existing old states before a branch occurred.
 		if (saveTempUniques) {
-			newUniqueValsTrace.push((HashMap<Address, Varnode>) tempUniqueVals.clone());
+			newUniqueValsTrace.set(newUniqueValsTrace.size() - 1,
+				(HashMap<Address, Varnode>) tempUniqueVals.clone());
 		} else {
-			newUniqueValsTrace.push(new FixedSizeHashMap<>(maxUniqueBytes));
+			newUniqueValsTrace.set(newUniqueValsTrace.size() - 1,
+				new FixedSizeHashMap<>(maxUniqueBytes));
 		}
-		uniqueVals.push(uniqueValsState);
-		
-		Stack<HashMap<Address, Varnode>> newMemValsTrace =
-			(Stack<HashMap<Address, Varnode>>) memoryVals.clone();
-		newMemValsTrace.push(new HashMap<Address, Varnode>());
-		memTraces.push(newMemValsTrace);
-		memoryVals.push(new HashMap<Address, Varnode>());
+
+		memTraces.push(saveValues(memoryVals));
 
 		lastSetSaves.push((HashMap<Varnode, Address>) lastSet.clone());
+	}
+
+	/**
+	 * Save the values of the current flow for another flow.  The layers with values are shared, the
+	 * top layer is empty and separate for each flow.  An empty top layer is reused, otherwise each
+	 * saved state would add an empty layer to all states saved after it.
+	 * 
+	 * @param vals current flow values
+	 * @return copy to use for the other flow
+	 */
+	@SuppressWarnings("unchecked")
+	private Stack<HashMap<Address, Varnode>> saveValues(Stack<HashMap<Address, Varnode>> vals) {
+		if (!vals.peek().isEmpty()) {
+			vals.push(new HashMap<>());
+		}
+		Stack<HashMap<Address, Varnode>> saved = (Stack<HashMap<Address, Varnode>>) vals.clone();
+		saved.set(saved.size() - 1, new HashMap<>());
+		return saved;
+	}
+
+	/**
+	 * Discard a saved memory state without restoring it
+	 * @param depth number of states saved after the one to discard
+	 */
+	void discardMemState(int depth) {
+		int index = regTraces.size() - 1 - depth;
+		regTraces.remove(index);
+		memTraces.remove(index);
+		uniqueTraces.remove(index);
+		lastSetSaves.remove(index);
 	}
 
 	/**
