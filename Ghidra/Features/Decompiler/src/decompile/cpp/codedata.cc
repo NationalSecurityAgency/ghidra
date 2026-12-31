@@ -687,6 +687,8 @@ void CodeDataAnalysis::runModel(void)
   Address lastaddr;
   do {
     moresections = loadimage->getNextSection(secinfo);
+    // non-BFD loaders leave secinfo unfilled; stop before dereferencing it
+    if (secinfo.address.isInvalid()) break;
     Address endaddr = secinfo.address + secinfo.size;
     if (secinfo.size == 0) continue;
     if (lastaddr.isInvalid())
@@ -700,6 +702,9 @@ void CodeDataAnalysis::runModel(void)
     }
   } while(moresections);
   loadimage->closeSectionInfo();
+  // no sections loaded: skip the notcode sentinel, which would taint an invalid address
+  if (lastaddr.isInvalid())
+    return;
   CodeUnit &cu( codeunit[lastaddr] );
   cu.size = 100;
   cu.flags = CodeUnit::notcode;
