@@ -15,7 +15,8 @@
 {
 	local tmpr1:4 = rs1:4;
 	local tmpr2:4 = rs2:4;
-	checkDivByZero(tmpr2, rd, ~0);
+	local tmp_min:4 = 1 << 31;
+	checkDivByZeroAndOverflow(tmpr1, tmpr2, rd, tmp_min, ~0, sext(tmp_min));
 	rd = sext(tmpr1 s/ tmpr2);
 }
 
@@ -43,6 +44,6 @@
 {
 	local tmpr1:4 = rs1:4;
 	local tmpr2:4 = rs2:4;
-	checkDivByZero(tmpr2, rd, sext(tmpr1));
+	checkDivByZeroAndOverflow(tmpr1, tmpr2, rd, (1 << 31), sext(tmpr1), 0);
 	rd = sext(tmpr1 s% tmpr2);
 }
