@@ -3939,7 +3939,7 @@ int main(int argc,char **argv)
   if (argc < 2) {
     cerr << "USAGE: sleigh [-x] [-dNAME=VALUE] inputfile [outputfile]" << endl;
     cerr << "   -a              scan for all slaspec files recursively where inputfile is a directory" << endl;
-    cerr << "   -x              turns on parser debugging" << endl;
+    cerr << "   -x              turns on parser debugging (if sleigh compiled with YYDEBUG flag)" << endl;
     cerr << "   -y              write .sla using XML debug format" << endl;
     cerr << "   -u              print warnings for unnecessary pcode instructions" << endl;
     cerr << "   -l              report pattern conflicts" << endl;
