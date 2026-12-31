@@ -49,12 +49,14 @@ elif [[ $MODE == "bsim-server" ]] then
 		exit 1
 	fi
 elif [[ $MODE == "pyghidra" ]] then
-	# Add optional JVM args inside the quotes
+	# Add optional JVM args to VMARG_LIST. MAXMEM and VMARG_LIST are passed to
+	# pyghidraRun via GHIDRA_MAXMEM and PYGHIDRA_JAVA_OPTIONS
 	VMARG_LIST=${VMARG_LIST:=""}
-	PYGHIDRA_LAUNCHER="/ghidra/Ghidra/Features/PyGhidra/support/pyghidra_launcher.py"
+	export PYGHIDRA_JAVA_OPTIONS="${VMARG_LIST}"
+	export GHIDRA_MAXMEM="${MAXMEM}"
 	set -e
 	source /ghidra/venv/bin/activate
-	/ghidra/venv/bin/python3 "${PYGHIDRA_LAUNCHER}" "/ghidra" ${VMARG_LIST} "$@"
+	/ghidra/support/pyghidraRun "$@"
 else
 	echo "Unknown MODE: $MODE. Valid MODE's are gui, headless, ghidra-server, bsim, bsim_ctl, or pyghidra." 
 fi
