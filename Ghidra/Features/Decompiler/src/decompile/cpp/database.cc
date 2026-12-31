@@ -1294,7 +1294,7 @@ void Scope::addUnassigned(MapEntry *entry)
   delete entry;
   UnassignedEntry *unassignedEntry = new UnassignedEntry(sym);
   if (isGlobal())
-    entry->symbol->flags |= Varnode::persist;
+    sym->flags |= Varnode::persist;
 
   unassignedEntry->symbol->mapentry.push_back(unassignedEntry);
 }
