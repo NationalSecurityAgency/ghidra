@@ -159,7 +159,7 @@ size of offsets for the current address space. P-code relative branching is not 
 **Semantic statement**
 
 ```
-call [input0];
+call input0;
 ```
 
 This instruction is semantically equivalent to the **BRANCH** instruction. **Beware:** This
