@@ -634,8 +634,8 @@ define pcodeop SUBUH.QB;
 
 # MADD	Purpose: Multiply Word and Add to Accumulator
 :madd ac, RS32src, RT32src	is $(AMODE) & prime=0x1c & RS32src & RT32src & zero1315=0x0 & ac & fct2=0x0 & fct=0x0 {
-    tmp1:$(DREGSIZE) = zext(RS32src);
-    tmp2:$(DREGSIZE) = zext(RT32src);
+    tmp1:$(DREGSIZE) = sext(RS32src);
+    tmp2:$(DREGSIZE) = sext(RT32src);
     prod:$(DREGSIZE) = tmp1 * tmp2;
     ac = ac + prod;
 }
