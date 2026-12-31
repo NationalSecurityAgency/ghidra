@@ -1,0 +1,22 @@
+<decompilertest>
+  <!--
+     A conditional branch leads to a JMP whose target (0x200000) is outside any mapped bytes.
+     The decompiler should truncate control flow at the unmapped target and still produce
+     output for the rest of the function.
+  -->
+<binaryimage arch="x86:LE:64:default:gcc">
+<bytechunk space="ram" offset="0x100000" readonly="true">
+85ff7401c3e9f6ff0f00
+</bytechunk>
+<symbol space="ram" offset="0x100000" name="unmappedflow"/>
+</binaryimage>
+<script>
+  <com>parse line extern void unmappedflow(int4 val);</com>
+  <com>lo fu unmappedflow</com>
+  <com>dec</com>
+  <com>print C</com>
+  <com>quit</com>
+</script>
+<stringmatch name="Unmapped flow #1" min="1" max="1">if \(val == 0\) \{</stringmatch>
+<stringmatch name="Unmapped flow #2" min="1" max="1">halt_baddata\(\);</stringmatch>
+</decompilertest>

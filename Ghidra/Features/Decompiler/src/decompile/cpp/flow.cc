@@ -458,6 +458,20 @@ bool FlowInfo::processInstruction(const Address &curaddr,bool &startbasic)
       }
     }
   }
+  catch(DataUnavailError &err) {	// The load image has no bytes at this address
+    if ((flags & error_baddata)!=0)
+      throw err;
+    else {
+      countBadData(err.explain);
+      step = 1;
+      artificialHalt(curaddr,PcodeOp::badinstruction);
+      data.warning("Unable to read instruction bytes - Truncating control flow here",curaddr);
+      if (!hasBadData()) {
+	flags |= baddata_present;
+	data.warningHeader("Control flow encountered unreadable instruction bytes");
+      }
+    }
+  }
   VisitStat &stat(visited[curaddr]); // Mark that we visited this instruction
   stat.size = step;		// Record size of instruction
 
