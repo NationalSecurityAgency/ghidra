@@ -95,6 +95,10 @@ public class DecisionNode {
 			debugInstructionBitsDecision(debug, walker, val);
 		}
 
+		if (val < 0 || val >= children.length) {
+			throw new SleighException(
+				"Decision node value out of range at " + walker.getAddr());
+		}
 		Constructor c = children[val].resolve(walker, debug);
 		return c;
 	}
@@ -236,6 +240,10 @@ public class DecisionNode {
 			if (subel == ELEM_PAIR.id()) {
 				decoder.openElement();
 				int id = (int) decoder.readSignedInteger(ATTRIB_ID);
+				if (id < 0 || id >= sub.getNumConstructors()) {
+					throw new DecoderException(
+						"Constructor id out of range for subtable " + sub.getName());
+				}
 				conlist.add(sub.getConstructor(id));
 				patlist.add(DisjointPattern.decodeDisjoint(decoder));
 				decoder.closeElement(subel);
@@ -254,6 +262,16 @@ public class DecisionNode {
 		children = new DecisionNode[childlist.size()];
 		childlist.toArray(children);
 		decoder.closeElement(el);
+
+		if (bitsize < 0 || bitsize >= 32 || startbit < 0) {
+			throw new DecoderException("Bad decision node bit range");
+		}
+		if (bitsize > 32 - (startbit % 8)) {	// Bit field must fit in one int (see getInstructionBits)
+			throw new DecoderException("Decision node bit field spans too many bytes");
+		}
+		if (bitsize > 0 && children.length != (1 << bitsize)) {
+			throw new DecoderException("Decision node child count does not match bit size");
+		}
 
 		unmodifiablePatternList = Collections.unmodifiableList(Arrays.asList(patternlist));
 		unmodifiableConstructorList = Collections.unmodifiableList(Arrays.asList(constructlist));

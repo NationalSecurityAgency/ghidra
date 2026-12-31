@@ -44,6 +44,19 @@ public class SleighParserContext implements ParserContext {
 	private ArrayList<ContextSet> contextcommit; // Pending changes to context
 	private int[] context; // packed context bits
 
+	/** Maximum number of bytes in a single instruction, matching the native decoder */
+	public static final int MAX_INSTRUCTION_LEN = 16;
+
+	/**
+	 * Throw an exception if the given index does not refer to a word in the local context array.
+	 * @param i is the context word index
+	 */
+	private void checkContextIndex(int i) {
+		if (i < 0 || i >= context.length) {
+			throw new SleighException("Context word index out of range: " + i);
+		}
+	}
+
 	public SleighParserContext(MemBuffer memBuf, SleighInstructionPrototype prototype,
 			ProcessorContextView processorContext) {
 		this.handleMap = new HashMap<>();
@@ -128,6 +141,7 @@ public class SleighParserContext implements ParserContext {
 	}
 
 	public void addCommit(ConstructState point, TripleSymbol sym, int num, int mask) {
+		checkContextIndex(num);
 		ContextSet set = new ContextSet();
 		set.sym = sym;
 		set.point = point;
@@ -303,6 +317,11 @@ public class SleighParserContext implements ParserContext {
 	public int getInstructionBytes(int offset, int bytestart, int size)
 			throws MemoryAccessException {
 		offset += bytestart;
+		if (offset < 0 || size < 0 || offset >= MAX_INSTRUCTION_LEN ||
+			size > MAX_INSTRUCTION_LEN - offset) {
+			throw new SleighException(
+				"Instruction is using more than " + MAX_INSTRUCTION_LEN + " bytes");
+		}
 		byte[] bytes = new byte[size]; // leave any unavailable bytes as 0 in result
 		int readSize = memBuffer.getBytes(bytes, offset);
 		if (offset == 0 && readSize == 0) {
@@ -328,10 +347,18 @@ public class SleighParserContext implements ParserContext {
 	 *             (offset+bytestart/8==0).
 	 */
 	public int getInstructionBits(int offset, int startbit, int size) throws MemoryAccessException {
-
+		if (startbit < 0 || size < 0 || size > 32) {
+			throw new SleighException(
+				"Bad instruction bit range: startbit=" + startbit + ", size=" + size);
+		}
 		offset += (startbit / 8);
 		startbit %= 8;
 		int bytesize = (startbit + size - 1) / 8 + 1;
+		if (offset < 0 || offset >= MAX_INSTRUCTION_LEN ||
+			bytesize > MAX_INSTRUCTION_LEN - offset) {
+			throw new SleighException(
+				"Instruction is using more than " + MAX_INSTRUCTION_LEN + " bytes");
+		}
 
 		byte[] bytes = new byte[bytesize]; // leave any unavailable bytes as 0 in result
 		int readSize = memBuffer.getBytes(bytes, offset);
@@ -398,6 +425,7 @@ public class SleighParserContext implements ParserContext {
 	 */
 	public int getContextBytes(int bytestart, int bytesize) {
 		int intstart = bytestart / 4;
+		checkContextIndex(intstart);
 		int res = context[intstart];
 		int byteOffset = bytestart % 4;
 		int unusedBytes = 4 - bytesize;
@@ -431,7 +459,12 @@ public class SleighParserContext implements ParserContext {
 	 * @return the packed bits
 	 */
 	public int getContextBits(int startbit, int bitsize) {
+		if (startbit < 0 || bitsize < 0 || bitsize > 32) {
+			throw new SleighException(
+				"Bad context bit range: startbit=" + startbit + ", bitsize=" + bitsize);
+		}
 		int intstart = startbit / 32;
+		checkContextIndex(intstart);
 		int res = context[intstart]; // Get int containing bits
 		int bitOffset = startbit % 32;
 		int unusedBits = 32 - bitsize;
@@ -448,6 +481,7 @@ public class SleighParserContext implements ParserContext {
 	}
 
 	public void setContextWord(int i, int val, int mask) {
+		checkContextIndex(i);
 		context[i] = (context[i] & (~mask)) | (mask & val);
 	}
 
