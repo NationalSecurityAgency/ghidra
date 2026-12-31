@@ -57,6 +57,8 @@ public class MzLoader extends AbstractLibrarySupportLoader {
 	private final static int INITIAL_SEGMENT_VAL = 0x1000;
 	private final static int FAR_RETURN_OPCODE = 0xCB;
 	private final static byte MOVW_DS_OPCODE = (byte) 0xba;
+	private final static byte MOVW_AX_OPCODE = (byte) 0xb8;
+	private final static int DS_SCAN_LENGTH = 256;
 	private static final long MIN_BYTE_LENGTH = 4;
 
 	@Override
@@ -411,6 +413,33 @@ public class MzLoader extends AbstractLibrarySupportLoader {
 		}
 	}
 
+	/**
+	 * Looks for the sequence "mov ax,imm16; mov ds,ax" (B8 xx xx 8E D8) near the entry
+	 * point.  The Microsoft C runtime startup code loads DGROUP this way after its DOS
+	 * version check, so it is not at the first instruction.  The two instructions must be
+	 * adjacent so that an unrelated "mov ax,imm16" (e.g. "mov ax,4C00h" for a DOS exit call)
+	 * is never mistaken for the data segment.
+	 *
+	 * @param block the memory block containing the entry point
+	 * @param entryAddr the entry point address
+	 * @param converter the data converter
+	 * @return the DS value, or null if the sequence was not found
+	 * @throws MemoryAccessException if the block bytes could not be read
+	 */
+	private Long findMovAxMovDs(MemoryBlock block, Address entryAddr, DataConverter converter)
+			throws MemoryAccessException {
+		long available = block.getEnd().subtract(entryAddr) + 1;
+		byte[] bytes = new byte[(int) Math.min(DS_SCAN_LENGTH, available)];
+		block.getBytes(entryAddr, bytes);
+		for (int i = 0; i + 5 <= bytes.length; i++) {
+			if (bytes[i] == MOVW_AX_OPCODE && bytes[i + 3] == (byte) 0x8e &&
+				bytes[i + 4] == (byte) 0xd8) {
+				return Short.toUnsignedLong(converter.getShort(bytes, i + 1));
+			}
+		}
+		return null;
+	}
+
 	private void processRegisters(Program program, MzExecutable mz, MessageLog log,
 			TaskMonitor monitor) {
 		monitor.setMessage("Processing registers...");
@@ -435,6 +464,13 @@ public class MzLoader extends AbstractLibrarySupportLoader {
 						block.getBytes(entry.getAddress().addWrap(1), dsBytes);
 						dsValue = converter.getShort(dsBytes);
 						shouldSetDS = true;
+					}
+					else {
+						Long ds = findMovAxMovDs(block, entry.getAddress(), converter);
+						if (ds != null) {
+							dsValue = ds;
+							shouldSetDS = true;
+						}
 					}
 					break;
 				}
