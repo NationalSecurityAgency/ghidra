@@ -204,6 +204,7 @@ public record AttributeId(String name, int id) {
 	public static final AttributeId ATTRIB_POINTERMAX = new AttributeId("pointermax", 124);
 	public static final AttributeId ATTRIB_SEPARATEFLOAT = new AttributeId("separatefloat", 125);
 	public static final AttributeId ATTRIB_STACKSHIFT = new AttributeId("stackshift", 126);
+	public static final AttributeId ATTRIB_STACKSEGMENT = new AttributeId("stacksegment", 201);
 	public static final AttributeId ATTRIB_STRATEGY = new AttributeId("strategy", 127);
 	public static final AttributeId ATTRIB_THISBEFORERETPOINTER =
 		new AttributeId("thisbeforeretpointer", 128);

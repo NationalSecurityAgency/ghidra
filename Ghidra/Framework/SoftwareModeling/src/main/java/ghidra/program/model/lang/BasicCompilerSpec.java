@@ -62,6 +62,7 @@ public class BasicCompilerSpec implements CompilerSpec {
 	protected PrototypeModel evalCalledModel;		// Default model used to evaluate a called function
 	protected PrototypeModel[] allmodels;			// All models
 	protected PrototypeModel[] models;				// All models excluding merge models
+	private Register stackSegment;		// Register containing the stack segment, when applicable
 	private Register stackPointer;		// Register holding the stack pointer
 	private AddressSpace stackSpace;
 	private AddressSpace stackBaseSpace;
@@ -188,6 +189,7 @@ public class BasicCompilerSpec implements CompilerSpec {
 		extraRanges = op2.extraRanges;	// Currently an immutable map
 		stackBaseSpace = op2.stackBaseSpace;
 		stackGrowsNegative = op2.stackGrowsNegative;
+		stackSegment = op2.stackSegment;
 		stackPointer = op2.stackPointer;	// Register is immutable
 		stackSpace = op2.stackSpace;
 		aggressiveTrim = op2.aggressiveTrim;
@@ -526,6 +528,9 @@ public class BasicCompilerSpec implements CompilerSpec {
 		if (stackPointer != null) {
 			encoder.openElement(ELEM_STACKPOINTER);
 			encoder.writeString(ATTRIB_REGISTER, stackPointer.getName());
+			if (stackSegment != null) {
+				encoder.writeString(ATTRIB_STACKSEGMENT, stackSegment.getName());
+			}
 			encoder.writeSpace(ATTRIB_SPACE, stackBaseSpace);
 			if (reverseJustifyStack) {
 				encoder.writeBool(ATTRIB_REVERSEJUSTIFY, reverseJustifyStack);
@@ -984,6 +989,13 @@ public class BasicCompilerSpec implements CompilerSpec {
 		if (stackPointer == null) {
 			throw new SleighException("Unknown register: " + regName);
 		}
+		String segmentName = el.getAttribute(ATTRIB_STACKSEGMENT.name());
+		if (segmentName != null) {
+			stackSegment = language.getRegister(segmentName);
+			if (stackSegment == null) {
+				throw new SleighException("Unknown stack segment register: " + segmentName);
+			}
+		}
 		String baseSpaceName = el.getAttribute("space");
 		stackBaseSpace = getAddressSpace(baseSpaceName);
 		if (stackBaseSpace == null) {
@@ -1293,7 +1305,8 @@ public class BasicCompilerSpec implements CompilerSpec {
 		if (stackGrowsNegative != other.stackGrowsNegative) {
 			return false;
 		}
-		if (!SystemUtilities.isEqual(stackPointer, other.stackPointer)) {
+		if (!SystemUtilities.isEqual(stackSegment, other.stackSegment) ||
+			!SystemUtilities.isEqual(stackPointer, other.stackPointer)) {
 			return false;
 		}
 		return true;
