@@ -42,7 +42,7 @@ public class MethodIDItem implements StructConverter {
 	}
 
 	public int getClassIndex() {
-		return classIndex;
+		return Short.toUnsignedInt(classIndex);
 	}
 
 	public short getProtoIndex() {
