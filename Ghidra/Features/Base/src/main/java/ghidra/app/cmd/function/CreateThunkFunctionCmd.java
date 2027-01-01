@@ -221,7 +221,10 @@ public class CreateThunkFunctionCmd extends BackgroundCommand<Program> {
 		Symbol s = program.getSymbolTable().getPrimarySymbol(entry);
 		if (s != null) {
 			name = s.getName();
-			namespace = s.getParentNamespace();
+			// A function can't be anywhere inside another function's namespace.
+			if (SymbolType.FUNCTION.isValidParent(program, s.getParentNamespace(), entry)) {
+				namespace = s.getParentNamespace();
+			}
 			source = s.getSource();
 		}
 

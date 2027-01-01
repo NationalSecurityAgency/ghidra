@@ -24,7 +24,7 @@ import generic.test.AbstractGenericTest;
 import ghidra.program.database.ProgramBuilder;
 import ghidra.program.model.address.*;
 import ghidra.program.model.listing.*;
-import ghidra.program.model.symbol.SourceType;
+import ghidra.program.model.symbol.*;
 
 /**
  * Test for the {@link CreateMultipleFunctionsCmd}.
@@ -233,6 +233,57 @@ public class CreateFunctionCmdTest extends AbstractGenericTest {
 
 		func1003 = func(addr(0x1003));
 		assertEquals("Created function body length", 4, func1003.getBody().getNumAddresses());
+
+		program.endTransaction(transactionID, true);
+	}
+
+	@Test
+	public void testCreateOverlappingFailureRestoresBody() {
+		int transactionID = program.startTransaction("Perform the TEST");
+
+		CreateFunctionCmd createCmd = new CreateFunctionCmd(addr(0x1000));
+		createCmd.applyTo(program);
+
+		// a name can't contain a space, so this will fail
+		createCmd = new CreateFunctionCmd("bad name", addr(0x1003), null, SourceType.USER_DEFINED);
+		boolean result = createCmd.applyTo(program);
+
+		assertFalse("Create Function", result);
+		assertNull("No function at 1003", func(addr(0x1003)));
+
+		Function func1000 = func(addr(0x1000));
+		assertEquals("Restored function body length", 7, func1000.getBody().getNumAddresses());
+
+		program.endTransaction(transactionID, true);
+	}
+
+	@Test
+	public void testCreateFunctionAtLabelNestedInFunctionNamespace() throws Exception {
+		int transactionID = program.startTransaction("Perform the TEST");
+
+		CreateFunctionCmd createCmd = new CreateFunctionCmd(addr(0x1000));
+		createCmd.applyTo(program);
+
+		SymbolTable symbolTable = program.getSymbolTable();
+		Namespace nested = symbolTable.createNameSpace(func(addr(0x1000)), "nested",
+			SourceType.USER_DEFINED);
+		symbolTable.createLabel(addr(0x1003), "bob", nested, SourceType.USER_DEFINED);
+		symbolTable.createLabel(addr(0x1007), "thunky", nested, SourceType.USER_DEFINED);
+
+		createCmd = new CreateFunctionCmd(addr(0x1003));
+		assertTrue("Create Function", createCmd.applyTo(program));
+
+		createCmd = new CreateFunctionCmd(addr(0x1007));
+		assertTrue("Create Thunk", createCmd.applyTo(program));
+
+		Function func1003 = func(addr(0x1003));
+		assertEquals("Function name", "bob", func1003.getName());
+		assertTrue("Function in global namespace", func1003.getParentNamespace().isGlobal());
+
+		Function func1007 = func(addr(0x1007));
+		assertTrue("Function is a thunk", func1007.isThunk());
+		assertEquals("Thunk name", "thunky", func1007.getName());
+		assertTrue("Thunk in global namespace", func1007.getParentNamespace().isGlobal());
 
 		program.endTransaction(transactionID, true);
 	}
