@@ -194,9 +194,9 @@ public class CreateFunctionCmd extends BackgroundCommand<Program> {
 							funcName = oldSym.getName();
 							tmpSource = oldSym.getSource();
 							Namespace oldParentNamespace = oldSym.getParentNamespace();
-							// A function can't have another function as its parent.
-							if (oldParentNamespace.getSymbol()
-									.getSymbolType() != SymbolType.FUNCTION) {
+							// A function can't be anywhere inside another function's namespace.
+							if (SymbolType.FUNCTION.isValidParent(program, oldParentNamespace,
+								origEntry)) {
 								nameSpace = oldParentNamespace;
 							}
 						}
@@ -357,15 +357,17 @@ public class CreateFunctionCmd extends BackgroundCommand<Program> {
 
 		Listing listing = program.getListing();
 
-		// See if there is a codeunit at the function entry point
-		// don't allow creation of a function if no CU there.
-		CodeUnit cu = listing.getCodeUnitAt(entry);
-		if (cu == null) {
-			return false;
-		}
+		boolean created = false;
 		try {
+			// See if there is a codeunit at the function entry point
+			// don't allow creation of a function if no CU there.
+			CodeUnit cu = listing.getCodeUnitAt(entry);
+			if (cu == null) {
+				return false;
+			}
 			// check for a thunk first
 			if (resolveThunk(entry, body, monitor)) {
+				created = true;
 				return true;
 			}
 			if (referringThunkAddresses != null) {
@@ -378,12 +380,14 @@ public class CreateFunctionCmd extends BackgroundCommand<Program> {
 				}
 			}
 			newFunc = listing.createFunction(funcName, nameSpace, entry, body, nameSource);
+			created = true;
+			return true;
 		}
-		catch (InvalidInputException | OverlappingFunctionException e) {
-			throw e;
+		finally {
+			if (!created) {
+				restoreOriginalBodies(bodyChangeMap);
+			}
 		}
-
-		return true;
 	}
 
 	/**
