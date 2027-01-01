@@ -731,6 +731,51 @@ public class CParser {
         return value;
     }
     
+    /**
+     * Get the value of a character literal, such as 'a', L'a', '\n', '\033', or '\x1B'.
+     * Multiple characters, such as 'ABCD', are packed with the last one in the low byte.
+     *
+     * @param literal text of the literal including the quotes
+     * @return value of the literal
+     */
+    private Long getCharacterValue(String literal) {
+        String chars = literal.substring(literal.indexOf('\'') + 1, literal.length() - 1);
+        long value = 0;
+        int count = 0;
+        int i = 0;
+        while (i < chars.length()) {
+            long c = chars.charAt(i++);
+            if (c == '\\') {
+                c = chars.charAt(i++);
+                if (c == 'x') {
+                    c = 0;
+                    while (i < chars.length() && Character.digit(chars.charAt(i), 16) >= 0) {
+                        c = (c << 4) + Character.digit(chars.charAt(i++), 16);
+                    }
+                }
+                else if (c >= '0' && c <= '7') {
+                    c -= '0';
+                    for (int n = 1; n < 3 && i < chars.length() &&
+                        Character.digit(chars.charAt(i), 8) >= 0; n++) {
+                        c = (c << 3) + Character.digit(chars.charAt(i++), 8);
+                    }
+                }
+                else {
+                    int index = "abfnrtv".indexOf((char) c);
+                    if (index >= 0) {
+                        c = "\007\b\f\n\r\t\013".charAt(index);
+                    }
+                }
+            }
+            value = (value << 8) | c;
+            count++;
+        }
+        if (count == 1 && !literal.startsWith("L") && dtMgr.getDataOrganization().isSignedChar()) {
+            value = (byte) value;
+        }
+        return Long.valueOf(value);
+    }
+
         private void pushPack(Token iD, int packingSize) {
         packStack.push(packingSize);
         String name = "";
@@ -1129,7 +1174,9 @@ TOKEN :
             |
             "\\"
             (
-                [ "n", "t", "b", "r", "f", "\\", "\'", "\"" ]
+                [ "n", "t", "b", "r", "f", "v", "a", "?", "\\", "\'", "\"" ]
+                |
+                "x" ( [ "0"-"9", "a"-"f", "A"-"F" ] )+
                 |
                 [ "0"-"7" ] ( [ "0"-"7" ] )?
                 |
@@ -1147,7 +1194,9 @@ TOKEN :
             |
             "\\"
             (
-                [ "n", "t", "b", "r", "f", "\\", "\'", "\"" ]
+                [ "n", "t", "b", "r", "f", "v", "a", "?", "\\", "\'", "\"" ]
+                |
+                "x" ( [ "0"-"9", "a"-"f", "A"-"F" ] )+
                 |
                 [ "0"-"7" ] ( [ "0"-"7" ] )?
                 |
@@ -3159,12 +3208,7 @@ Object Constant() : {
         |
         t = <CHARACTER_LITERAL>
         {
-            if (t.image.length() == 1) {
-              obj = new Character(t.image.charAt(0));
-            } else if (t.image.length() == 4) {
-              long cval = ((long)t.image.charAt(0) << 24) + ((long)t.image.charAt(1) << 16) + ((long)t.image.charAt(2) << 8) + ((long) t.image.charAt(3));
-              obj = Long.valueOf(cval);
-            }
+            obj = getCharacterValue(t.image);
         }
         |
         t = MultiLineString()
