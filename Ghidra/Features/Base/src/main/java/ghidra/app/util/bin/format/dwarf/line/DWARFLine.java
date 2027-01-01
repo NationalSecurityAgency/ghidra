@@ -200,7 +200,7 @@ public class DWARFLine {
 		return dir;
 	}
 
-	private static boolean isAbsolutePath(String s) {
+	static boolean isAbsolutePath(String s) {
 		return s.startsWith("/") || s.startsWith("\\") ||
 			(s.length() > 3 && s.charAt(1) == ':' && (s.charAt(2) == '/' || s.charAt(2) == '\\'));
 	}

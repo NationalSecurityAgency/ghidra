@@ -141,6 +141,10 @@ public class DWARFFile {
 	}
 
 	public String getPathName(DWARFLine parentLine) {
+		if (DWARFLine.isAbsolutePath(name)) {
+			// the directory only applies to relative names
+			return name;
+		}
 		try {
 			String dir = directory_index >= 0 ? parentLine.getDir(directory_index).getName() : "";
 
