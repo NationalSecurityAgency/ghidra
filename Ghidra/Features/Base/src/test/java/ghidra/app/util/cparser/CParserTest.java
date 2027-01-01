@@ -258,6 +258,33 @@ public class CParserTest extends AbstractGhidraHeadlessIntegrationTest {
 	}
 
 	@Test
+	public void testCharacterLiteralValues() throws Exception {
+		CParser parser = new CParser();
+
+		Enum dt = (Enum) parser.parse("enum Chars {" +
+			"    PLAIN = 'a'," +
+			"    NEXT," +
+			"    RETURN = '\\r'," +
+			"    QUOTE = '\\''," +
+			"    OCTAL = '\\033'," +
+			"    HEX = '\\x1B'," +
+			"    HEX_SIGNED = '\\xFF'," +
+			"    HEX_WIDE = L'\\x263A'," +
+			"    MULTIPLE = 'ABCD'" +
+			"};");
+
+		assertEquals('a', dt.getValue("PLAIN"));
+		assertEquals('b', dt.getValue("NEXT"));
+		assertEquals('\r', dt.getValue("RETURN"));
+		assertEquals('\'', dt.getValue("QUOTE"));
+		assertEquals(0x1b, dt.getValue("OCTAL"));
+		assertEquals(0x1b, dt.getValue("HEX"));
+		assertEquals(-1, dt.getValue("HEX_SIGNED"));
+		assertEquals(0x263a, dt.getValue("HEX_WIDE"));
+		assertEquals(0x41424344, dt.getValue("MULTIPLE"));
+	}
+
+	@Test
 	public void testParseDataType_NoSubArchive() throws Exception {
 
 		DataTypeManager primary = new TransientDataTypeManager("primary");
