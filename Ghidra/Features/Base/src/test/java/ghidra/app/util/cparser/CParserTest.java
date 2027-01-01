@@ -17,7 +17,9 @@ package ghidra.app.util.cparser;
 
 import static org.junit.Assert.*;
 
-import java.io.InputStream;
+import java.io.*;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 
 import org.junit.Assert;
@@ -25,6 +27,7 @@ import org.junit.Test;
 
 import ghidra.app.util.cparser.C.CParser;
 import ghidra.app.util.cparser.C.ParseException;
+import ghidra.app.util.cparser.CPP.PreProcessor;
 import ghidra.program.database.data.TransientDataTypeManager;
 import ghidra.program.model.data.*;
 import ghidra.program.model.data.Enum;
@@ -32,6 +35,18 @@ import ghidra.program.model.lang.CompilerSpec;
 import ghidra.test.AbstractGhidraHeadlessIntegrationTest;
 
 public class CParserTest extends AbstractGhidraHeadlessIntegrationTest {
+
+	private static final String STRUCT_WITH_COMMENTS = """
+		struct Commented {
+		    int first; // an INT_MACRO in the comment
+		    // This is on a separate line.
+		    int second;
+		    int third, fourth; /* fourth only */ int fifth;
+		    unsigned int flags : 3; // a bit field
+		    int last; /* spans
+		        multiple lines */
+		};
+		""";
 
 	public CParserTest() {
 		super();
@@ -62,6 +77,46 @@ public class CParserTest extends AbstractGhidraHeadlessIntegrationTest {
 		comp = sdt.getComponent(1);
 		assertEquals("field2", comp.getFieldName());
 		assertEquals(comp.getDataType().getName(), "char");
+	}
+
+	@Test
+	public void testSameLineStructFieldComments() throws Exception {
+		CParser parser = new CParser();
+		assertStructFieldComments((Structure) parser.parse(STRUCT_WITH_COMMENTS));
+	}
+
+	@Test
+	public void testPreprocessedSameLineStructFieldComments() throws Exception {
+		Path header = Files.createTempFile("cparser-comments", ".h");
+		try {
+			Files.writeString(header, "#define INT_MACRO 12\n" + STRUCT_WITH_COMMENTS);
+			ByteArrayOutputStream output = new ByteArrayOutputStream();
+			PreProcessor preprocessor = new PreProcessor();
+			preprocessor.setOutputStream(output);
+			assertTrue(preprocessor.parse(header.toString()));
+
+			CParser parser = new CParser();
+			parser.parse(new ByteArrayInputStream(output.toByteArray()));
+			Structure structure = (Structure) parser.getDataTypeManager()
+					.getDataType("/" + header.getFileName() + "/Commented");
+			assertStructFieldComments(structure);
+		}
+		finally {
+			Files.delete(header);
+		}
+	}
+
+	private void assertStructFieldComments(Structure structure) {
+		assertNotNull(structure);
+		DataTypeComponent[] fields = structure.getDefinedComponents();
+		assertEquals(7, fields.length);
+		assertEquals("an INT_MACRO in the comment", fields[0].getComment());
+		assertNull(fields[1].getComment());
+		assertNull(fields[2].getComment());
+		assertEquals("fourth only", fields[3].getComment());
+		assertNull(fields[4].getComment());
+		assertEquals("a bit field", fields[5].getComment());
+		assertNull(fields[6].getComment());
 	}
 
 	@Test

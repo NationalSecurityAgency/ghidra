@@ -139,6 +139,7 @@ public class PreProcessor {
 			this.kind = tk.kind;
 			this.image = tk.image;
 			this.beginLine = tk.beginLine;
+			this.specialToken = tk.specialToken;
 			this.comparison = 0;
 			this.truth = false;
 			contradict = false;
@@ -867,6 +868,16 @@ public class PreProcessor {
 	
 	void bufAppendWithComment(PPToken buf, Token u, Token previous, boolean commentNL) {
 		String str = u.image;
+		if (emitExecSwitch && previous != null && previous.image.stripTrailing().endsWith(";")) {
+			Token comment = u.specialToken;
+			while (comment != null && comment.specialToken != null) {
+				comment = comment.specialToken;
+			}
+			if (comment != null && comment.beginLine == previous.endLine) {
+				// Keep the raw comment separate from the text expanded by the macro processor.
+				buf.append(" " + comment.image, false);
+			}
+		}
 		if (!emitExecSwitch) {
 			if (commentNL) {
 				// if not emmitting, replace any embedded \n with a \n-comment
@@ -1971,7 +1982,6 @@ PPToken NewLines() :
     (
     t=<NEWLINE>  |    // general newline
 //    t=<CMNTNL>   |    // newline coming from /* */  // stripped for now
-    t=<EOLCMNTNL> |    // newline coming from //
     t=<ERRLINE>  |
     t=<LINLINE>  |
     t=<PRAGLINE>  |
@@ -2500,23 +2510,19 @@ SKIP:
 }
 
 <DEFAULT>
-//MORE:
-SKIP:
+SPECIAL_TOKEN:
 {
-  <_LCMT: "/" "/" > : SpecialEOLComment |
-  <_CMT: <CMT>(<ECMT>)  > : SpecialBlockComment
+  <LINE_COMMENT: "//" (<NOTENDL>)* > |
+  <SINGLE_LINE_BLOCK_COMMENT:
+    "/*" (~["*", "\n", "\r"])* "*"
+    ("*" | ~["*", "/", "\n", "\r"] (~["*", "\n", "\r"])* "*")* "/"
+  >
 }
 
-<SpecialEOLComment>
-TOKEN :
+<DEFAULT>
+SKIP:
 {
-  <EOLCMNTNL: <ENDL> > : DEFAULT
-}
-<SpecialEOLComment>
-//MORE:
-SKIP :
-{
-  <(~[])> 
+  <_CMT: <CMT>(<ECMT>)  > : SpecialBlockComment
 }
 
 <SpecialBlockComment>

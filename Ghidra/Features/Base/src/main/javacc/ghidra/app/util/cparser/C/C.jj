@@ -1073,14 +1073,16 @@ SKIP :
     "\r"
     |
     "\\"
-    |
-    < 
+}
+
+SPECIAL_TOKEN :
+{
+    < LINE_COMMENT:
         "//"
         ( ~[ "\n", "\r" ] )*
-        ( "\n" | "\r" | "\r\n" )
     >
     |
-    < 
+    < BLOCK_COMMENT:
         "/*"
         ( ~[ "*" ] )*
         "*"
@@ -2166,6 +2168,8 @@ void InitDeclarator(Declaration dt) : { Declaration dec; }
 void StructDeclaration(Composite comp, CompositeHandler compositeHandler) : {
     Declaration dt = null;
     Declaration dec = new Declaration();
+    DataTypeComponent field = null;
+    Token semicolon;
 }
 {
     LineDef() |
@@ -2174,12 +2178,27 @@ void StructDeclaration(Composite comp, CompositeHandler compositeHandler) : {
     (   
         [ dt = SpecifierQualifierList() ]
         [
-            StructDeclaratorList(dt, comp, compositeHandler)     { dt= null; }
+            field = StructDeclaratorList(dt, comp, compositeHandler)     { dt= null; }
         ]
         [ AttributeSpecList(dec) ]
-        ";" 
+        semicolon = ";"
     )
     {
+        if (field != null && field.getFieldName() != null && comp instanceof Structure) {
+            Token comment = getToken(1).specialToken;
+            while (comment != null && comment.specialToken != null) {
+                comment = comment.specialToken;
+            }
+            if (comment != null && comment.beginLine == semicolon.endLine &&
+                comment.endLine == semicolon.endLine) {
+                int end = comment.kind == BLOCK_COMMENT ? comment.image.length() - 2 :
+                    comment.image.length();
+                String text = comment.image.substring(2, end).strip();
+                if (!text.isEmpty()) {
+                    field.setComment(text);
+                }
+            }
+        }
         if (dt != null) { // dt was not used up
             if (dt.getDataType().getLength() > 0) {
                 comp.add(dt.getDataType(), "", null);
@@ -2232,20 +2251,23 @@ Declaration SpecifierQualifierList() : {
     }
 }
 
-void StructDeclaratorList(Declaration dt, Composite comp, CompositeHandler compositeHandler) : {
+DataTypeComponent StructDeclaratorList(Declaration dt, Composite comp, CompositeHandler compositeHandler) : {
+    DataTypeComponent field;
 }
 {
-    StructDeclarator(dt, comp, compositeHandler) ( "," StructDeclarator(dt, comp, compositeHandler) )*
+    field = StructDeclarator(dt, comp, compositeHandler)
+    ( "," field = StructDeclarator(dt, comp, compositeHandler) )*
+    { return field; }
 }
 
 
-void StructDeclarator(Declaration dt, Composite comp, CompositeHandler compositeHandler) : {
+DataTypeComponent StructDeclarator(Declaration dt, Composite comp, CompositeHandler compositeHandler) : {
     Declaration dec= null;
     Object bitSizeObj;
 }
 {
-    LineDef() |
-    StaticAssert() |
+    LineDef() { return null; } |
+    StaticAssert() { return null; } |
     (
         LOOKAHEAD(3)
         dec= Declarator(dt, comp) [ ":" bitSizeObj = ConstantExpression() {
@@ -2261,9 +2283,10 @@ void StructDeclarator(Declaration dt, Composite comp, CompositeHandler composite
     )
     {
         try {
-            compositeHandler.add(dec);
+            return compositeHandler.add(dec);
         } catch (IllegalArgumentException e) {
             addNearParseMessage("Bad structure size " + dec.getName() + "  length=" + dec.getDataType().getLength());
+            return null;
         }
     }
 }
