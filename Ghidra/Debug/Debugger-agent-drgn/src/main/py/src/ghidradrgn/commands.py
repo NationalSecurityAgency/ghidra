@@ -378,10 +378,13 @@ def ghidra_trace_txabort() -> None:
 
 @contextmanager
 def open_tracked_tx(description: str) -> Generator[Transaction, None, None]:
+    STATE.require_no_tx()
     with STATE.require_trace().open_tx(description) as tx:
         STATE.tx = tx
-        yield tx
-    STATE.reset_tx()
+        try:
+            yield tx
+        finally:
+            STATE.reset_tx()
 
 
 def ghidra_trace_save() -> None:
