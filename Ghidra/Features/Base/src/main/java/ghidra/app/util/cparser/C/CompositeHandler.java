@@ -39,20 +39,20 @@ public class CompositeHandler {
 		return parent;
 	}
 
-	public void add(Declaration dec) throws IllegalArgumentException {
+	public DataTypeComponent add(Declaration dec) throws IllegalArgumentException {
 		if (dec == null || dec.getDataType() == null) {
-			return;
+			return null;
 		}
 		// not a bitfield, just add the data type to composite
 		if (!dec.isBitField()) {
-			parent.add(dec.getDataType(), dec.getName(), dec.getComment());
-			return;
+			return parent.add(dec.getDataType(), dec.getName(), dec.getComment());
 		}
 
 		// add bit-field component
 		DataType dataType = dec.getDataType();
 		try {
-			parent.addBitField(dataType, dec.getBitFieldSize(), dec.getName(), dec.getComment());
+			return parent.addBitField(dataType, dec.getBitFieldSize(), dec.getName(),
+				dec.getComment());
 		}
 		catch (InvalidDataTypeException e) {
 			// TODO Auto-generated catch block
