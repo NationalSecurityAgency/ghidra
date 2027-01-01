@@ -478,10 +478,13 @@ def ghidra_trace_txabort() -> None:
 
 @contextmanager
 def open_tracked_tx(description: str) -> Generator[Transaction, None, None]:
+    STATE.require_no_tx()
     with STATE.require_trace().open_tx(description) as tx:
         STATE.tx = tx
-        yield tx
-    STATE.reset_tx()
+        try:
+            yield tx
+        finally:
+            STATE.reset_tx()
 
 
 def ghidra_trace_save() -> None:
@@ -1828,7 +1831,7 @@ def ghidra_trace_put_generic(node: TraceObject) -> None:
 def init_ttd() -> None:
     # print(f"put_events: {node}")
     trace = STATE.require_trace()
-    with open_tracked_tx('Init TTDState'):
+    with trace.open_tx('Init TTDState'):
         ttd = util.ttd
         nproc = util.selected_process()
         path = TTD_PATTERN.format(var="curprocess") + ".Lifetime"
@@ -1922,7 +1925,7 @@ def put_trace_events_custom(prefix: str, cmd: str) -> None:
         elif " : " in l:
             attrs[id] = l[l.index(":"):].strip()
         if addr is not None and size is not None and start is not None and stop is not None:
-            with open_tracked_tx('Populate events'):
+            with trace.open_tx('Populate events'):
                 key = f"[{addr:x}]"
                 trace.snapshot(
                     f"[{start.snap:x}] EventCreated {key} ", time=start)
