@@ -663,8 +663,11 @@ void Funcdata::encodeJumpTable(Encoder &encoder) const
   vector<JumpTable *>::const_iterator iter;
 
   encoder.openElement(ELEM_JUMPTABLELIST);
-  for(iter=jumpvec.begin();iter!=jumpvec.end();++iter)
+  for(iter=jumpvec.begin();iter!=jumpvec.end();++iter) {
+    if ((flags & blocks_generated)!=0 && (*iter)->getIndirectOp() == (PcodeOp *)0)
+      continue;			// Override not reached by the flow
     (*iter)->encode(encoder);
+  }
   encoder.closeElement(ELEM_JUMPTABLELIST);
 }
 
