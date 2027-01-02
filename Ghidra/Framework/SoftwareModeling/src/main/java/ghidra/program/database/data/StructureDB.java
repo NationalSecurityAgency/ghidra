@@ -1607,8 +1607,10 @@ class StructureDB extends CompositeDB implements StructureInternal {
 	private void doReplaceWith(DataType dataType) {
 
 		boolean isResolveCacheOwner = false;
+		boolean isEquivalenceCacheOwner = false;
 		try {
 			isResolveCacheOwner = dataMgr.activateResolveCache();
+			isEquivalenceCacheOwner = dataMgr.activateEquivalenceCache();
 			checkDeleted();
 			doReplaceWith((StructureInternal) dataType, true);
 		}
@@ -1621,6 +1623,9 @@ class StructureDB extends CompositeDB implements StructureInternal {
 		finally {
 			if (isResolveCacheOwner) {
 				dataMgr.processResolveQueue(true);
+			}
+			if (isEquivalenceCacheOwner) {
+				dataMgr.clearEquivalenceCache();
 			}
 		}
 	}

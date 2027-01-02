@@ -18,6 +18,8 @@ package ghidra.program.database.data;
 import static org.junit.Assert.*;
 
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.*;
 
@@ -501,6 +503,29 @@ public class DataManagerTest extends AbstractGhidraHeadedIntegrationTest {
 		assertNotNull(bb);
 		dtm.endTransaction(id, true);
 		dtm.close();
+	}
+
+	@Test
+	public void testResolveIdentityHintIsThreadLocal() throws Exception {
+		DataType hintedTarget = dataMgr.resolve(new ByteDataType(), null);
+
+		TransientDataTypeManager fromDtm = createTransientDataTypeManager("Test");
+		int id = fromDtm.startTransaction("");
+		DataType foreignDataType = fromDtm.resolve(new FloatDataType(), null);
+		fromDtm.endTransaction(id, true);
+
+		try (AutoCloseable _ = dataMgr.withResolveIdentityHint(
+			dt -> dt == foreignDataType ? hintedTarget : null)) {
+
+			assertEquals(hintedTarget, dataMgr.resolve(foreignDataType, null));
+
+			DataType other = CompletableFuture
+					.supplyAsync(() -> dataMgr.resolve(foreignDataType, null))
+					.get(10, TimeUnit.SECONDS);
+			assertTrue("Hint leaked to another thread, got: " + other,
+				other instanceof FloatDataType);
+		}
+		fromDtm.close();
 	}
 
 	@Test
