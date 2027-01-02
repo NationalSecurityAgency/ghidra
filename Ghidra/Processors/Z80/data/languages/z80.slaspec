@@ -1341,6 +1341,7 @@ if (DECOMPILE_MODE) goto <forDecompilation>;
 }
 
 :CCF                is op0_8=0x3f {
+	$(H_flag) = $(C_flag);
 	$(C_flag) = !$(C_flag);
 	$(N_flag) = 0;
 }
