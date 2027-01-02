@@ -1394,8 +1394,7 @@ if (DECOMPILE_MODE) goto <forDecompilation>;
 	local HL_temp = HL;
 	local Reg_temp = sRegPair4_2;
 
-	additionFlagsNoPV(HL_temp, Reg_temp);
-	HL_temp = HL_temp + Reg_temp + zext($(C_flag));
+	additionWithCarry(HL_temp, Reg_temp, HL_temp);
 	setResultFlags(HL_temp);
 	HL = HL_temp;
 }
