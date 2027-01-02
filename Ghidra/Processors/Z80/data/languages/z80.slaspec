@@ -1513,6 +1513,7 @@ if (DECOMPILE_MODE) goto <forDecompilation>;
 	setResultFlags(val);
 	ixMem8 = val;
 	$(H_flag) = 0;
+	setParity(val);
 	$(N_flag) = 0;
 }
 
