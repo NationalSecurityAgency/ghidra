@@ -1153,7 +1153,7 @@ local a_temp = A;
 
 :INC reg3_3         is op6_2=0x0 & reg3_3 & bits0_3=0x4 {
 	local r_temp = reg3_3;
-	additionFlags(r_temp, 1);
+	additionFlagsNoC(r_temp, 1);
 	r_temp = r_temp + 1;
 	reg3_3 = r_temp;
 	setResultFlags(r_temp);
@@ -2319,7 +2319,7 @@ ixl_iyl: IYL is op0_8=0xfd & IYL { export IYL; }
 
 :INC ixh_iyh is ixh_iyh; op0_8=0x24 {
 	local val = ixh_iyh;
-	additionFlags(val, 1);
+	additionFlagsNoC(val, 1);
 	val = val + 1;
 	ixh_iyh = val;
 	setResultFlags(val);
@@ -2335,7 +2335,7 @@ ixl_iyl: IYL is op0_8=0xfd & IYL { export IYL; }
 
 :INC ixl_iyl is ixl_iyl; op0_8=0x2c {
 	local val = ixl_iyl;
-	additionFlags(val, 1);
+	additionFlagsNoC(val, 1);
 	val = val + 1;
 	ixl_iyl = val;
 	setResultFlags(val);
