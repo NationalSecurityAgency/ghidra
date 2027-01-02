@@ -2298,7 +2298,7 @@ void BlockBasic::insert(list<PcodeOp *>::iterator iter,PcodeOp *inst)
   if (ordafter-ordbefore<=1)
     setOrder();
   else
-    inst->setOrder( ordafter/2 + ordbefore/2 ); // Beware overflow
+    inst->setOrder( ordbefore + (ordafter - ordbefore) / 2 ); // Cannot overflow, ordafter > ordbefore
 
   if (inst->isBranch()) {
     if (inst->code()==CPUI_BRANCHIND)
